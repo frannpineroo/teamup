@@ -133,7 +133,7 @@ export type Integration = {
 }
 
 export type TeamLicense = {
-  kind: 'standard' | 'codex'
+  kind: 'standard' | 'enterprise'
 }
 
 export type Toast = {

@@ -132,7 +132,17 @@ export function Overlays() {
     const all = [...base, ...fileCmds, ...taskCmds]
     if (!q) return all
     return all.filter((item) => `${item.label} ${item.hint ?? ''}`.toLowerCase().includes(q))
-  }, [query, currentTask?.title, files, workspace.tasks, dispatch, openFile, openPr, openTask, openView])
+  }, [
+    query,
+    currentTask?.title,
+    files,
+    workspace.tasks,
+    dispatch,
+    openFile,
+    openPr,
+    openTask,
+    openView,
+  ])
 
   useEffect(() => {
     setCursor(0)

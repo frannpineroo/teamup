@@ -1,7 +1,7 @@
 import type { ActivityEvent, ChatSession, TeamLicense } from '../types'
 
 export function canViewAllChats(license: TeamLicense): boolean {
-  return license.kind === 'codex'
+  return license.kind === 'enterprise'
 }
 
 export function canSeeChat(session: ChatSession, userId: string, license: TeamLicense): boolean {

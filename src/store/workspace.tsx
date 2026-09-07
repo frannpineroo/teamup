@@ -684,26 +684,8 @@ function reducer(state: State, action: Action): State {
     }
     case 'toggle-license': {
       const ws = structuredClone(state.workspace)
-      const nextKind = ws.license.kind === 'codex' ? 'standard' : 'codex'
-      ws.license = { kind: nextKind }
-      const codex = ws.integrations.find((item) => item.id === 'codex')
-      if (codex) {
-        codex.detail = nextKind === 'codex' ? 'team can see all chats' : 'chats stay private'
-      }
-      return withVisibleChats({
-        ...state,
-        workspace: ws,
-        toasts: [
-          ...state.toasts,
-          {
-            id: nid(),
-            text:
-              nextKind === 'codex'
-                ? 'Codex license on — team can see everyone’s chats'
-                : 'Chats are private again',
-          },
-        ].slice(-4),
-      })
+      ws.license = { kind: ws.license.kind === 'enterprise' ? 'standard' : 'enterprise' }
+      return withVisibleChats({ ...state, workspace: ws })
     }
     case 'live-tick': {
       const ws = structuredClone(state.workspace)
