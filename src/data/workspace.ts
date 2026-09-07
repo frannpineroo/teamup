@@ -1,5 +1,6 @@
 import type {
   ActivityEvent,
+  ChatSession,
   FileNode,
   Member,
   ProjectFile,
@@ -821,10 +822,94 @@ export const liveTicks: ActivityEvent[] = [
     id: 'tick-8',
     at: '',
     actorId: 'francisco',
-    text: 'replied in Implement Mercado Pago webhook',
+    text: 'is finishing idempotency on processPayment',
+    file: 'src/payments/payment.service.ts',
     taskId: 'task-webhook',
   },
 ]
+
+export function seedChats(): ChatSession[] {
+  return [
+    {
+      id: 'chat-webhook',
+      title: 'Webhook',
+      agentId: 'payments',
+      model: 'Claude Sonnet',
+      branch: 'feat/mp-webhooks',
+      draft: '',
+      messages: [
+        {
+          id: 'cw1',
+          authorId: 'francisco',
+          body: 'Keep retries next to processPayment. Don’t fold the webhook path into the queue yet.',
+          at: ago(16 * 60_000),
+        },
+        {
+          id: 'cw2',
+          authorId: 'payments',
+          body: 'Understood. I’m adding idempotencyKey on the write and leaving webhook-local retries in place.',
+          at: ago(14 * 60_000),
+        },
+      ],
+      files: ['src/payments/payment.service.ts'],
+      mcps: [],
+      ownerId: 'francisco',
+      watcherIds: [],
+    },
+    {
+      id: 'chat-pr248',
+      title: 'PR #248',
+      agentId: 'gemini',
+      model: 'Gemini 2.5 Pro',
+      branch: 'refactor/payment-service',
+      draft: '',
+      messages: [
+        {
+          id: 'cs1',
+          authorId: 'sofia',
+          body: 'Walk the transport split. Francisco asked to keep PaymentError for one release.',
+          at: ago(40 * 60_000),
+        },
+        {
+          id: 'cs2',
+          authorId: 'gemini',
+          body: 'Compat export is in. Review is on the write path, not the types. I left a note on the token retry.',
+          at: ago(36 * 60_000),
+        },
+      ],
+      files: ['src/payments/payment.service.ts'],
+      mcps: [],
+      ownerId: 'sofia',
+      watcherIds: [],
+    },
+    {
+      id: 'chat-auth',
+      title: 'Auth timeout',
+      agentId: 'gemini',
+      model: 'Gemini 2.5 Pro',
+      branch: 'review/auth-timeout',
+      draft: '',
+      messages: [
+        {
+          id: 'cm1',
+          authorId: 'martin',
+          body: 'issuePaymentToken() returns the same token on retry. Is that safe if the charge already landed?',
+          at: ago(90 * 60_000),
+        },
+        {
+          id: 'cm2',
+          authorId: 'gemini',
+          body: 'Only if the provider call failed before create. Pair it with webhook idempotency before changing the token helper.',
+          at: ago(85 * 60_000),
+        },
+      ],
+      files: ['src/auth/auth.service.ts'],
+      mcps: [],
+      ownerId: 'martin',
+      watcherIds: [],
+    },
+  ]
+}
 
 export const workspaceSeed: Workspace = {
   id: 'fintech-payments',
@@ -880,6 +965,7 @@ export const workspaceSeed: Workspace = {
     { id: 'codex', name: 'Codex', detail: 'connected' },
     { id: 'claude', name: 'Claude', detail: 'connected' },
   ],
+  license: { kind: 'standard' },
 }
 
 export function walkFiles(node: FileNode, acc: FileNode[] = []): FileNode[] {

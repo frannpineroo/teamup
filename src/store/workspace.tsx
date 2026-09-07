@@ -8,8 +8,9 @@ import {
   type Dispatch,
   type ReactNode,
 } from 'react'
-import { CURRENT_USER_ID, liveTicks, workspaceSeed } from '../data/workspace'
+import { CURRENT_USER_ID, liveTicks, seedChats, workspaceSeed } from '../data/workspace'
 import { displayName, nid, nowIso } from '../lib/names'
+import { canSeeChat, canViewAllChats, visibleChats } from '../lib/privacy'
 import type {
   ChatSession,
   Focus,
@@ -38,6 +39,7 @@ type State = {
   toasts: Toast[]
   tick: number
   composerFocus: number
+  currentUserId: string
   chats: ChatSession[]
   activeChatId: string
   splitChatIds: string[]
@@ -80,44 +82,15 @@ type Action =
   | { type: 'split-right' }
   | { type: 'unsplit-pane'; id: string }
   | { type: 'live-tick' }
+  | { type: 'switch-user'; id: string }
+  | { type: 'toggle-license' }
 
 export const CHAT_MODELS = ['Claude Sonnet', 'Claude Opus', 'Codex', 'Gemini 2.5 Pro']
 export const CHAT_BRANCHES = ['feat/mp-webhooks', 'refactor/payment-service', 'review/auth-timeout', 'main']
 export const CHAT_MCPS = ['GitHub', 'Linear', 'Slack', 'Mercado Pago']
 const MAX_SPLITS = 5
 
-function seedChats(): ChatSession[] {
-  return [
-    {
-      id: 'chat-webhook',
-      title: 'Webhook',
-      agentId: 'payments',
-      model: 'Claude Sonnet',
-      branch: 'feat/mp-webhooks',
-      draft: '',
-      messages: [],
-      files: [],
-      mcps: [],
-      ownerId: CURRENT_USER_ID,
-      watcherIds: ['sofia'],
-    },
-    {
-      id: 'chat-pr248',
-      title: 'PR #248',
-      agentId: 'gemini',
-      model: 'Gemini 2.5 Pro',
-      branch: 'refactor/payment-service',
-      draft: '',
-      messages: [],
-      files: ['src/payments/payment.service.ts'],
-      mcps: [],
-      ownerId: 'sofia',
-      watcherIds: [CURRENT_USER_ID],
-    },
-  ]
-}
-
-function freshChat(agentId = 'payments'): ChatSession {
+function freshChat(ownerId: string, agentId = 'payments'): ChatSession {
   return {
     id: nid(),
     title: 'New Chat',
@@ -128,8 +101,28 @@ function freshChat(agentId = 'payments'): ChatSession {
     messages: [],
     files: [],
     mcps: [],
-    ownerId: CURRENT_USER_ID,
+    ownerId,
     watcherIds: [],
+  }
+}
+
+function withVisibleChats(state: State): State {
+  const mine = visibleChats(state.chats, state.currentUserId, state.workspace.license)
+  if (mine.length === 0) {
+    const chat = freshChat(state.currentUserId)
+    return {
+      ...state,
+      chats: [...state.chats, chat],
+      activeChatId: chat.id,
+      splitChatIds: [chat.id],
+    }
+  }
+  const activeChatId = mine.some((c) => c.id === state.activeChatId) ? state.activeChatId : mine[0].id
+  const splitChatIds = state.splitChatIds.filter((id) => mine.some((c) => c.id === id))
+  return {
+    ...state,
+    activeChatId,
+    splitChatIds: splitChatIds.length > 0 ? splitChatIds : [activeChatId],
   }
 }
 
@@ -147,6 +140,7 @@ const initial: State = {
   toasts: [],
   tick: 0,
   composerFocus: 0,
+  currentUserId: CURRENT_USER_ID,
   chats: seedChats(),
   activeChatId: 'chat-webhook',
   splitChatIds: ['chat-webhook'],
@@ -178,6 +172,10 @@ function memberById(ws: Workspace, id: string): Member | undefined {
 
 function taskById(ws: Workspace, id: string): Task | undefined {
   return ws.tasks.find((t) => t.id === id)
+}
+
+function actorName(state: State): string {
+  return memberById(state.workspace, state.currentUserId)?.name ?? 'Someone'
 }
 
 function replyFor(focus: Focus, ws: Workspace, agent: Member, question = ''): string {
@@ -268,13 +266,13 @@ function reducer(state: State, action: Action): State {
   switch (action.type) {
     case 'set-view': {
       const memberId =
-        action.view === 'team' ? (state.memberId ?? CURRENT_USER_ID) : state.memberId
+        action.view === 'team' ? (state.memberId ?? state.currentUserId) : state.memberId
       const taskId = action.view === 'tasks' ? null : state.taskId
       let focus: Focus = { type: 'project' }
-      if (action.view === 'team') focus = { type: 'member', id: memberId ?? CURRENT_USER_ID }
+      if (action.view === 'team') focus = { type: 'member', id: memberId ?? state.currentUserId }
       if (action.view === 'project' && state.filePath) focus = { type: 'file', path: state.filePath }
       if (action.view === 'chat') focus = { type: 'chat' }
-      return {
+      const next = {
         ...state,
         view: action.view,
         taskId,
@@ -283,6 +281,7 @@ function reducer(state: State, action: Action): State {
         paletteOpen: false,
         prompt: null,
       }
+      return action.view === 'chat' ? withVisibleChats(next) : next
     }
     case 'open-task':
       return {
@@ -360,12 +359,14 @@ function reducer(state: State, action: Action): State {
       const ws = structuredClone(state.workspace)
       const next = { ...state, workspace: ws }
       const sessionId = action.sessionId ?? state.activeChatId
-      if ((state.view === 'chat' || state.focus.type === 'chat') && sessionId) {
+      const session = state.chats.find((c) => c.id === sessionId)
+      if ((state.view === 'chat' || state.focus.type === 'chat') && session) {
+        if (!canSeeChat(session, state.currentUserId, state.workspace.license)) return state
         return {
           ...state,
-          chats: pushChatMessage(state.chats, sessionId, {
+          chats: pushChatMessage(state.chats, session.id, {
             id: nid(),
-            authorId: action.as ?? CURRENT_USER_ID,
+            authorId: action.as ?? state.currentUserId,
             body: action.body,
             at: nowIso(),
           }),
@@ -373,7 +374,7 @@ function reducer(state: State, action: Action): State {
       }
       appendMessage(next, {
         id: nid(),
-        authorId: action.as ?? CURRENT_USER_ID,
+        authorId: action.as ?? state.currentUserId,
         body: action.body,
         at: nowIso(),
       })
@@ -398,7 +399,7 @@ function reducer(state: State, action: Action): State {
       const agent = memberById(ws, preferred)
       const userMsg: Message = {
         id: nid(),
-        authorId: CURRENT_USER_ID,
+        authorId: state.currentUserId,
         body: action.body,
         at: nowIso(),
       }
@@ -411,12 +412,10 @@ function reducer(state: State, action: Action): State {
           }
         : null
       if ((state.view === 'chat' || state.focus.type === 'chat') && session) {
+        if (!canSeeChat(session, state.currentUserId, state.workspace.license)) return state
         let chats = pushChatMessage(state.chats, session.id, userMsg)
         if (agentMsg) chats = pushChatMessage(chats, session.id, agentMsg)
         chats = chats.map((c) => (c.id === session.id ? { ...c, draft: '', title: c.title === 'New Chat' ? titleFrom(action.body) : c.title } : c))
-        if (agent) {
-          pushEvent(ws, agent.id, 'replied in chat', { taskId: agent.currentTaskId })
-        }
         return { ...state, workspace: ws, chats, prompt: null }
       }
       appendMessage(next, userMsg)
@@ -438,7 +437,7 @@ function reducer(state: State, action: Action): State {
         description: 'Created from the workspace. Fill in context as the work starts.',
         status: 'backlog',
         progress: 0,
-        participantIds: action.assigneeId ? [action.assigneeId] : [CURRENT_USER_ID],
+        participantIds: action.assigneeId ? [action.assigneeId] : [state.currentUserId],
         files: [],
         remaining: ['Write the first step'],
         conversation: [],
@@ -446,7 +445,7 @@ function reducer(state: State, action: Action): State {
           {
             id: nid(),
             at: nowIso(),
-            actorId: CURRENT_USER_ID,
+            actorId: state.currentUserId,
             text: 'created this task',
           },
         ],
@@ -454,7 +453,7 @@ function reducer(state: State, action: Action): State {
         tests: [],
       }
       ws.tasks = [task, ...ws.tasks]
-      pushEvent(ws, CURRENT_USER_ID, `created “${action.title}”`, { taskId: id })
+      pushEvent(ws, state.currentUserId, `created “${action.title}”`, { taskId: id })
       return {
         ...state,
         workspace: ws,
@@ -478,7 +477,7 @@ function reducer(state: State, action: Action): State {
             member.activity = `Assigned to ${task.title}`
           }
         }
-        pushEvent(ws, CURRENT_USER_ID, `assigned ${member.name} to “${task.title}”`, {
+        pushEvent(ws, state.currentUserId, `assigned ${member.name} to “${task.title}”`, {
           taskId: task.id,
         })
       }
@@ -490,7 +489,7 @@ function reducer(state: State, action: Action): State {
       if (task) {
         task.status = action.status
         if (action.status === 'completed') task.progress = 100
-        pushEvent(ws, CURRENT_USER_ID, `moved “${task.title}” to ${action.status.replace('_', ' ')}`, {
+        pushEvent(ws, state.currentUserId, `moved “${task.title}” to ${action.status.replace('_', ' ')}`, {
           taskId: task.id,
         })
       }
@@ -543,9 +542,9 @@ function reducer(state: State, action: Action): State {
       const file = ws.fileContents[action.path]
       if (file) {
         file.diff = undefined
-        file.activity = [...file.activity, 'Francisco accepted the current change']
+        file.activity = [...file.activity, `${actorName(state)} accepted the current change`]
       }
-      pushEvent(ws, CURRENT_USER_ID, `accepted changes in ${action.path.split('/').pop() ?? action.path}`, {
+      pushEvent(ws, state.currentUserId, `accepted changes in ${action.path.split('/').pop() ?? action.path}`, {
         file: action.path,
       })
       return { ...state, workspace: ws }
@@ -554,58 +553,54 @@ function reducer(state: State, action: Action): State {
       const ws = structuredClone(state.workspace)
       const file = ws.fileContents[action.path]
       if (file) {
-        file.activity = [...file.activity, 'Francisco rejected the current change']
+        file.activity = [...file.activity, `${actorName(state)} rejected the current change`]
       }
-      pushEvent(ws, CURRENT_USER_ID, `rejected changes in ${action.path.split('/').pop() ?? action.path}`, {
+      pushEvent(ws, state.currentUserId, `rejected changes in ${action.path.split('/').pop() ?? action.path}`, {
         file: action.path,
       })
       return { ...state, workspace: ws }
     }
     case 'set-chat-draft':
-      return {
-        ...state,
-        chats: state.chats.map((c) => (c.id === action.sessionId ? { ...c, draft: action.text } : c)),
-      }
     case 'set-chat-model':
-      return {
-        ...state,
-        chats: state.chats.map((c) => (c.id === action.sessionId ? { ...c, model: action.model } : c)),
-      }
     case 'set-chat-branch':
-      return {
-        ...state,
-        chats: state.chats.map((c) => (c.id === action.sessionId ? { ...c, branch: action.branch } : c)),
-      }
-    case 'set-chat-agent':
-      return {
-        ...state,
-        chats: state.chats.map((c) => (c.id === action.sessionId ? { ...c, agentId: action.agentId } : c)),
-      }
-    case 'attach-chat':
+    case 'set-chat-agent': {
+      const session = state.chats.find((c) => c.id === action.sessionId)
+      if (!session || !canSeeChat(session, state.currentUserId, state.workspace.license)) return state
       return {
         ...state,
         chats: state.chats.map((c) => {
           if (c.id !== action.sessionId) return c
-          if (action.kind === 'file' && !c.files.includes(action.value)) {
-            return { ...c, files: [...c.files, action.value] }
-          }
-          if (action.kind === 'mcp' && !c.mcps.includes(action.value)) {
-            return { ...c, mcps: [...c.mcps, action.value] }
-          }
-          return c
+          if (action.type === 'set-chat-draft') return { ...c, draft: action.text }
+          if (action.type === 'set-chat-model') return { ...c, model: action.model }
+          if (action.type === 'set-chat-branch') return { ...c, branch: action.branch }
+          return { ...c, agentId: action.agentId }
         }),
       }
-    case 'detach-chat':
+    }
+    case 'attach-chat':
+    case 'detach-chat': {
+      const session = state.chats.find((c) => c.id === action.sessionId)
+      if (!session || !canSeeChat(session, state.currentUserId, state.workspace.license)) return state
       return {
         ...state,
         chats: state.chats.map((c) => {
           if (c.id !== action.sessionId) return c
+          if (action.type === 'attach-chat') {
+            if (action.kind === 'file' && !c.files.includes(action.value)) {
+              return { ...c, files: [...c.files, action.value] }
+            }
+            if (action.kind === 'mcp' && !c.mcps.includes(action.value)) {
+              return { ...c, mcps: [...c.mcps, action.value] }
+            }
+            return c
+          }
           if (action.kind === 'file') return { ...c, files: c.files.filter((f) => f !== action.value) }
           return { ...c, mcps: c.mcps.filter((m) => m !== action.value) }
         }),
       }
+    }
     case 'new-chat-tab': {
-      const chat = freshChat(action.agentId)
+      const chat = freshChat(state.currentUserId, action.agentId)
       return {
         ...state,
         view: 'chat',
@@ -616,6 +611,8 @@ function reducer(state: State, action: Action): State {
       }
     }
     case 'select-chat-tab': {
+      const session = state.chats.find((c) => c.id === action.id)
+      if (!session || !canSeeChat(session, state.currentUserId, state.workspace.license)) return state
       const inSplit = state.splitChatIds.includes(action.id)
       const splitChatIds =
         state.splitChatIds.length <= 1
@@ -626,22 +623,21 @@ function reducer(state: State, action: Action): State {
       return { ...state, activeChatId: action.id, splitChatIds: unique(splitChatIds) }
     }
     case 'close-chat-tab': {
+      const session = state.chats.find((c) => c.id === action.id)
+      if (!session || session.ownerId !== state.currentUserId) return state
       const chats = state.chats.filter((c) => c.id !== action.id)
-      const nextChats = chats.length > 0 ? chats : [freshChat()]
-      const activeChatId =
-        state.activeChatId === action.id ? nextChats[0].id : state.activeChatId
-      const splitChatIds = (state.splitChatIds.filter((id) => id !== action.id).length
-        ? state.splitChatIds.filter((id) => id !== action.id)
-        : [activeChatId])
-      return { ...state, chats: nextChats, activeChatId, splitChatIds }
+      return withVisibleChats({ ...state, chats })
     }
-    case 'clear-chat':
+    case 'clear-chat': {
+      const session = state.chats.find((c) => c.id === action.sessionId)
+      if (!session || !canSeeChat(session, state.currentUserId, state.workspace.license)) return state
       return {
         ...state,
         chats: state.chats.map((c) =>
           c.id === action.sessionId ? { ...c, messages: [], draft: '', title: 'New Chat' } : c,
         ),
       }
+    }
     case 'split-right': {
       if (state.splitChatIds.length >= MAX_SPLITS) {
         return {
@@ -649,8 +645,10 @@ function reducer(state: State, action: Action): State {
           toasts: [...state.toasts, { id: nid(), text: 'Split is limited to 5 agents' }].slice(-4),
         }
       }
-      const unused = state.chats.find((c) => !state.splitChatIds.includes(c.id))
-      const next = unused ?? freshChat()
+      const unused = visibleChats(state.chats, state.currentUserId, state.workspace.license).find(
+        (c) => !state.splitChatIds.includes(c.id),
+      )
+      const next = unused ?? freshChat(state.currentUserId)
       const chats = unused ? state.chats : [...state.chats, next]
       return {
         ...state,
@@ -669,6 +667,43 @@ function reducer(state: State, action: Action): State {
         splitChatIds: next,
         activeChatId: next.includes(state.activeChatId) ? state.activeChatId : next[0],
       }
+    }
+    case 'switch-user': {
+      if (!state.workspace.members.some((m) => m.id === action.id && m.kind === 'human')) return state
+      const person = memberById(state.workspace, action.id)
+      return withVisibleChats({
+        ...state,
+        currentUserId: action.id,
+        prompt: null,
+        paletteOpen: false,
+        toasts: [
+          ...state.toasts,
+          { id: nid(), text: `Viewing as ${person?.name ?? action.id}` },
+        ].slice(-4),
+      })
+    }
+    case 'toggle-license': {
+      const ws = structuredClone(state.workspace)
+      const nextKind = ws.license.kind === 'codex' ? 'standard' : 'codex'
+      ws.license = { kind: nextKind }
+      const codex = ws.integrations.find((item) => item.id === 'codex')
+      if (codex) {
+        codex.detail = nextKind === 'codex' ? 'team can see all chats' : 'chats stay private'
+      }
+      return withVisibleChats({
+        ...state,
+        workspace: ws,
+        toasts: [
+          ...state.toasts,
+          {
+            id: nid(),
+            text:
+              nextKind === 'codex'
+                ? 'Codex license on — team can see everyone’s chats'
+                : 'Chats are private again',
+          },
+        ].slice(-4),
+      })
     }
     case 'live-tick': {
       const ws = structuredClone(state.workspace)
@@ -697,6 +732,7 @@ function reducer(state: State, action: Action): State {
 
 type Store = State & {
   currentUser: Member
+  canViewAllChats: boolean
   dispatch: Dispatch<Action>
   openView: (view: View) => void
   openTask: (id: string) => void
@@ -741,9 +777,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [state.toasts])
 
   const currentUser = useMemo(
-    () => state.workspace.members.find((m) => m.id === CURRENT_USER_ID) ?? state.workspace.members[0],
-    [state.workspace.members],
+    () =>
+      state.workspace.members.find((m) => m.id === state.currentUserId) ??
+      state.workspace.members[0],
+    [state.workspace.members, state.currentUserId],
   )
+  const visible = useMemo(
+    () => visibleChats(state.chats, state.currentUserId, state.workspace.license),
+    [state.chats, state.currentUserId, state.workspace.license],
+  )
+  const teamVisibility = canViewAllChats(state.workspace.license)
 
   const openView = useCallback((view: View) => dispatch({ type: 'set-view', view }), [])
   const openTask = useCallback((id: string) => dispatch({ type: 'open-task', id }), [])
@@ -760,7 +803,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       ...state,
+      chats: visible,
       currentUser,
+      canViewAllChats: teamVisibility,
       dispatch,
       openView,
       openTask,
@@ -771,7 +816,20 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       send,
       ask,
     }),
-    [state, currentUser, openView, openTask, openFile, openMember, openPr, toast, send, ask],
+    [
+      state,
+      visible,
+      currentUser,
+      teamVisibility,
+      openView,
+      openTask,
+      openFile,
+      openMember,
+      openPr,
+      toast,
+      send,
+      ask,
+    ],
   )
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
@@ -786,7 +844,10 @@ export function useWorkspace() {
 export function messagesFor(state: State): Message[] {
   const { focus, workspace, view, chats, activeChatId } = state
   if (focus.type === 'chat' || view === 'chat') {
-    return chats.find((c) => c.id === activeChatId)?.messages ?? []
+    const session = chats.find((c) => c.id === activeChatId)
+    if (!session) return []
+    if (!canSeeChat(session, state.currentUserId, workspace.license)) return []
+    return session.messages
   }
   if (focus.type === 'task') {
     return taskById(workspace, focus.id)?.conversation ?? []

@@ -1,7 +1,7 @@
 import { useWorkspace } from '../store/workspace'
 
 export function ChatTabs() {
-  const { chats, activeChatId, splitChatIds, workspace, dispatch } = useWorkspace()
+  const { chats, activeChatId, splitChatIds, workspace, currentUser, dispatch } = useWorkspace()
 
   return (
     <div className="chat-tabs">
@@ -28,7 +28,7 @@ export function ChatTabs() {
                 )}
               </span>
             </button>
-            {chats.length > 1 && (
+            {chats.length > 1 && session.ownerId === currentUser.id && (
               <button
                 className="tab-x"
                 type="button"

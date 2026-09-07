@@ -188,6 +188,10 @@ button:focus-visible {
   color: var(--text-2);
 }
 
+.me:hover {
+  color: var(--text);
+}
+
 .body {
   display: grid;
   grid-template-columns: var(--sidebar) 1fr var(--context);
@@ -381,6 +385,43 @@ button:focus-visible {
 
 .who span {
   color: var(--text-2);
+}
+
+.online {
+  margin-bottom: 28px;
+}
+
+.online-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.online-card {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  gap: 10px;
+  align-items: start;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  text-align: left;
+  color: inherit;
+}
+
+.online-card:hover {
+  border-color: var(--line-2);
+}
+
+.online-card b {
+  font-weight: 600;
+}
+
+.now-task {
+  margin-top: 2px;
+  color: var(--text);
+  font-size: 12px;
 }
 
 .motion {

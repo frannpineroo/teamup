@@ -132,6 +132,10 @@ export type Integration = {
   detail: string
 }
 
+export type TeamLicense = {
+  kind: 'standard' | 'codex'
+}
+
 export type Toast = {
   id: string
   text: string
@@ -164,4 +168,5 @@ export type Workspace = {
   projectThread: Message[]
   pullRequests: PullRequest[]
   integrations: Integration[]
+  license: TeamLicense
 }

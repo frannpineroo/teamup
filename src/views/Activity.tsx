@@ -1,9 +1,11 @@
+import { isWorkEvent } from '../lib/privacy'
 import { displayName, relativeTime } from '../lib/names'
 import { useWorkspace } from '../store/workspace'
 import { Presence } from '../components/ui'
 
 export function Activity() {
   const { workspace, openTask, openFile, openMember } = useWorkspace()
+  const events = workspace.events.filter(isWorkEvent)
 
   return (
     <div className="page">
@@ -14,7 +16,7 @@ export function Activity() {
         </div>
       </div>
       <section className="live">
-        {workspace.events.map((event) => {
+        {events.map((event) => {
           const actor = workspace.members.find((m) => m.id === event.actorId)
           return (
             <button

@@ -1,3 +1,4 @@
+import { isOnline } from '../lib/privacy'
 import { displayName, memberCaption } from '../lib/names'
 import { useWorkspace } from '../store/workspace'
 import { Avatar, Bar, Presence } from '../components/ui'
@@ -10,11 +11,15 @@ export function Team() {
   const task = selected?.currentTaskId
     ? workspace.tasks.find((t) => t.id === selected.currentTaskId)
     : undefined
+  const liveCount = workspace.members.filter((m) => isOnline(m.state)).length
 
   return (
     <div className="team-layout">
       <div className="team-list">
-        <h2>People</h2>
+        <h2>
+          People
+          <span className="mute"> · {liveCount} online</span>
+        </h2>
         {people.map((member) => (
           <button
             key={member.id}
