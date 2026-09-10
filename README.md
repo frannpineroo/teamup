@@ -42,12 +42,31 @@ go run cmd/seed/main.go  # Seed development data
 
 **Environment variables:**
 
-```
-DATABASE_URL=postgres://postgres:postgres@localhost:5432/teamup?sslmode=disable
+```bash
+# Server
 PORT=8080
 ALLOWED_ORIGIN=http://localhost:3000
-JWT_SECRET=dev-secret-change-in-prod
+
+# Database
+DATABASE_URL=postgres://postgres:postgres@localhost:5432/teamup?sslmode=disable
+
+# JWT & Auth
+TEAMUP_JWT_SECRET=your-secure-secret-here-min-32-chars
+ACCESS_TOKEN_TTL=15m
+
+# OAuth GitHub
+GITHUB_CLIENT_ID=your-github-client-id
+GITHUB_CLIENT_SECRET=your-github-client-secret
+
+# OAuth Google
+GOOGLE_CLIENT_ID=your-google-client-id.apps.googleusercontent.com
+GOOGLE_CLIENT_SECRET=your-google-client-secret
 ```
+
+**Nota**: Los secrets OAuth no están incluidos en el repo. Para probar OAuth localmente:
+1. Creá una GitHub OAuth App en https://github.com/settings/developers
+2. Creá una Google OAuth Client en https://console.cloud.google.com/apis/credentials
+3. Configurá redirect URI: `http://127.0.0.1:PORT/callback` (loopback para PKCE desktop)
 
 ## Normative Specifications
 
@@ -67,10 +86,19 @@ JWT_SECRET=dev-secret-change-in-prod
 - sqlc queries for type-safe database access
 - Seed command with development data
 
-**🚧 Phase 2: Auth + Tenancy** (Pending)
-- OAuth GitHub + Google with PKCE
-- JWT access tokens (1h) + rotating refresh tokens (30d)
-- Organizations, workspaces, authorization middleware
+**✅ Phase 2: Auth + Tenancy**
+- OAuth GitHub + Google with PKCE S256
+- JWT access tokens (15 min, HS256) + rotating refresh tokens (30 days, hashed)
+- `POST /v1/auth/{provider}/start` - Start OAuth flow with code challenge
+- `POST /v1/auth/{provider}/callback` - Exchange code for tokens
+- `POST /v1/auth/refresh` - Refresh access token (rotates refresh)
+- `POST /v1/auth/logout` - Invalidate session
+- `GET /v1/me` - Current user identity
+- `POST /v1/orgs`, `GET /v1/orgs/{id}/members` - Organization management
+- `POST /v1/orgs/{id}/invitations` - Invite members
+- `GET/POST /v1/orgs/{id}/agents` - Agent management
+- Authorization middleware (JWT validation, user context)
+- Redirect URI validation for loopback (desktop PKCE ready)
 
 **🚧 Phase 3: Desktop Local-First** (Pending)
 - Wails v3 desktop wrapper

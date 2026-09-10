@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
+	_ "github.com/lib/pq"
 	"github.com/frannpineroo/monedapp/server/internal/config"
 	"github.com/frannpineroo/monedapp/server/internal/server"
 	"github.com/rs/zerolog"
@@ -20,9 +22,29 @@ func main() {
 	
 	cfg := config.Load()
 	
+	// Connect to database (optional for development)
+	var db *sql.DB
+	var err error
+	if cfg.DatabaseURL != "" {
+		db, err = sql.Open("postgres", cfg.DatabaseURL)
+		if err != nil {
+			log.Fatal().Err(err).Msg("Failed to connect to database")
+		}
+		defer db.Close()
+		
+		if err := db.Ping(); err != nil {
+			log.Warn().Err(err).Msg("Database ping failed, continuing without DB")
+			db = nil
+		} else {
+			log.Info().Msg("Database connected")
+		}
+	} else {
+		log.Warn().Msg("DATABASE_URL not set, running without database")
+	}
+	
 	srv := &http.Server{
 		Addr:         ":" + cfg.Port,
-		Handler:      server.New(cfg),
+		Handler:      server.New(cfg, db),
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 15 * time.Second,
 		IdleTimeout:  60 * time.Second,
