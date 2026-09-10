@@ -22,13 +22,13 @@ func Load() *Config {
 	return &Config{
 		Port:              getEnv("PORT", "8080"),
 		DatabaseURL:       getEnv("DATABASE_URL", ""),
-		JWTSecret:         getEnv("JWT_SECRET", "dev-secret-change-in-prod"),
+		JWTSecret:         getEnv("TEAMUP_JWT_SECRET", getEnv("JWT_SECRET", "dev-secret-change-in-prod")),
 		GitHubClientID:    getEnv("GITHUB_CLIENT_ID", ""),
 		GitHubSecret:      getEnv("GITHUB_CLIENT_SECRET", ""),
 		GoogleClientID:    getEnv("GOOGLE_CLIENT_ID", ""),
 		GoogleSecret:      getEnv("GOOGLE_CLIENT_SECRET", ""),
 		AllowedOrigins:    []string{getEnv("ALLOWED_ORIGIN", "http://localhost:3000")},
-		AccessTokenTTL:    time.Hour,
+		AccessTokenTTL:    15 * time.Minute,
 		RefreshTokenTTL:   30 * 24 * time.Hour,
 	}
 }
