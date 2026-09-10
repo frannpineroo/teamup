@@ -3,7 +3,6 @@ package seed
 import (
 	"context"
 	"database/sql"
-	"time"
 )
 
 type Queries interface {
