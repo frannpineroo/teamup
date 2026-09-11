@@ -1,0 +1,121 @@
+// Package api is the HTTP surface described by shared/api.md: the OAuth broker, identity
+// and tenancy. Workspace data and sync endpoints are added by later phases.
+package api
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+
+	"github.com/frannpineroo/teamup/server/internal/auth"
+	"github.com/frannpineroo/teamup/server/internal/config"
+	"github.com/frannpineroo/teamup/server/internal/crypto"
+	"github.com/frannpineroo/teamup/server/internal/domain"
+	"github.com/frannpineroo/teamup/server/internal/store"
+)
+
+// Deps are the collaborators the API needs. Providers is keyed by provider name; a
+// provider missing from the map is reported as not configured.
+type Deps struct {
+	Config    *config.Config
+	Store     store.Store
+	Tokens    *auth.TokenIssuer
+	Cipher    *crypto.Cipher
+	Providers map[domain.Provider]auth.Provider
+	Logger    *slog.Logger
+	// Now is the clock; tests replace it to move past TTLs.
+	Now func() time.Time
+}
+
+type Server struct {
+	cfg       *config.Config
+	store     store.Store
+	tokens    *auth.TokenIssuer
+	cipher    *crypto.Cipher
+	providers map[domain.Provider]auth.Provider
+	log       *slog.Logger
+	now       func() time.Time
+}
+
+func New(d Deps) (*Server, error) {
+	if d.Config == nil || d.Store == nil || d.Tokens == nil || d.Cipher == nil {
+		return nil, errors.New("api: Config, Store, Tokens and Cipher are required")
+	}
+	s := &Server{
+		cfg:       d.Config,
+		store:     d.Store,
+		tokens:    d.Tokens,
+		cipher:    d.Cipher,
+		providers: d.Providers,
+		log:       d.Logger,
+		now:       d.Now,
+	}
+	if s.providers == nil {
+		s.providers = map[domain.Provider]auth.Provider{}
+	}
+	if s.log == nil {
+		s.log = slog.Default()
+	}
+	if s.now == nil {
+		s.now = func() time.Time { return time.Now().UTC() }
+	}
+	return s, nil
+}
+
+// ProvidersFromConfig builds the real OAuth providers that have credentials. Each one
+// redirects back to this server's own callback, which is the confidential half of the
+// broker; the desktop's loopback redirect never reaches the provider.
+func ProvidersFromConfig(cfg *config.Config) map[domain.Provider]auth.Provider {
+	out := map[domain.Provider]auth.Provider{}
+	if cfg.GitHub.Configured() {
+		out[domain.ProviderGitHub] = auth.NewGitHubProvider(cfg.GitHub.ClientID, cfg.GitHub.ClientSecret,
+			cfg.PublicURL+"/v1/auth/github/callback", nil)
+	}
+	if cfg.Google.Configured() {
+		out[domain.ProviderGoogle] = auth.NewGoogleProvider(cfg.Google.ClientID, cfg.Google.ClientSecret,
+			cfg.PublicURL+"/v1/auth/google/callback", nil)
+	}
+	return out
+}
+
+// Handler returns the routed HTTP handler.
+func (s *Server) Handler() http.Handler {
+	r := chi.NewRouter()
+	r.Use(middleware.RequestID, s.recoverer, s.requestLog, cors(s.cfg.CORSOrigins), securityHeaders)
+	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
+		writeError(w, http.StatusNotFound, CodeNotFound, "route not found")
+	})
+	r.MethodNotAllowed(func(w http.ResponseWriter, _ *http.Request) {
+		writeError(w, http.StatusMethodNotAllowed, CodeBadRequest, "method not allowed")
+	})
+
+	r.Get("/health", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
+
+	r.Route("/v1", func(r chi.Router) {
+		r.Get("/auth/{provider}/start", s.handleAuthStart)
+		r.Get("/auth/{provider}/callback", s.handleAuthCallback)
+		r.Post("/auth/token", s.handleAuthToken)
+		r.Post("/auth/logout", s.handleAuthLogout)
+		if s.cfg.DevLoginEnabled() {
+			r.Post("/auth/dev-login", s.handleDevLogin)
+		}
+
+		r.Group(func(r chi.Router) {
+			r.Use(s.authenticate)
+			r.Get("/me", s.handleMe)
+			r.Post("/orgs", s.handleCreateOrg)
+			r.Get("/orgs/{orgId}/members", s.handleListMembers)
+			r.Post("/orgs/{orgId}/invitations", s.handleCreateInvitation)
+			r.Get("/orgs/{orgId}/agents", s.handleListAgents)
+			r.Post("/orgs/{orgId}/agents", s.handleCreateAgent)
+			r.Post("/invitations/accept", s.handleAcceptInvitation)
+		})
+	})
+	return r
+}
