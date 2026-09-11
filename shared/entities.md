@@ -1,372 +1,441 @@
-# Entities Schema
-
-Normative database schema for teamup. Supports both PostgreSQL (server) and SQLite (desktop local-first).
-
-## Schema Conventions
-
-- **IDs**: `bigserial` (Postgres) / `INTEGER PRIMARY KEY` (SQLite) for auto-increment, or `text` with `cuid()` default
-- **Timestamps**: `created_at` with `DEFAULT NOW()`, `updated_at` with trigger/app-level update
-- **Soft deletes**: `deleted_at TIMESTAMPTZ NULL` where applicable
-- **camelCase JSON**: All JSON responses use camelCase, database uses snake_case
-
-## Core Entities
-
-### users
-
-```sql
-CREATE TABLE users (
-  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::TEXT,
-  email TEXT NOT NULL UNIQUE,
-  name TEXT NOT NULL,
-  avatar_url TEXT,
-  provider TEXT NOT NULL, -- 'github', 'google'
-  provider_id TEXT NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE(provider, provider_id)
-);
-
-CREATE INDEX idx_users_email ON users(email);
-CREATE INDEX idx_users_provider ON users(provider, provider_id);
-```
-
-### orgs
-
-Organizations for workspace grouping and billing.
-
-```sql
-CREATE TABLE orgs (
-  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::TEXT,
-  slug TEXT NOT NULL UNIQUE,
-  name TEXT NOT NULL,
-  avatar_url TEXT,
-  license_kind TEXT NOT NULL DEFAULT 'standard', -- 'standard', 'enterprise'
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE INDEX idx_orgs_slug ON orgs(slug);
-```
-
-### org_members
-
-```sql
-CREATE TABLE org_members (
-  org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
-  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  role TEXT NOT NULL DEFAULT 'member', -- 'owner', 'admin', 'member'
-  invited_by TEXT REFERENCES users(id),
-  joined_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  PRIMARY KEY (org_id, user_id)
-);
-
-CREATE INDEX idx_org_members_user ON org_members(user_id);
-```
-
-### workspaces
-
-```sql
-CREATE TABLE workspaces (
-  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::TEXT,
-  org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
-  name TEXT NOT NULL,
-  repo_url TEXT,
-  default_branch TEXT NOT NULL DEFAULT 'main',
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE INDEX idx_workspaces_org ON workspaces(org_id);
-```
-
-### workspace_members
-
-Explicit membership for workspace visibility.
-
-```sql
-CREATE TABLE workspace_members (
-  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  role TEXT NOT NULL DEFAULT 'member', -- 'admin', 'member'
-  added_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  PRIMARY KEY (workspace_id, user_id)
-);
-
-CREATE INDEX idx_workspace_members_user ON workspace_members(user_id);
-```
-
-### agents
-
-Agent profiles (Claude, GPT, etc.) available to workspaces.
-
-```sql
-CREATE TABLE agents (
-  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::TEXT,
-  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-  name TEXT NOT NULL,
-  provider TEXT NOT NULL, -- 'claude', 'openai', 'gemini'
-  model TEXT NOT NULL,
-  label TEXT,
-  config JSONB NOT NULL DEFAULT '{}',
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE INDEX idx_agents_workspace ON agents(workspace_id);
-```
-
-### tasks
-
-```sql
-CREATE TABLE tasks (
-  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::TEXT,
-  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-  title TEXT NOT NULL,
-  description TEXT NOT NULL DEFAULT '',
-  status TEXT NOT NULL DEFAULT 'backlog', -- 'backlog', 'in_progress', 'review', 'completed'
-  progress INTEGER NOT NULL DEFAULT 0 CHECK (progress >= 0 AND progress <= 100),
-  branch TEXT,
-  created_by TEXT REFERENCES users(id),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  completed_at TIMESTAMPTZ
-);
-
-CREATE INDEX idx_tasks_workspace ON tasks(workspace_id);
-CREATE INDEX idx_tasks_status ON tasks(workspace_id, status);
-```
-
-### task_participants
-
-```sql
-CREATE TABLE task_participants (
-  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
-  member_id TEXT NOT NULL, -- user_id or agent_id
-  member_kind TEXT NOT NULL, -- 'human', 'agent'
-  added_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  PRIMARY KEY (task_id, member_id)
-);
-
-CREATE INDEX idx_task_participants_member ON task_participants(member_id);
-```
-
-### task_files
-
-Files associated with a task.
-
-```sql
-CREATE TABLE task_files (
-  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
-  file_path TEXT NOT NULL,
-  added_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  PRIMARY KEY (task_id, file_path)
-);
-```
-
-### threads
-
-Conversation threads with visibility rules.
-
-```sql
-CREATE TABLE threads (
-  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::TEXT,
-  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-  kind TEXT NOT NULL, -- 'project', 'task', 'file', 'member', 'chat'
-  subject_id TEXT, -- task_id, file_path, member_id, chat_session_id, NULL for project
-  owner_id TEXT REFERENCES users(id), -- for 'chat' threads
-  visibility TEXT NOT NULL DEFAULT 'workspace', -- 'workspace', 'private', 'shared'
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE INDEX idx_threads_workspace ON threads(workspace_id);
-CREATE INDEX idx_threads_subject ON threads(kind, subject_id);
-CREATE INDEX idx_threads_owner ON threads(owner_id);
-```
-
-**Visibility Rules**:
-- `workspace`: All workspace members can see
-- `private`: Only owner can see (requires enterprise license)
-- `shared`: Owner + explicitly shared users (requires enterprise license)
-
-### thread_participants
-
-For `shared` threads, explicit participant list.
-
-```sql
-CREATE TABLE thread_participants (
-  thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
-  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  added_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  PRIMARY KEY (thread_id, user_id)
-);
-
-CREATE INDEX idx_thread_participants_user ON thread_participants(user_id);
-```
-
-### messages
-
-```sql
-CREATE TABLE messages (
-  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::TEXT,
-  thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
-  author_id TEXT NOT NULL, -- user_id or agent_id
-  author_kind TEXT NOT NULL, -- 'human', 'agent'
-  body TEXT NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE INDEX idx_messages_thread ON messages(thread_id, created_at DESC);
-```
-
-### events
-
-Activity feed events.
-
-```sql
-CREATE TABLE events (
-  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::TEXT,
-  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-  actor_id TEXT NOT NULL, -- user_id or agent_id
-  actor_kind TEXT NOT NULL, -- 'human', 'agent'
-  event_type TEXT NOT NULL, -- 'task_created', 'file_modified', 'pr_opened', etc.
-  text TEXT NOT NULL,
-  task_id TEXT REFERENCES tasks(id) ON DELETE SET NULL,
-  file_path TEXT,
-  pr_number INTEGER,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE INDEX idx_events_workspace ON events(workspace_id, created_at DESC);
-CREATE INDEX idx_events_task ON events(task_id);
-```
-
-### pull_requests
-
-```sql
-CREATE TABLE pull_requests (
-  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-  number INTEGER NOT NULL,
-  title TEXT NOT NULL,
-  state TEXT NOT NULL, -- 'open', 'draft', 'merged', 'closed'
-  author_id TEXT REFERENCES users(id),
-  task_id TEXT REFERENCES tasks(id),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  merged_at TIMESTAMPTZ,
-  PRIMARY KEY (workspace_id, number)
-);
-
-CREATE INDEX idx_prs_workspace ON pull_requests(workspace_id);
-CREATE INDEX idx_prs_task ON pull_requests(task_id);
-```
-
-### oplog
-
-Operation log for sync (Fase 4).
-
-```sql
-CREATE TABLE oplog (
-  seq BIGSERIAL PRIMARY KEY,
-  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-  op_type TEXT NOT NULL, -- 'insert', 'update', 'delete'
-  table_name TEXT NOT NULL,
-  record_id TEXT NOT NULL,
-  data JSONB NOT NULL,
-  author_id TEXT, -- user_id or agent_id
-  client_id TEXT, -- for idempotency
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE INDEX idx_oplog_workspace_seq ON oplog(workspace_id, seq);
-CREATE INDEX idx_oplog_client ON oplog(client_id) WHERE client_id IS NOT NULL;
-```
-
-### agent_runs (scaffolding for Fase 6)
-
-```sql
-CREATE TABLE agent_runs (
-  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::TEXT,
-  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-  agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
-  task_id TEXT REFERENCES tasks(id) ON DELETE SET NULL,
-  status TEXT NOT NULL DEFAULT 'running', -- 'running', 'completed', 'failed', 'cancelled'
-  started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  completed_at TIMESTAMPTZ,
-  error TEXT
-);
-
-CREATE INDEX idx_agent_runs_workspace ON agent_runs(workspace_id);
-CREATE INDEX idx_agent_runs_agent ON agent_runs(agent_id);
-CREATE INDEX idx_agent_runs_task ON agent_runs(task_id);
-```
-
-### sessions (OAuth)
-
-```sql
-CREATE TABLE sessions (
-  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::TEXT,
-  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  refresh_token_hash TEXT NOT NULL UNIQUE,
-  expires_at TIMESTAMPTZ NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  last_used_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE INDEX idx_sessions_user ON sessions(user_id);
-CREATE INDEX idx_sessions_expires ON sessions(expires_at);
-```
-
-## Migrations
-
-Use `goose` for migrations in `server/migrations/`. Each migration is numbered:
+# teamup entity model (normative)
+
+This is the single source of truth for entity shapes and enums. Three implementations
+mirror it and must not drift:
+
+- `server/internal/domain` (Go) + `server/migrations` (Postgres DDL)
+- `desktop/internal/store` (Go) + local SQLite schema
+- `frontend/src/domain/types.ts` (TypeScript)
+
+Conventions (same spirit as the repo's Prisma rules, applied to hand-written SQL):
+
+- Every table has `created_at timestamptz not null default now()`; mutable tables also
+  have `updated_at timestamptz not null default now()`.
+- Primary keys are opaque text ids (ULID-like, generated client-side or server-side).
+  Join tables use composite primary keys.
+- Every foreign key is declared explicitly with `on delete cascade` unless noted.
+- Every column used in a `where` or `order by` on a hot path has an index.
+- Uniqueness is expressed as a constraint, never assumed by convention.
+
+JSON field names are `camelCase` on the wire and `snake_case` in SQL.
+
+## Enums
+
+| Enum | Values |
+| --- | --- |
+| `ActorKind` | `user`, `agent` |
+| `OrgRole` | `owner`, `admin`, `member`, `guest` |
+| `LicenseKind` | `standard`, `enterprise` |
+| `PresenceState` | `active`, `away`, `idle`, `working`, `paused`, `review` |
+| `TaskStatus` | `backlog`, `in_progress`, `review`, `completed` |
+| `TestStatus` | `pass`, `fail`, `running`, `queued` |
+| `ThreadKind` | `project`, `task`, `file`, `member`, `chat` |
+| `ThreadVisibility` | `private`, `team`, `org` |
+| `ThreadRole` | `owner`, `watcher` |
+| `ContextKind` | `file`, `mcp` |
+| `ReviewDecisionKind` | `accepted`, `rejected` |
+| `PrState` | `open`, `draft`, `merged` |
+| `AgentRunStatus` | `queued`, `running`, `paused`, `succeeded`, `failed`, `cancelled` |
+
+## Identity and tenancy
+
+### `users`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | text pk | |
+| `email` | text unique not null | lowercased |
+| `name` | text not null | |
+| `initials` | text not null | derived at signup, editable |
+| `title` | text null | e.g. "Developer" |
+| `avatar_url` | text null | |
+| `created_at` / `updated_at` | timestamptz | |
+
+### `identities`
+
+One row per linked OAuth provider account. A user may link both GitHub and Google.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | text pk | |
+| `user_id` | text fk -> users.id | cascade |
+| `provider` | text not null | `github` \| `google` |
+| `provider_user_id` | text not null | |
+| `provider_login` | text null | GitHub handle |
+| `access_token_enc` | bytea null | AES-GCM, key from `TEAMUP_ENCRYPTION_KEY` |
+| `refresh_token_enc` | bytea null | |
+| `token_expires_at` | timestamptz null | |
+| `scopes` | text null | space separated |
+
+Constraints: `unique (provider, provider_user_id)`, `index (user_id)`.
+
+### `device_sessions`
+
+Refresh tokens are rotating and stored only as a SHA-256 hash.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | text pk | |
+| `user_id` | text fk -> users.id | cascade |
+| `device_id` | text not null | stable per install |
+| `device_name` | text null | |
+| `refresh_token_hash` | text not null | sha256 hex of the opaque token |
+| `user_agent` | text null | |
+| `last_seen_at` | timestamptz not null | |
+| `expires_at` | timestamptz not null | |
+| `revoked_at` | timestamptz null | set on rotation reuse or logout |
+
+Constraints: `unique (refresh_token_hash)`, `index (user_id, device_id)`.
+
+Reuse of an already-rotated refresh token revokes the whole device session chain.
+
+### `login_sessions`
+
+Short-lived state for the OAuth broker flow (see `api.md`). Not exposed to clients.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | text pk | doubles as the provider `state` |
+| `provider` | text not null | |
+| `redirect_uri` | text not null | must be `http://127.0.0.1:<port>/callback` |
+| `client_state` | text not null | echoed back to the desktop |
+| `code_challenge` | text not null | S256 |
+| `auth_code_hash` | text null | set after provider callback |
+| `user_id` | text null | set after provider callback |
+| `consumed_at` | timestamptz null | |
+| `expires_at` | timestamptz not null | 10 minutes |
+
+### `organizations`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | text pk | |
+| `name` | text not null | |
+| `slug` | text unique not null | |
+| `license_kind` | text not null default `'standard'` | replaces the prototype's `TeamLicense` |
+
+### `org_memberships`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `org_id` | text fk -> organizations.id | cascade |
+| `user_id` | text fk -> users.id | cascade |
+| `role` | text not null | `OrgRole` |
+
+Primary key `(org_id, user_id)`; `index (user_id)`.
+
+### `invitations`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | text pk | |
+| `org_id` | text fk -> organizations.id | cascade |
+| `email` | text not null | lowercased |
+| `role` | text not null | |
+| `token_hash` | text unique not null | |
+| `invited_by` | text fk -> users.id | |
+| `expires_at` | timestamptz not null | |
+| `accepted_at` | timestamptz null | |
+| `accepted_by` | text fk -> users.id null | |
+
+Constraints: `unique (org_id, email) where accepted_at is null`.
+
+## Workspaces
+
+### `workspaces`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | text pk | |
+| `org_id` | text fk -> organizations.id | cascade |
+| `name` | text not null | |
+| `repo_url` | text null | |
+| `default_branch` | text not null default `'main'` | |
+
+`index (org_id)`.
+
+### `workspace_memberships`
+
+Primary key `(workspace_id, user_id)`, `role` uses `OrgRole`, `index (user_id)`.
+
+### `device_workspaces`
+
+The clone path is per device, never a workspace property.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `device_id` | text not null | |
+| `workspace_id` | text fk -> workspaces.id | cascade |
+| `local_path` | text not null | |
+| `last_indexed_at` | timestamptz null | |
+
+Primary key `(device_id, workspace_id)`. Lives in the **local SQLite only**; the server
+does not need to know where a user keeps their checkout.
+
+### `integrations`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | text pk | |
+| `org_id` | text fk -> organizations.id | cascade |
+| `kind` | text not null | `github` \| `linear` \| `slack` |
+| `name` | text not null | |
+| `detail` | text null | display string, e.g. "8 open" |
+| `config` | jsonb not null default `'{}'` | |
+| `credentials_enc` | bytea null | AES-GCM |
+
+## Agents
+
+An agent is its own entity, not a `User` with a flag. The prototype's `Member` type
+conflated identity, presence and agent config; those are three tables now.
+
+### `agents`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | text pk | |
+| `org_id` | text fk -> organizations.id | cascade |
+| `name` | text not null | |
+| `initials` | text not null | |
+| `provider` | text not null | `Claude`, `Codex`, `Gemini`, ... |
+| `model` | text not null | |
+| `label` | text null | |
+| `system_prompt` | text null | |
+| `created_by` | text fk -> users.id null | |
+
+`index (org_id)`.
+
+## Presence (ephemeral, never in Postgres)
+
+Presence is held in the WS hub's memory with a TTL and mirrored into local SQLite so the
+UI can render instantly on cold start. It expires; it is not history.
 
 ```
-001_create_users.sql
-002_create_orgs.sql
-003_create_workspaces.sql
-...
+Presence {
+  workspaceId  string
+  actorId      string
+  actorKind    ActorKind
+  state        PresenceState
+  activity     string
+  progress     int?          // 0-100, agents only
+  currentTaskId string?
+  filePath     string?       // "is editing X", fed by the desktop GitService
+  updatedAt    timestamp
+  expiresAt    timestamp     // updatedAt + 15s; heartbeat every 5s
+}
 ```
 
-## Query Generation
+## Tasks
 
-Use `sqlc` for type-safe queries in `server/queries/`. Config in `sqlc.yaml`:
+### `tasks`
 
-```yaml
-version: "2"
-sql:
-  - schema: "migrations"
-    queries: "queries"
-    engine: "postgresql"
-    gen:
-      go:
-        package: "db"
-        out: "internal/db"
-        emit_json_tags: true
-        json_tags_case_style: "camel"
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | text pk | |
+| `workspace_id` | text fk -> workspaces.id | cascade |
+| `seq` | integer not null | human-facing number, per workspace |
+| `title` | text not null | |
+| `description` | text not null default `''` | |
+| `status` | text not null | `TaskStatus` |
+| `progress` | integer not null default 0 | 0-100 |
+| `branch` | text null | |
+| `created_by` | text not null | actor id |
+| `created_at` / `updated_at` | timestamptz | |
+
+Constraints: `unique (workspace_id, seq)`, `index (workspace_id, status)`,
+`index (workspace_id, updated_at desc)`.
+
+### `task_assignees`
+
+Primary key `(task_id, actor_id)`; columns `actor_kind`, `created_at`. `index (actor_id)`.
+Polymorphic by design: an assignee is a user or an agent.
+
+### `task_checklist_items`
+
+Replaces the prototype's `remaining: string[]`.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | text pk | |
+| `task_id` | text fk -> tasks.id | cascade |
+| `text` | text not null | |
+| `done` | boolean not null default false | |
+| `position` | integer not null | |
+
+`index (task_id, position)`.
+
+### `task_files`
+
+Replaces `files: string[]`. Primary key `(task_id, file_path)`.
+
+### `task_changes` and `task_tests`
+
+Derived, cached summaries surfaced in task detail. Both keyed by `task_id` with
+`index (task_id)`.
+
+- `task_changes` (`id`, `task_id`, `file_path`, `summary`, `additions`, `deletions`)
+- `task_tests` (`id`, `task_id`, `name`, `status`)
+
+### `pull_requests`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | text pk | |
+| `workspace_id` | text fk | cascade |
+| `number` | integer not null | |
+| `title` | text not null | |
+| `state` | text not null | `PrState` |
+| `author_id` | text not null | |
+| `task_id` | text fk -> tasks.id null | `on delete set null` |
+
+Constraints: `unique (workspace_id, number)`.
+
+## Threads and messages
+
+The prototype had four parallel message systems: `task.conversation`,
+`workspace.projectThread`, `chatSession.messages`, and `projectFile.activity[]` (which
+stored strings truncated to 72 chars). All four collapse into `threads` + `messages`.
+
+### `threads`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | text pk | |
+| `workspace_id` | text fk -> workspaces.id | cascade |
+| `kind` | text not null | `ThreadKind` |
+| `subject_id` | text null | task id, file path, or member id; null for `project` |
+| `title` | text null | chat titles |
+| `visibility` | text not null | `ThreadVisibility` |
+| `created_by` | text not null | |
+
+Constraints: `unique (workspace_id, kind, subject_id)` for the non-chat kinds, so a task
+or file has exactly one canonical thread. Chat threads have a null `subject_id` and are
+identified by id. `index (workspace_id, kind)`.
+
+### `thread_participants`
+
+Primary key `(thread_id, actor_id)`; columns `actor_kind`, `role`, `created_at`.
+
+**This table is the privacy boundary.** In the prototype `canSeeChat` ran in the browser,
+which is not a boundary at all. Server-side rule for reads and writes:
+
+```
+visible(thread, user) :=
+     thread.visibility = 'org'
+  or (thread.visibility = 'team' and user is a member of thread.workspace)
+  or user is a thread participant
+  or (org.license_kind = 'enterprise' and user has org role owner|admin)
 ```
 
-## Local-First (Desktop)
+The enterprise-wide visibility that the prototype granted to every member is narrowed to
+org owners and admins; a paid tier is not a reason for every colleague to read private
+chats.
 
-SQLite schema is identical structure. Desktop maintains:
-- Full local replica of user's visible workspaces
-- `last_seq` per workspace for sync
-- Outbox table for pending mutations
+### `messages`
 
-```sql
-CREATE TABLE sync_state (
-  workspace_id TEXT PRIMARY KEY,
-  last_seq INTEGER NOT NULL DEFAULT 0,
-  last_synced_at INTEGER NOT NULL
-);
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | text pk | |
+| `thread_id` | text fk -> threads.id | cascade |
+| `author_id` | text not null | |
+| `author_kind` | text not null | `ActorKind` |
+| `body` | text not null | |
+| `created_at` | timestamptz not null | |
+| `edited_at` | timestamptz null | |
 
-CREATE TABLE outbox (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  workspace_id TEXT NOT NULL,
-  op_type TEXT NOT NULL,
-  table_name TEXT NOT NULL,
-  record_id TEXT NOT NULL,
-  data TEXT NOT NULL, -- JSON
-  created_at INTEGER NOT NULL
-);
-```
+`index (thread_id, created_at)`.
+
+### `thread_contexts`
+
+The chat's attached `files` and `mcps`. Primary key `(thread_id, kind, value)`.
+
+### `chat_configs`
+
+Per-chat agent selection. Primary key `thread_id` (fk, cascade); columns `agent_id`,
+`model`, `branch`.
+
+The `draft` field and the split-pane layout stay **client-only**; they are UI state, not
+data, and never reach the server.
+
+### `thread_reads`
+
+Unread counts. Primary key `(thread_id, user_id)`; column `last_read_at`.
+
+## Events
+
+Append-only feed powering Overview and Activity. Distinct from the oplog: events are
+human-readable narration, ops are machine reconciliation.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | text pk | |
+| `workspace_id` | text fk | cascade |
+| `actor_id` | text not null | |
+| `actor_kind` | text not null | |
+| `verb` | text not null | e.g. `task.created`, `file.accepted` |
+| `text` | text not null | rendered phrase |
+| `task_id` | text null | `on delete set null` |
+| `file_path` | text null | |
+| `payload` | jsonb not null default `'{}'` | |
+
+`index (workspace_id, created_at desc)`.
+
+## Review decisions
+
+Replaces the prototype's `accept-file`, which only cleared `file.diff` in memory.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | text pk | |
+| `workspace_id` | text fk | cascade |
+| `file_path` | text not null | |
+| `commit_sha` | text not null | pins the decision to a revision |
+| `decision` | text not null | `ReviewDecisionKind` |
+| `actor_id` | text not null | |
+| `note` | text null | |
+
+`index (workspace_id, file_path)`.
+
+## Sync oplog
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `seq` | bigserial pk | monotonic **per server**, exposed per workspace |
+| `workspace_id` | text fk | cascade |
+| `entity_type` | text not null | `task`, `message`, `thread`, ... |
+| `entity_id` | text not null | |
+| `op` | text not null | see the op vocabulary in `api.md` |
+| `payload` | jsonb not null | the applied (post-validation) values |
+| `actor_id` | text not null | |
+| `client_id` | text null | originating device, so it can skip its own echo |
+| `idempotency_key` | text null | |
+
+Constraints: `unique (workspace_id, idempotency_key)`, `index (workspace_id, seq)`.
+
+Clients persist `last_seq` per workspace and catch up with `?since=`.
+
+## Agent runs (phase 6 scaffolding)
+
+Defined now so the schema does not need reshaping later; unused while agents are mocked.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | text pk | |
+| `workspace_id` | text fk | cascade |
+| `agent_id` | text fk -> agents.id | |
+| `thread_id` | text fk -> threads.id null | |
+| `task_id` | text fk -> tasks.id null | |
+| `status` | text not null | `AgentRunStatus` |
+| `worktree_path` | text null | one git worktree per run |
+| `error` | text null | |
+| `started_at` / `finished_at` | timestamptz null | |
+
+`index (workspace_id, status)`, `index (agent_id)`.
+
+## Not persisted
+
+Served as DTOs by the desktop `GitService`, read from the real local clone:
+
+- `FileNode` (tree), file contents, `DiffLine[]`, branch lists, working-tree status.
+
+The prototype's `fileContents` seed with hardcoded source strings goes away entirely.

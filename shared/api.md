@@ -1,517 +1,287 @@
-# API Specification
+# teamup API and sync protocol (normative)
 
-Normative REST API for teamup server. All endpoints under `/v1` prefix.
-
-## Authentication
-
-### OAuth 2.0 PKCE Flow
-
-Supports GitHub and Google OAuth providers.
-
-#### POST /v1/auth/:provider/start
-
-Start OAuth flow with PKCE.
-
-**Request:**
-```json
-{
-  "codeChallenge": "base64url(sha256(code_verifier))",
-  "redirectUri": "http://localhost:3000/auth/callback"
-}
-```
-
-**Response:**
-```json
-{
-  "authorizationUrl": "https://github.com/login/oauth/authorize?..."
-}
-```
-
-#### POST /v1/auth/:provider/callback
-
-Exchange code for tokens.
-
-**Request:**
-```json
-{
-  "code": "oauth_code_from_provider",
-  "codeVerifier": "random_string_from_start",
-  "redirectUri": "http://localhost:3000/auth/callback"
-}
-```
-
-**Response:**
-```json
-{
-  "accessToken": "jwt_access_token",
-  "refreshToken": "opaque_refresh_token",
-  "expiresIn": 3600,
-  "user": {
-    "id": "usr_...",
-    "email": "user@example.com",
-    "name": "User Name",
-    "avatarUrl": "https://..."
-  }
-}
-```
-
-**Access Token**: JWT, 1 hour expiry, contains `sub` (user_id), `iat`, `exp`.
-
-**Refresh Token**: Opaque, 30-day expiry, single-use (rotates on refresh).
-
-#### POST /v1/auth/refresh
-
-Refresh access token.
-
-**Request:**
-```json
-{
-  "refreshToken": "current_refresh_token"
-}
-```
-
-**Response:** Same as callback.
-
-**Errors:**
-- `401 invalid_token`: Refresh token invalid/expired
-- `401 token_reused`: Refresh token already used (invalidates session)
-
-#### POST /v1/auth/logout
-
-Invalidate current session.
-
-**Headers:** `Authorization: Bearer <access_token>`
-
-**Response:** `204 No Content`
-
-### Authorization
-
-All authenticated endpoints require:
-
-```
-Authorization: Bearer <access_token>
-```
-
-**Errors:**
-- `401 unauthorized`: Missing/invalid token
-- `403 forbidden`: Valid token, insufficient permissions
-
-## Workspace API
-
-### GET /v1/workspaces
-
-List user's workspaces.
-
-**Response:**
-```json
-{
-  "workspaces": [
-    {
-      "id": "ws_...",
-      "name": "My Workspace",
-      "repoUrl": "github.com/user/repo",
-      "defaultBranch": "main",
-      "role": "admin"
-    }
-  ]
-}
-```
-
-### GET /v1/workspaces/:id
-
-Get workspace snapshot.
-
-**Response:**
-```json
-{
-  "workspace": {
-    "id": "ws_...",
-    "name": "My Workspace",
-    "repoUrl": "github.com/user/repo",
-    "defaultBranch": "main",
-    "members": [...],
-    "tasks": [...],
-    "agents": [...],
-    "pullRequests": [...],
-    "license": {
-      "kind": "standard"
-    }
-  },
-  "seq": 12345
-}
-```
-
-`seq`: Current oplog sequence number for sync.
-
-### GET /v1/workspaces/:id/threads/:threadId/messages
-
-Get thread messages with visibility check.
-
-**Query params:**
-- `limit` (default 50, max 100)
-- `before` (message ID for pagination)
-
-**Response:**
-```json
-{
-  "messages": [
-    {
-      "id": "msg_...",
-      "authorId": "usr_...",
-      "authorKind": "human",
-      "body": "Message text",
-      "createdAt": "2026-09-10T20:35:00Z"
-    }
-  ],
-  "hasMore": false
-}
-```
-
-**Errors:**
-- `404 not_found`: Thread doesn't exist
-- `403 forbidden`: User cannot access private/shared thread
-
-## Mutations
-
-### POST /v1/workspaces/:id/ops
-
-Apply operations (mutations) to workspace.
-
-**Request:**
-```json
-{
-  "ops": [
-    {
-      "type": "createTask",
-      "data": {
-        "title": "New task",
-        "description": "Task description"
-      },
-      "clientId": "client_generated_uuid"
-    },
-    {
-      "type": "updateTask",
-      "data": {
-        "id": "task_...",
-        "status": "in_progress"
-      },
-      "clientId": "client_generated_uuid"
-    }
-  ]
-}
-```
-
-**Response:**
-```json
-{
-  "results": [
-    {
-      "clientId": "client_generated_uuid",
-      "seq": 12346,
-      "recordId": "task_abc123"
-    },
-    {
-      "clientId": "client_generated_uuid",
-      "seq": 12347,
-      "recordId": "task_..."
-    }
-  ]
-}
-```
-
-**Idempotency**: `clientId` ensures ops applied once. Server returns existing `seq` if `clientId` seen before.
-
-### Operation Vocabulary
-
-All mutations go through `/ops` endpoint with typed operations:
-
-#### Task Operations
-
-```typescript
-// createTask
-{
-  type: "createTask",
-  data: {
-    title: string
-    description?: string
-    assigneeIds?: string[] // user or agent IDs
-  }
-}
-
-// updateTask
-{
-  type: "updateTask",
-  data: {
-    id: string
-    title?: string
-    description?: string
-    status?: "backlog" | "in_progress" | "review" | "completed"
-    progress?: number // 0-100
-    branch?: string
-  }
-}
-
-// assignTask
-{
-  type: "assignTask",
-  data: {
-    taskId: string
-    memberId: string // user or agent ID
-    memberKind: "human" | "agent"
-  }
-}
-
-// addTaskFile
-{
-  type: "addTaskFile",
-  data: {
-    taskId: string
-    filePath: string
-  }
-}
-```
-
-#### Message Operations
-
-```typescript
-// sendMessage
-{
-  type: "sendMessage",
-  data: {
-    threadId: string
-    body: string
-  }
-}
-```
-
-#### Agent Operations
-
-```typescript
-// startAgent
-{
-  type: "startAgent",
-  data: {
-    agentId: string
-    taskId?: string
-  }
-}
-
-// updateAgentState
-{
-  type: "updateAgentState",
-  data: {
-    agentId: string
-    state: "active" | "idle" | "working" | "paused" | "review"
-    activity: string
-    progress?: number
-  }
-}
-```
-
-#### PR Operations
-
-```typescript
-// recordPR
-{
-  type: "recordPR",
-  data: {
-    number: number
-    title: string
-    state: "open" | "draft" | "merged" | "closed"
-    taskId?: string
-  }
-}
-```
-
-## Sync (Fase 4)
-
-### WebSocket /v1/workspaces/:id/sync
-
-Establish sync connection for real-time updates.
-
-**Upgrade:** `Authorization: Bearer <token>`
-
-**Client → Server messages:**
+Base path `/v1`. All bodies are JSON with `camelCase` keys. All timestamps are RFC 3339
+UTC strings. Errors use a single shape:
 
 ```json
-{
-  "type": "subscribe",
-  "lastSeq": 12345
-}
+{ "error": { "code": "unauthorized", "message": "human readable" } }
 ```
 
-Server sends all ops since `lastSeq`.
+Codes: `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict`,
+`rate_limited`, `internal`.
 
-```json
-{
-  "type": "ping"
-}
+Authenticated requests carry `Authorization: Bearer <accessToken>`.
+
+## Authentication: OAuth broker with PKCE
+
+The desktop app is a public client, so it never holds a provider client secret. The
+server is the confidential client and brokers the exchange. PKCE runs between the desktop
+and *our* server, which is what makes the loopback redirect safe.
+
+```mermaid
+sequenceDiagram
+  participant D as Desktop (Wails)
+  participant B as System browser
+  participant S as teamup server
+  participant P as GitHub / Google
+
+  D->>D: verifier = random(64); challenge = S256(verifier)
+  D->>D: listen on 127.0.0.1:<ephemeral>
+  D->>B: open /v1/auth/{provider}/start?redirect_uri&code_challenge&state
+  B->>S: GET start
+  S->>S: create login_session (10 min TTL)
+  S->>B: 302 to provider authorize (state = login_session.id)
+  B->>P: authorize + consent
+  P->>S: GET /v1/auth/{provider}/callback?code&state
+  S->>P: exchange code (client_secret)
+  S->>P: fetch profile + verified email
+  S->>S: upsert users + identities
+  S->>B: 302 redirect_uri?code=<authCode>&state=<clientState>
+  B->>D: loopback receives authCode
+  D->>S: POST /v1/auth/token (authorization_code + verifier)
+  S->>D: accessToken (15 min) + refreshToken (rotating) + user
+  D->>D: store refreshToken in OS keychain
 ```
 
-**Server → Client messages:**
+Rules:
+
+- `redirect_uri` must match `^http://127\.0\.0\.1:\d+/callback$`. Anything else is a
+  `bad_request`. This is the only accepted redirect for the desktop client.
+- `state` is echoed verbatim to the desktop and must be compared there.
+- The auth code is single use, TTL 60 s, bound to the login session's `code_challenge`.
+- Access tokens are JWTs (HS256, `TEAMUP_JWT_SECRET`) with claims
+  `sub`, `sid` (device session), `orgs`, `iat`, `exp`. 15 minute lifetime.
+- Refresh tokens are opaque 32-byte random values, stored hashed, rotated on every use.
+  Presenting a rotated token revokes the session chain and returns `unauthorized`.
+
+### `GET /v1/auth/{provider}/start`
+
+Query: `redirect_uri`, `code_challenge`, `code_challenge_method=S256`, `state`.
+Responds `302` to the provider. `provider` is `github` or `google`.
+
+### `GET /v1/auth/{provider}/callback`
+
+Provider redirect target. Query: `code`, `state`. Responds `302` to the loopback with
+`code` and `state`, or with `error` and `error_description` on failure.
+
+### `POST /v1/auth/token`
 
 ```json
-{
-  "type": "op",
-  "seq": 12346,
-  "op": {
-    "type": "updateTask",
-    "data": {...},
-    "authorId": "usr_...",
-    "timestamp": "2026-09-10T20:35:00Z"
-  }
-}
+{ "grantType": "authorization_code", "code": "...", "codeVerifier": "...",
+  "deviceId": "...", "deviceName": "Francisco's MacBook" }
 ```
 
 ```json
-{
-  "type": "presence",
-  "members": [
-    {
-      "userId": "usr_...",
-      "state": "active",
-      "activity": "Editing file.ts",
-      "currentTaskId": "task_..."
-    }
-  ]
-}
+{ "grantType": "refresh_token", "refreshToken": "..." }
 ```
+
+Both return:
 
 ```json
-{
-  "type": "pong"
+{ "accessToken": "...", "tokenType": "Bearer", "expiresIn": 900,
+  "refreshToken": "...", "user": { "id": "...", "email": "...", "name": "...",
+  "initials": "...", "title": null, "avatarUrl": null } }
+```
+
+### `POST /v1/auth/logout`
+
+Body `{ "refreshToken": "..." }`. Revokes the device session. Always `204`.
+
+## Identity and tenancy
+
+### `GET /v1/me`
+
+```json
+{ "user": { ... },
+  "orgs": [ { "id": "...", "name": "...", "slug": "...", "licenseKind": "standard",
+              "role": "owner" } ],
+  "workspaces": [ { "id": "...", "orgId": "...", "name": "...", "repoUrl": "...",
+                    "defaultBranch": "main", "role": "owner" } ] }
+```
+
+### `POST /v1/orgs`
+
+`{ "name": "..." }` -> the org with the caller as `owner`. Slug derived from the name.
+
+### `GET /v1/orgs/{orgId}/members`
+
+`{ "members": [ { "user": {...}, "role": "member" } ] }`. Requires org membership.
+
+### `POST /v1/orgs/{orgId}/invitations`
+
+`{ "email": "...", "role": "member" }` -> `{ "invitation": {...}, "token": "..." }`.
+Requires `owner` or `admin`. The raw token is returned exactly once.
+
+### `POST /v1/invitations/accept`
+
+`{ "token": "..." }` -> `{ "org": {...}, "role": "member" }`.
+
+### `GET /v1/orgs/{orgId}/agents`, `POST /v1/orgs/{orgId}/agents`
+
+Agent CRUD. Create requires `owner` or `admin`.
+
+## Workspace data
+
+### `GET /v1/workspaces/{id}/snapshot`
+
+The full readable state for a workspace, filtered by the thread visibility rule in
+`entities.md`. Returned once on cold start; afterwards clients live on the oplog.
+
+```json
+{ "seq": 1042,
+  "workspace": {...}, "org": {...},
+  "users": [...], "agents": [...],
+  "tasks": [...], "taskAssignees": [...], "checklistItems": [...], "taskFiles": [...],
+  "taskChanges": [...], "taskTests": [...], "pullRequests": [...],
+  "threads": [...], "threadParticipants": [...], "threadContexts": [...],
+  "chatConfigs": [...], "messages": [...], "threadReads": [...],
+  "events": [...], "reviewDecisions": [...], "integrations": [...] }
+```
+
+`seq` is the oplog high-water mark at snapshot time. A client that applies the snapshot
+and then requests `ops?since=seq` misses nothing and double-applies nothing.
+
+### `GET /v1/workspaces/{id}/ops?since={seq}&limit={n}`
+
+`{ "ops": [ Op... ], "seq": 1042, "hasMore": false }`. Catch-up path for a client that
+was offline. `limit` defaults to 500, max 2000.
+
+### `POST /v1/workspaces/{id}/mutations`
+
+The single write endpoint. Same op vocabulary as the WS channel, so an offline client can
+drain its outbox over plain HTTP.
+
+```json
+{ "clientId": "device-abc",
+  "ops": [ { "id": "op-local-1", "op": "task.create", "entityId": "task-x",
+             "payload": { "title": "..." } } ] }
+```
+
+Response `{ "applied": [ Op... ], "seq": 1043 }` where each applied op carries its server
+`seq`. `id` doubles as the idempotency key: replaying the same `id` returns the original
+result rather than applying twice.
+
+## Op vocabulary
+
+An op is the unit of both mutation and replication.
+
+```
+Op {
+  id          string    // client-generated, unique, doubles as idempotency key
+  seq         int64?    // assigned by the server
+  op          string    // see the table
+  entityType  string
+  entityId    string
+  payload     object
+  actorId     string
+  actorKind   ActorKind
+  clientId    string?
+  at          timestamp
 }
 ```
 
-**Presence**: Ephemeral, not persisted. Sent every 10s, cleared after 30s idle.
+| Op | Entity | Payload |
+| --- | --- | --- |
+| `task.create` | task | `title`, `description?`, `status?`, `branch?`, `assigneeIds?` |
+| `task.update` | task | any of `title`, `description`, `status`, `progress`, `branch` |
+| `task.assign` | task | `actorId`, `actorKind` |
+| `task.unassign` | task | `actorId` |
+| `task.file.add` / `task.file.remove` | task | `filePath` |
+| `checklist.add` | checklistItem | `taskId`, `text`, `position?` |
+| `checklist.update` | checklistItem | `text?`, `done?`, `position?` |
+| `checklist.remove` | checklistItem | none |
+| `thread.create` | thread | `kind`, `subjectId?`, `title?`, `visibility`, `participantIds?` |
+| `thread.update` | thread | `title?`, `visibility?` |
+| `thread.participant.add` / `.remove` | thread | `actorId`, `actorKind`, `role?` |
+| `thread.context.add` / `.remove` | thread | `kind`, `value` |
+| `thread.config.update` | thread | `agentId?`, `model?`, `branch?` |
+| `thread.read` | thread | `lastReadAt` |
+| `message.create` | message | `threadId`, `body`, `authorKind` |
+| `message.update` | message | `body` |
+| `review.decide` | reviewDecision | `filePath`, `commitSha`, `decision`, `note?` |
+| `agent.run.start` | agentRun | `agentId`, `taskId?`, `threadId?` (phase 6) |
+| `agent.run.update` | agentRun | `status`, `error?` (phase 6) |
 
-## WorkspaceClient Interface
+Server-side validation for every op: the actor must be a workspace member, the target must
+belong to the workspace, and thread ops must pass the visibility rule. `event` rows are
+derived by the server from ops; clients never write events directly.
 
-Frontend uses unified client interface (mock or HTTP).
+Conflict policy is last-write-wins per field, resolved by server `seq`. `message.create`
+is append-only and therefore conflict-free.
 
-```typescript
+## WebSocket channel
+
+`GET /v1/workspaces/{id}/stream?accessToken=<jwt>` upgraded to WebSocket. The token goes
+in the query string because browsers cannot set headers on WS handshakes; it is short
+lived and the connection is TLS in production.
+
+Client to server:
+
+```json
+{ "type": "hello", "clientId": "device-abc", "lastSeq": 1042 }
+{ "type": "mutate", "ops": [ Op... ] }
+{ "type": "presence", "state": "working", "activity": "Editing payment.service.ts",
+  "currentTaskId": "task-x", "filePath": "src/...", "progress": null }
+{ "type": "typing", "threadId": "thread-x" }
+{ "type": "ping" }
+```
+
+Server to client:
+
+```json
+{ "type": "welcome", "seq": 1042, "presence": [ Presence... ], "missed": false }
+{ "type": "ops", "ops": [ Op... ], "seq": 1050 }
+{ "type": "ack", "opIds": ["op-local-1"], "seq": 1051 }
+{ "type": "presence", "entries": [ Presence... ] }
+{ "type": "typing", "threadId": "thread-x", "actorId": "user-1" }
+{ "type": "error", "code": "forbidden", "message": "...", "opIds": ["op-local-2"] }
+{ "type": "pong" }
+```
+
+Rules:
+
+- On `hello`, if `lastSeq` is behind the workspace head the server replies `welcome` with
+  `missed: true` and streams the gap as `ops` frames before any live traffic. If the gap
+  exceeds the retention window it sets `resync: true` and the client refetches the
+  snapshot.
+- Presence heartbeat every 5 s; entries expire 15 s after `updatedAt`. Presence is never
+  written to the oplog or Postgres.
+- The server echoes ops to every subscriber including the originator; clients skip their
+  own by matching `clientId`, and use the `seq` to replace the optimistic entry.
+- Ping/pong every 20 s. A connection with no pong for 60 s is closed.
+- Rate limit: 100 ops/s and 20 presence frames/s per connection.
+
+## Local-first client contract
+
+The frontend never calls HTTP or WS directly. It talks to a `WorkspaceClient` port with
+three implementations:
+
+| Implementation | Used by | Backing |
+| --- | --- | --- |
+| `MockClient` | `npm run dev` in a browser, tests | in-memory seed, simulated ops |
+| `HttpClient` | browser against a real server | `fetch` + `WebSocket` |
+| `BridgeClient` | Wails desktop | Go bindings -> SQLite + `SyncService` |
+
+The port:
+
+```ts
 interface WorkspaceClient {
-  // Auth
-  login(provider: 'github' | 'google'): Promise<void>
-  logout(): Promise<void>
-  getCurrentUser(): Promise<User | null>
-  
-  // Workspaces
-  listWorkspaces(): Promise<Workspace[]>
-  getWorkspace(id: string): Promise<{workspace: Workspace, seq: number}>
-  
-  // Threads
-  getThreadMessages(
-    workspaceId: string,
-    threadId: string,
-    options?: {limit?: number, before?: string}
-  ): Promise<{messages: Message[], hasMore: boolean}>
-  
-  // Mutations
-  applyOps(
-    workspaceId: string,
-    ops: Operation[]
-  ): Promise<{results: OpResult[]}>
-  
-  // Sync (desktop only)
-  connect(workspaceId: string): Promise<SyncConnection>
-}
-
-interface SyncConnection {
-  on(event: 'op', handler: (op: OpEvent) => void): void
-  on(event: 'presence', handler: (members: PresenceMember[]) => void): void
-  send(message: ClientMessage): void
-  close(): void
-}
-
-interface Operation {
-  type: string
-  data: Record<string, any>
-  clientId: string
-}
-
-interface OpResult {
-  clientId: string
-  seq: number
-  recordId?: string
-  error?: string
+  session(): Promise<Session | null>
+  signIn(provider: 'github' | 'google'): Promise<Session>
+  signOut(): Promise<void>
+  snapshot(workspaceId: string): Promise<Snapshot>
+  mutate(ops: LocalOp[]): Promise<void>
+  subscribe(handlers: {
+    onOps(ops: Op[]): void
+    onPresence(entries: Presence[]): void
+    onTyping(threadId: string, actorId: string): void
+    onStatus(status: ConnectionStatus): void
+  }): () => void
+  publishPresence(p: PresenceInput): void
+  git?: GitPort
 }
 ```
 
-## Error Codes
-
-**Standard HTTP codes:**
-- `200 OK`: Success
-- `201 Created`: Resource created
-- `204 No Content`: Success, no body
-- `400 Bad Request`: Invalid input
-- `401 Unauthorized`: Missing/invalid auth
-- `403 Forbidden`: Insufficient permissions
-- `404 Not Found`: Resource not found
-- `409 Conflict`: Resource conflict
-- `422 Unprocessable Entity`: Validation failed
-- `500 Internal Server Error`: Server error
-
-**Error response format:**
-```json
-{
-  "error": {
-    "code": "error_code",
-    "message": "Human readable message",
-    "details": {}
-  }
-}
-```
-
-**Error codes:**
-- `invalid_token`
-- `token_expired`
-- `token_reused`
-- `not_found`
-- `forbidden`
-- `validation_failed`
-- `workspace_not_found`
-- `thread_not_found`
-- `insufficient_license`
-
-## Request/Response Format
-
-- **Content-Type**: `application/json`
-- **Charset**: UTF-8
-- **JSON keys**: camelCase
-- **Timestamps**: ISO 8601 with timezone (`2026-09-10T20:35:00Z`)
-- **IDs**: Opaque strings with prefix (e.g., `usr_`, `ws_`, `task_`)
-
-## Rate Limiting
-
-- **Standard**: 100 req/min per user
-- **Mutations**: 30 ops/min per workspace
-- **WebSocket**: 1 connection per workspace per client
-
-**Headers:**
-```
-X-RateLimit-Limit: 100
-X-RateLimit-Remaining: 87
-X-RateLimit-Reset: 1694381400
-```
-
-**Error:**
-```
-429 Too Many Requests
-Retry-After: 45
-```
-
-## Health Check
-
-### GET /health
-
-Public endpoint.
-
-**Response:**
-```json
-{
-  "status": "ok",
-  "version": "0.1.0",
-  "timestamp": "2026-09-10T20:35:00Z"
-}
-```
+In the desktop the read path is local SQLite first, so the UI paints before the network
+responds. Writes go to an outbox, are applied optimistically, and are drained by
+`SyncService` with retry and backoff.

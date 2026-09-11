@@ -1,0 +1,26 @@
+# Local development database. See AGENTS.md.
+name: teamup
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: teamup-pg
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: teamup
+      POSTGRES_DB: teamup
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (copy .env.example)}
+    ports:
+      # Loopback only, so the database is not reachable from other machines on the network.
+      # 5433 because a Homebrew Postgres can already own 5432 on the host.
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U teamup -d teamup"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pg-data:
