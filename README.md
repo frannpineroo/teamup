@@ -1,126 +1,104 @@
 # teamup
 
-Full-stack workspace for humans and agents. Frontend React + Vite, backend Go + PostgreSQL.
+Local-first workspace where humans and agents share one project context. Frontend React +
+Vite, server Go + Postgres.
 
-## Project Structure
+## Project structure
 
 ```
-├── frontend/          # React + Vite frontend
-├── server/           # Go backend
-│   ├── cmd/          # Command-line tools
-│   ├── internal/     # Internal packages
-│   ├── migrations/   # Goose database migrations
-│   └── queries/      # sqlc SQL queries
-├── shared/           # Normative specifications
-└── docs/             # Documentation and plans
+├── frontend/      React + Vite app
+├── server/        Go API
+│   ├── cmd/       server, migrate, seed
+│   ├── internal/  api, auth, config, crypto, domain, seed, store (memstore, pgstore, storetest)
+│   └── migrations/ goose SQL migrations, embedded in the binary
+├── shared/        Normative specs: api.md and entities.md
+└── docs/          Plans
 ```
+
+## Specifications
+
+`shared/api.md` (API, OAuth broker, sync protocol) and `shared/entities.md` (entity model)
+are normative. Every implementation follows them; see `AGENTS.md`.
 
 ## Frontend
-
-React 19 + Vite 8 + TypeScript 6.
 
 ```bash
 cd frontend
 npm install
-npm run dev      # Start dev server on :3000
-npm test         # Run tests
-npm run lint     # Run oxlint
-npm run build    # Build for production
+npm run dev          # http://localhost:3000, proxies /v1 to the server on :8787
+npm test -- --run
+npm run lint
+npm run build
 ```
 
-## Backend
+## Server
 
-Go 1.23+ with chi router, goose migrations, sqlc queries.
+Go version is pinned in `server/go.mod`. Router chi, Postgres driver pgx, migrations goose.
+
+Without a database the server uses the in-memory store, loads the demo fixture and enables
+`POST /v1/auth/dev-login`:
 
 ```bash
+cd server && go run ./cmd/server     # http://localhost:8787
+```
+
+With Postgres (the local Docker database on `127.0.0.1:5433` is described in `AGENTS.md`):
+
+```bash
+docker compose up -d --wait
+set -a; source .env; set +a
 cd server
-make server            # Run server on :8080
-make migrate-up        # Run database migrations
-make migrate-status    # Check migration status
-go run cmd/seed/main.go  # Seed development data
+go run ./cmd/server           # applies pending migrations on start
+go run ./cmd/seed             # optional demo fixture, idempotent
+go run ./cmd/migrate status   # up | down | status | reset
 ```
 
-**Environment variables:**
+Every variable is listed in `.env.example`. With `TEAMUP_DB_URL` set, the server refuses to
+start without `TEAMUP_JWT_SECRET` and `TEAMUP_ENCRYPTION_KEY`.
+
+Tests:
 
 ```bash
-# Server
-PORT=8080
-ALLOWED_ORIGIN=http://localhost:3000
-
-# Database
-DATABASE_URL=postgres://postgres:postgres@localhost:5432/teamup?sslmode=disable
-
-# JWT & Auth
-TEAMUP_JWT_SECRET=your-secure-secret-here-min-32-chars
-ACCESS_TOKEN_TTL=15m
-
-# OAuth GitHub
-GITHUB_CLIENT_ID=your-github-client-id
-GITHUB_CLIENT_SECRET=your-github-client-secret
-
-# OAuth Google
-GOOGLE_CLIENT_ID=your-google-client-id.apps.googleusercontent.com
-GOOGLE_CLIENT_SECRET=your-google-client-secret
+cd server && go test ./...
 ```
 
-**Nota**: Los secrets OAuth no están incluidos en el repo. Para probar OAuth localmente:
-1. Creá una GitHub OAuth App en https://github.com/settings/developers
-2. Creá una Google OAuth Client en https://console.cloud.google.com/apis/credentials
-3. Configurá redirect URI: `http://127.0.0.1:PORT/callback` (loopback para PKCE desktop)
+With `TEAMUP_TEST_DB_URL` set, the run also covers the Postgres store contract and a
+migration up/down/up round trip, each in a throwaway schema.
 
-## Normative Specifications
+## Status by phase
 
-- `shared/api.md` — REST API contract, OAuth PKCE, WebSocket sync
-- `shared/entities.md` — Database schema, entities, oplog
+**Phase 0: frontend normalization (partial)**
+- Frontend moved to `frontend/`, Vitest and CI.
+- Pending: store normalization and the `WorkspaceClient` port from `api.md`;
+  `frontend/src/lib/client.ts` does not follow the spec yet.
 
-## Development Phases
+**Phase 1: schema and persistence (done)**
+- Postgres schema for every server-side table in `entities.md`, with check constraints for
+  the enums and the uniqueness rules as constraints.
+- `store.Store` with two implementations, `memstore` and `pgstore`, held to one contract
+  test suite (`internal/store/storetest`), including the thread visibility rule.
+- Idempotent demo seed with the same data as the frontend fixture.
 
-**✅ Phase 0: Frontend Normalization**
-- Frontend restructured to `frontend/` subdirectory
-- WorkspaceClient interface with MockClient implementation
-- Vitest tests, GitHub Actions CI
+**Phase 2: auth and tenancy (done)**
+- OAuth broker from `api.md`: `GET /v1/auth/{provider}/start`, `GET .../callback`,
+  `POST /v1/auth/token`, `POST /v1/auth/logout`. PKCE S256 between desktop and server,
+  loopback-only redirect, single-use auth code valid for 60 seconds.
+- Provider tokens encrypted with AES-256-GCM. A new identity with a verified email that
+  matches an existing user is linked to that user.
+- HS256 access tokens (15 minutes; `sub`, `sid`, `orgs`). Refresh tokens stored hashed,
+  rotated on every use; presenting a rotated token revokes the device's session chain.
+- `GET /v1/me`, `POST /v1/orgs`, `GET /v1/orgs/{orgId}/members`,
+  `POST /v1/orgs/{orgId}/invitations` (token returned once, bound to the invited email,
+  admins cannot grant owner), `POST /v1/invitations/accept`, `GET|POST /v1/orgs/{orgId}/agents`.
 
-**✅ Phase 1: Server + Schema**
-- Go server with chi router, structured logging, health endpoint
-- Goose migrations for all entities (users, orgs, workspaces, tasks, threads, messages, events, oplog, sessions)
-- sqlc queries for type-safe database access
-- Seed command with development data
+**Phase 3: desktop local-first (pending)**
 
-**✅ Phase 2: Auth + Tenancy**
-- OAuth GitHub + Google with PKCE S256
-- JWT access tokens (15 min, HS256) + rotating refresh tokens (30 days, hashed)
-- `POST /v1/auth/{provider}/start` - Start OAuth flow with code challenge
-- `POST /v1/auth/{provider}/callback` - Exchange code for tokens
-- `POST /v1/auth/refresh` - Refresh access token (rotates refresh)
-- `POST /v1/auth/logout` - Invalidate session
-- `GET /v1/me` - Current user identity
-- `POST /v1/orgs`, `GET /v1/orgs/{id}/members` - Organization management
-- `POST /v1/orgs/{id}/invitations` - Invite members
-- `GET/POST /v1/orgs/{id}/agents` - Agent management
-- Authorization middleware (JWT validation, user context)
-- Redirect URI validation for loopback (desktop PKCE ready)
+**Phase 4: real-time sync (pending)** — snapshot, ops, mutations and the WebSocket
+channel. The store already implements snapshot, ops and transactional apply.
 
-**🚧 Phase 3: Desktop Local-First** (Pending)
-- Wails v3 desktop wrapper
-- SQLite local replica with sync state
-- GitService with go-git
+**Phases 5 and 6 (pending)**
 
-**🚧 Phase 4: Real-Time Sync** (Pending)
-- WebSocket hub per workspace
-- Oplog streaming, presence system
-- Optimistic UI with conflict resolution
+## CI
 
-**🚧 Phase 5-6: Collaboration + Agents** (Pending)
-- Live messages, typing indicators, mentions
-- Agent runs, real-time agent state updates
-
-## CI/CD
-
-GitHub Actions runs on every push/PR:
-- TypeScript type checking
-- Linting (oxlint)
-- Tests (Vitest)
-
-## License
-
-Private prototype. No auth, no real agents yet — mock data only.
+GitHub Actions runs the frontend (tsc, oxlint, Vitest) and the server (gofmt, go vet,
+go test against Postgres 16).

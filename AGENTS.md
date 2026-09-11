@@ -47,6 +47,27 @@ docker compose up -d --wait
 `.env` does not change the database password: run `ALTER USER teamup PASSWORD '...'` in psql,
 or recreate the volume with `docker compose down -v` (deletes all data).
 
+## Server
+
+The Go API lives in `server/`. Without `TEAMUP_DB_URL` it runs on the in-memory store with
+the demo fixture; with it, it applies pending migrations on start.
+
+```bash
+cd server
+go run ./cmd/server                 # in-memory store on :8787
+set -a; source ../.env; set +a      # then, to use Postgres:
+go run ./cmd/server
+go run ./cmd/seed                   # optional demo fixture, idempotent
+go test ./...                       # set TEAMUP_TEST_DB_URL to include the Postgres tests
+```
+
+- `store.Store` has two implementations, `memstore` and `pgstore`. A change to one needs the
+  same change in the other, and both must pass `internal/store/storetest`.
+- Schema changes go in a new file under `server/migrations/` and in `shared/entities.md`, in
+  the same PR. Never edit a migration that has already been merged.
+- With `TEAMUP_DB_URL` set, the server refuses to start without `TEAMUP_JWT_SECRET` and
+  `TEAMUP_ENCRYPTION_KEY`.
+
 ## Secrets
 
 - Never commit `.env` or any real password, token, OAuth secret or key. `.gitignore` excludes

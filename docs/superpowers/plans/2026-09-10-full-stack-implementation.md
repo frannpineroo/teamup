@@ -1,5 +1,10 @@
 # Full-Stack TeamUp Implementation Plan
 
+> **Superseded for phases 1 and 2.** The server this plan describes (sqlc, `DATABASE_URL`,
+> `POST /v1/auth/{provider}/start`, a `sessions` table, agents per workspace) diverged from the
+> normative specs and was replaced. `shared/api.md` and `shared/entities.md` are the source of
+> truth, and `README.md` lists what is implemented. Plan later phases against the specs.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Transform React prototype into full-stack app with Go backend, Postgres/SQLite, OAuth, desktop Wails wrapper, and real-time sync.
