@@ -1,0 +1,287 @@
+# teamup API and sync protocol (normative)
+
+Base path `/v1`. All bodies are JSON with `camelCase` keys. All timestamps are RFC 3339
+UTC strings. Errors use a single shape:
+
+```json
+{ "error": { "code": "unauthorized", "message": "human readable" } }
+```
+
+Codes: `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict`,
+`rate_limited`, `internal`.
+
+Authenticated requests carry `Authorization: Bearer <accessToken>`.
+
+## Authentication: OAuth broker with PKCE
+
+The desktop app is a public client, so it never holds a provider client secret. The
+server is the confidential client and brokers the exchange. PKCE runs between the desktop
+and *our* server, which is what makes the loopback redirect safe.
+
+```mermaid
+sequenceDiagram
+  participant D as Desktop (Wails)
+  participant B as System browser
+  participant S as teamup server
+  participant P as GitHub / Google
+
+  D->>D: verifier = random(64); challenge = S256(verifier)
+  D->>D: listen on 127.0.0.1:<ephemeral>
+  D->>B: open /v1/auth/{provider}/start?redirect_uri&code_challenge&state
+  B->>S: GET start
+  S->>S: create login_session (10 min TTL)
+  S->>B: 302 to provider authorize (state = login_session.id)
+  B->>P: authorize + consent
+  P->>S: GET /v1/auth/{provider}/callback?code&state
+  S->>P: exchange code (client_secret)
+  S->>P: fetch profile + verified email
+  S->>S: upsert users + identities
+  S->>B: 302 redirect_uri?code=<authCode>&state=<clientState>
+  B->>D: loopback receives authCode
+  D->>S: POST /v1/auth/token (authorization_code + verifier)
+  S->>D: accessToken (15 min) + refreshToken (rotating) + user
+  D->>D: store refreshToken in OS keychain
+```
+
+Rules:
+
+- `redirect_uri` must match `^http://127\.0\.0\.1:\d+/callback$`. Anything else is a
+  `bad_request`. This is the only accepted redirect for the desktop client.
+- `state` is echoed verbatim to the desktop and must be compared there.
+- The auth code is single use, TTL 60 s, bound to the login session's `code_challenge`.
+- Access tokens are JWTs (HS256, `TEAMUP_JWT_SECRET`) with claims
+  `sub`, `sid` (device session), `orgs`, `iat`, `exp`. 15 minute lifetime.
+- Refresh tokens are opaque 32-byte random values, stored hashed, rotated on every use.
+  Presenting a rotated token revokes the session chain and returns `unauthorized`.
+
+### `GET /v1/auth/{provider}/start`
+
+Query: `redirect_uri`, `code_challenge`, `code_challenge_method=S256`, `state`.
+Responds `302` to the provider. `provider` is `github` or `google`.
+
+### `GET /v1/auth/{provider}/callback`
+
+Provider redirect target. Query: `code`, `state`. Responds `302` to the loopback with
+`code` and `state`, or with `error` and `error_description` on failure.
+
+### `POST /v1/auth/token`
+
+```json
+{ "grantType": "authorization_code", "code": "...", "codeVerifier": "...",
+  "deviceId": "...", "deviceName": "Francisco's MacBook" }
+```
+
+```json
+{ "grantType": "refresh_token", "refreshToken": "..." }
+```
+
+Both return:
+
+```json
+{ "accessToken": "...", "tokenType": "Bearer", "expiresIn": 900,
+  "refreshToken": "...", "user": { "id": "...", "email": "...", "name": "...",
+  "initials": "...", "title": null, "avatarUrl": null } }
+```
+
+### `POST /v1/auth/logout`
+
+Body `{ "refreshToken": "..." }`. Revokes the device session. Always `204`.
+
+## Identity and tenancy
+
+### `GET /v1/me`
+
+```json
+{ "user": { ... },
+  "orgs": [ { "id": "...", "name": "...", "slug": "...", "licenseKind": "standard",
+              "role": "owner" } ],
+  "workspaces": [ { "id": "...", "orgId": "...", "name": "...", "repoUrl": "...",
+                    "defaultBranch": "main", "role": "owner" } ] }
+```
+
+### `POST /v1/orgs`
+
+`{ "name": "..." }` -> the org with the caller as `owner`. Slug derived from the name.
+
+### `GET /v1/orgs/{orgId}/members`
+
+`{ "members": [ { "user": {...}, "role": "member" } ] }`. Requires org membership.
+
+### `POST /v1/orgs/{orgId}/invitations`
+
+`{ "email": "...", "role": "member" }` -> `{ "invitation": {...}, "token": "..." }`.
+Requires `owner` or `admin`. The raw token is returned exactly once.
+
+### `POST /v1/invitations/accept`
+
+`{ "token": "..." }` -> `{ "org": {...}, "role": "member" }`.
+
+### `GET /v1/orgs/{orgId}/agents`, `POST /v1/orgs/{orgId}/agents`
+
+Agent CRUD. Create requires `owner` or `admin`.
+
+## Workspace data
+
+### `GET /v1/workspaces/{id}/snapshot`
+
+The full readable state for a workspace, filtered by the thread visibility rule in
+`entities.md`. Returned once on cold start; afterwards clients live on the oplog.
+
+```json
+{ "seq": 1042,
+  "workspace": {...}, "org": {...},
+  "users": [...], "agents": [...],
+  "tasks": [...], "taskAssignees": [...], "checklistItems": [...], "taskFiles": [...],
+  "taskChanges": [...], "taskTests": [...], "pullRequests": [...],
+  "threads": [...], "threadParticipants": [...], "threadContexts": [...],
+  "chatConfigs": [...], "messages": [...], "threadReads": [...],
+  "events": [...], "reviewDecisions": [...], "integrations": [...] }
+```
+
+`seq` is the oplog high-water mark at snapshot time. A client that applies the snapshot
+and then requests `ops?since=seq` misses nothing and double-applies nothing.
+
+### `GET /v1/workspaces/{id}/ops?since={seq}&limit={n}`
+
+`{ "ops": [ Op... ], "seq": 1042, "hasMore": false }`. Catch-up path for a client that
+was offline. `limit` defaults to 500, max 2000.
+
+### `POST /v1/workspaces/{id}/mutations`
+
+The single write endpoint. Same op vocabulary as the WS channel, so an offline client can
+drain its outbox over plain HTTP.
+
+```json
+{ "clientId": "device-abc",
+  "ops": [ { "id": "op-local-1", "op": "task.create", "entityId": "task-x",
+             "payload": { "title": "..." } } ] }
+```
+
+Response `{ "applied": [ Op... ], "seq": 1043 }` where each applied op carries its server
+`seq`. `id` doubles as the idempotency key: replaying the same `id` returns the original
+result rather than applying twice.
+
+## Op vocabulary
+
+An op is the unit of both mutation and replication.
+
+```
+Op {
+  id          string    // client-generated, unique, doubles as idempotency key
+  seq         int64?    // assigned by the server
+  op          string    // see the table
+  entityType  string
+  entityId    string
+  payload     object
+  actorId     string
+  actorKind   ActorKind
+  clientId    string?
+  at          timestamp
+}
+```
+
+| Op | Entity | Payload |
+| --- | --- | --- |
+| `task.create` | task | `title`, `description?`, `status?`, `branch?`, `assigneeIds?` |
+| `task.update` | task | any of `title`, `description`, `status`, `progress`, `branch` |
+| `task.assign` | task | `actorId`, `actorKind` |
+| `task.unassign` | task | `actorId` |
+| `task.file.add` / `task.file.remove` | task | `filePath` |
+| `checklist.add` | checklistItem | `taskId`, `text`, `position?` |
+| `checklist.update` | checklistItem | `text?`, `done?`, `position?` |
+| `checklist.remove` | checklistItem | none |
+| `thread.create` | thread | `kind`, `subjectId?`, `title?`, `visibility`, `participantIds?` |
+| `thread.update` | thread | `title?`, `visibility?` |
+| `thread.participant.add` / `.remove` | thread | `actorId`, `actorKind`, `role?` |
+| `thread.context.add` / `.remove` | thread | `kind`, `value` |
+| `thread.config.update` | thread | `agentId?`, `model?`, `branch?` |
+| `thread.read` | thread | `lastReadAt` |
+| `message.create` | message | `threadId`, `body`, `authorKind` |
+| `message.update` | message | `body` |
+| `review.decide` | reviewDecision | `filePath`, `commitSha`, `decision`, `note?` |
+| `agent.run.start` | agentRun | `agentId`, `taskId?`, `threadId?` (phase 6) |
+| `agent.run.update` | agentRun | `status`, `error?` (phase 6) |
+
+Server-side validation for every op: the actor must be a workspace member, the target must
+belong to the workspace, and thread ops must pass the visibility rule. `event` rows are
+derived by the server from ops; clients never write events directly.
+
+Conflict policy is last-write-wins per field, resolved by server `seq`. `message.create`
+is append-only and therefore conflict-free.
+
+## WebSocket channel
+
+`GET /v1/workspaces/{id}/stream?accessToken=<jwt>` upgraded to WebSocket. The token goes
+in the query string because browsers cannot set headers on WS handshakes; it is short
+lived and the connection is TLS in production.
+
+Client to server:
+
+```json
+{ "type": "hello", "clientId": "device-abc", "lastSeq": 1042 }
+{ "type": "mutate", "ops": [ Op... ] }
+{ "type": "presence", "state": "working", "activity": "Editing payment.service.ts",
+  "currentTaskId": "task-x", "filePath": "src/...", "progress": null }
+{ "type": "typing", "threadId": "thread-x" }
+{ "type": "ping" }
+```
+
+Server to client:
+
+```json
+{ "type": "welcome", "seq": 1042, "presence": [ Presence... ], "missed": false }
+{ "type": "ops", "ops": [ Op... ], "seq": 1050 }
+{ "type": "ack", "opIds": ["op-local-1"], "seq": 1051 }
+{ "type": "presence", "entries": [ Presence... ] }
+{ "type": "typing", "threadId": "thread-x", "actorId": "user-1" }
+{ "type": "error", "code": "forbidden", "message": "...", "opIds": ["op-local-2"] }
+{ "type": "pong" }
+```
+
+Rules:
+
+- On `hello`, if `lastSeq` is behind the workspace head the server replies `welcome` with
+  `missed: true` and streams the gap as `ops` frames before any live traffic. If the gap
+  exceeds the retention window it sets `resync: true` and the client refetches the
+  snapshot.
+- Presence heartbeat every 5 s; entries expire 15 s after `updatedAt`. Presence is never
+  written to the oplog or Postgres.
+- The server echoes ops to every subscriber including the originator; clients skip their
+  own by matching `clientId`, and use the `seq` to replace the optimistic entry.
+- Ping/pong every 20 s. A connection with no pong for 60 s is closed.
+- Rate limit: 100 ops/s and 20 presence frames/s per connection.
+
+## Local-first client contract
+
+The frontend never calls HTTP or WS directly. It talks to a `WorkspaceClient` port with
+three implementations:
+
+| Implementation | Used by | Backing |
+| --- | --- | --- |
+| `MockClient` | `npm run dev` in a browser, tests | in-memory seed, simulated ops |
+| `HttpClient` | browser against a real server | `fetch` + `WebSocket` |
+| `BridgeClient` | Wails desktop | Go bindings -> SQLite + `SyncService` |
+
+The port:
+
+```ts
+interface WorkspaceClient {
+  session(): Promise<Session | null>
+  signIn(provider: 'github' | 'google'): Promise<Session>
+  signOut(): Promise<void>
+  snapshot(workspaceId: string): Promise<Snapshot>
+  mutate(ops: LocalOp[]): Promise<void>
+  subscribe(handlers: {
+    onOps(ops: Op[]): void
+    onPresence(entries: Presence[]): void
+    onTyping(threadId: string, actorId: string): void
+    onStatus(status: ConnectionStatus): void
+  }): () => void
+  publishPresence(p: PresenceInput): void
+  git?: GitPort
+}
+```
+
+In the desktop the read path is local SQLite first, so the UI paints before the network
+responds. Writes go to an outbox, are applied optimistically, and are drained by
+`SyncService` with retry and backoff.
