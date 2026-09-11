@@ -1,0 +1,202 @@
+// Package domain holds the entity model described by shared/entities.md.
+//
+// Every struct here is the authoritative Go mirror of that document: JSON tags are
+// camelCase (wire format), while the SQL columns in server/migrations use snake_case.
+package domain
+
+// ActorKind distinguishes a human user from an agent. Assignees, message authors and
+// presence entries are polymorphic over it.
+type ActorKind string
+
+const (
+	ActorUser  ActorKind = "user"
+	ActorAgent ActorKind = "agent"
+)
+
+func (k ActorKind) Valid() bool { return k == ActorUser || k == ActorAgent }
+
+// OrgRole is used for both org and workspace memberships.
+type OrgRole string
+
+const (
+	RoleOwner  OrgRole = "owner"
+	RoleAdmin  OrgRole = "admin"
+	RoleMember OrgRole = "member"
+	RoleGuest  OrgRole = "guest"
+)
+
+func (r OrgRole) Valid() bool {
+	switch r {
+	case RoleOwner, RoleAdmin, RoleMember, RoleGuest:
+		return true
+	}
+	return false
+}
+
+// CanAdmin reports whether the role may administer the org (invite, create agents).
+func (r OrgRole) CanAdmin() bool { return r == RoleOwner || r == RoleAdmin }
+
+// CanWrite reports whether the role may mutate workspace data. Guests are read-only.
+func (r OrgRole) CanWrite() bool { return r == RoleOwner || r == RoleAdmin || r == RoleMember }
+
+type LicenseKind string
+
+const (
+	LicenseStandard   LicenseKind = "standard"
+	LicenseEnterprise LicenseKind = "enterprise"
+)
+
+func (l LicenseKind) Valid() bool { return l == LicenseStandard || l == LicenseEnterprise }
+
+type PresenceState string
+
+const (
+	PresenceActive  PresenceState = "active"
+	PresenceAway    PresenceState = "away"
+	PresenceIdle    PresenceState = "idle"
+	PresenceWorking PresenceState = "working"
+	PresencePaused  PresenceState = "paused"
+	PresenceReview  PresenceState = "review"
+)
+
+func (p PresenceState) Valid() bool {
+	switch p {
+	case PresenceActive, PresenceAway, PresenceIdle, PresenceWorking, PresencePaused, PresenceReview:
+		return true
+	}
+	return false
+}
+
+type TaskStatus string
+
+const (
+	TaskBacklog    TaskStatus = "backlog"
+	TaskInProgress TaskStatus = "in_progress"
+	TaskReview     TaskStatus = "review"
+	TaskCompleted  TaskStatus = "completed"
+)
+
+func (s TaskStatus) Valid() bool {
+	switch s {
+	case TaskBacklog, TaskInProgress, TaskReview, TaskCompleted:
+		return true
+	}
+	return false
+}
+
+type TestStatus string
+
+const (
+	TestPass    TestStatus = "pass"
+	TestFail    TestStatus = "fail"
+	TestRunning TestStatus = "running"
+	TestQueued  TestStatus = "queued"
+)
+
+func (s TestStatus) Valid() bool {
+	switch s {
+	case TestPass, TestFail, TestRunning, TestQueued:
+		return true
+	}
+	return false
+}
+
+type ThreadKind string
+
+const (
+	ThreadProject ThreadKind = "project"
+	ThreadTask    ThreadKind = "task"
+	ThreadFile    ThreadKind = "file"
+	ThreadMember  ThreadKind = "member"
+	ThreadChat    ThreadKind = "chat"
+)
+
+func (k ThreadKind) Valid() bool {
+	switch k {
+	case ThreadProject, ThreadTask, ThreadFile, ThreadMember, ThreadChat:
+		return true
+	}
+	return false
+}
+
+type ThreadVisibility string
+
+const (
+	VisibilityPrivate ThreadVisibility = "private"
+	VisibilityTeam    ThreadVisibility = "team"
+	VisibilityOrg     ThreadVisibility = "org"
+)
+
+func (v ThreadVisibility) Valid() bool {
+	switch v {
+	case VisibilityPrivate, VisibilityTeam, VisibilityOrg:
+		return true
+	}
+	return false
+}
+
+type ThreadRole string
+
+const (
+	ThreadRoleOwner   ThreadRole = "owner"
+	ThreadRoleWatcher ThreadRole = "watcher"
+)
+
+func (r ThreadRole) Valid() bool { return r == ThreadRoleOwner || r == ThreadRoleWatcher }
+
+type ContextKind string
+
+const (
+	ContextFile ContextKind = "file"
+	ContextMCP  ContextKind = "mcp"
+)
+
+func (k ContextKind) Valid() bool { return k == ContextFile || k == ContextMCP }
+
+type ReviewDecisionKind string
+
+const (
+	ReviewAccepted ReviewDecisionKind = "accepted"
+	ReviewRejected ReviewDecisionKind = "rejected"
+)
+
+func (d ReviewDecisionKind) Valid() bool { return d == ReviewAccepted || d == ReviewRejected }
+
+type PrState string
+
+const (
+	PrOpen   PrState = "open"
+	PrDraft  PrState = "draft"
+	PrMerged PrState = "merged"
+)
+
+func (s PrState) Valid() bool { return s == PrOpen || s == PrDraft || s == PrMerged }
+
+type AgentRunStatus string
+
+const (
+	RunQueued    AgentRunStatus = "queued"
+	RunRunning   AgentRunStatus = "running"
+	RunPaused    AgentRunStatus = "paused"
+	RunSucceeded AgentRunStatus = "succeeded"
+	RunFailed    AgentRunStatus = "failed"
+	RunCancelled AgentRunStatus = "cancelled"
+)
+
+func (s AgentRunStatus) Valid() bool {
+	switch s {
+	case RunQueued, RunRunning, RunPaused, RunSucceeded, RunFailed, RunCancelled:
+		return true
+	}
+	return false
+}
+
+// Provider identifies an OAuth provider supported by the auth broker.
+type Provider string
+
+const (
+	ProviderGitHub Provider = "github"
+	ProviderGoogle Provider = "google"
+)
+
+func (p Provider) Valid() bool { return p == ProviderGitHub || p == ProviderGoogle }

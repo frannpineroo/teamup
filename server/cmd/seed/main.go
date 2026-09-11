@@ -1,41 +1,40 @@
+// Command seed loads the development fixture (org-fintech / fintech-payments) into the
+// database in TEAMUP_DB_URL. Run migrations first. It is idempotent: a second run does
+// nothing.
 package main
 
 import (
 	"context"
-	"database/sql"
+	"fmt"
 	"os"
+	"time"
 
-	_ "github.com/lib/pq"
-	"github.com/frannpineroo/monedapp/server/internal/config"
-	"github.com/frannpineroo/monedapp/server/internal/seed"
-	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/log"
+	"github.com/frannpineroo/teamup/server/internal/seed"
+	"github.com/frannpineroo/teamup/server/internal/store/pgstore"
 )
 
 func main() {
-	zerolog.TimeFieldFormat = zerolog.TimeFormatUnix
-	log.Logger = log.Output(zerolog.ConsoleWriter{Out: os.Stderr})
-	
-	cfg := config.Load()
-	
-	if cfg.DatabaseURL == "" {
-		log.Fatal().Msg("DATABASE_URL is required")
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "seed:", err)
+		os.Exit(1)
 	}
-	
-	conn, err := sql.Open("postgres", cfg.DatabaseURL)
-	if err != nil {
-		log.Fatal().Err(err).Msg("Failed to connect to database")
+}
+
+func run() error {
+	url := os.Getenv("TEAMUP_DB_URL")
+	if url == "" {
+		return fmt.Errorf("TEAMUP_DB_URL is not set (see .env.example)")
 	}
-	defer conn.Close()
-	
-	if err := conn.Ping(); err != nil {
-		log.Fatal().Err(err).Msg("Failed to ping database")
-	}
-	
 	ctx := context.Background()
-	if err := seed.Run(ctx, conn); err != nil {
-		log.Fatal().Err(err).Msg("Seed failed")
+	pg, err := pgstore.New(ctx, url)
+	if err != nil {
+		return err
 	}
-	
-	log.Info().Msg("Seed completed successfully")
+	defer pg.Close()
+
+	if err := seed.Run(ctx, pg, time.Now()); err != nil {
+		return err
+	}
+	fmt.Printf("fixture ready: org %s, workspace %s\n", seed.OrgID, seed.WorkspaceID)
+	return nil
 }
