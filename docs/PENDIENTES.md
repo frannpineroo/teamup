@@ -16,16 +16,15 @@ subidas. Las specs se subieron a `main` y las fases 1 y 2 de la rama se rehicier
 | Specs, `AGENTS.md`, seguridad local | `main` @ `01bbf57` |
 | Fases 1 y 2 rehechas | rama `cursor/full-stack-implementation-be09` @ `0daee51` (commits `2af05af`, `a3f9e4a`, `0daee51`) |
 | Base de fase 0 (client port) y fase 3 (gitsvc) traída | rama `cursor/full-stack-implementation-be09` @ `f0117b4` |
+| Fase 0 (cliente de frontend) rehecha y terminada | rama `cursor/full-stack-implementation-be09`, ver `docs/phases/fase-0-frontend-cliente.md` |
 | CI verde | https://github.com/frannpineroo/teamup/actions/runs/34558212603 |
 
 ---
 
 ## 1. Urgente
 
-- [ ] **Frenar al agente de Cursor/Grok** antes de que empiece la fase 3. Si sigue, trabaja
-      sobre su propia versión y no sobre las specs.
-- [ ] **Actualizar título y descripción del PR #2.** Siguen diciendo "Phase 0, 1 & 2 complete"
-      con lo que hizo el agente. La fase 0 no está completa.
+- [ ] **Actualizar título y descripción del PR #2.** Deberían reflejar que fases 1, 2 y 0 están
+      hechas (no fase 3 — esa todavía no arrancó, y depende de fase 4 según `ROADMAP.md`).
 
 ## 2. Decisiones para revisar
 

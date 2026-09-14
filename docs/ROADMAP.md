@@ -24,7 +24,7 @@ este documento no las reemplaza, solo secuencia el trabajo sobre ellas.
 | --- | --- | --- | --- |
 | 1 | Dominio y store (Postgres + memoria) | ✅ Hecha | `cursor/full-stack-implementation-be09` |
 | 2 | Auth OAuth/PKCE + tenancy (orgs, agentes) | ✅ Hecha | `cursor/full-stack-implementation-be09` |
-| 0 | Cliente de frontend (`WorkspaceClient` real) | 🟡 En progreso | `cursor/full-stack-implementation-be09` (base traída, falta enchufar) |
+| 0 | Cliente de frontend (`WorkspaceClient` real) | ✅ Hecha | `cursor/full-stack-implementation-be09`, ver `docs/phases/fase-0-frontend-cliente.md` |
 | 4 | Sync en tiempo real (ops, endpoints, WebSocket) | ⬜ No empezada | — |
 | 3 | Desktop local-first (Wails, SQLite, outbox) | ⬜ No empezada (solo `desktop/internal/gitsvc` suelto, sin tests) | — |
 | 5 | Colaboración en vivo (typing, no leídos, menciones) | ⬜ No empezada | — |
@@ -53,10 +53,9 @@ La numeración original (0→6) es la de la spec conceptual, pero **no es el ord
 implementación**: fase 3 depende de fase 4, así que conviene adelantar esta última. Orden
 sugerido:
 
-1. **Fase 0 — Cliente frontend.** Ya en curso. No depende de nada que falte: el
-   `MockClient` alcanza para terminarla sin tocar el server. La única parte que sí depende de
-   otra fase es `HttpClient` contra un server real, y esa dependencia (fase 2, auth) ya está
-   resuelta.
+1. **Fase 0 — Cliente frontend.** ✅ Hecha (`docs/phases/fase-0-frontend-cliente.md`). El store
+   habla con `WorkspaceClient` (hoy `MockClient`) en vez de simular datos localmente. Falta
+   probar `HttpClient` contra un server real corriendo — esa parte depende de que fase 4 exista.
 2. **Fase 4 — Sync en tiempo real.** Es puro backend y ya puede arrancar (depende de 1 y 2,
    ambas hechas). Adelantarla porque **fase 3 no puede cerrarse sin ella**: el `SyncService`
    del desktop necesita `GET snapshot`, `GET ops`, `POST mutations` y el WebSocket de stream
@@ -79,7 +78,7 @@ Resumen visual del orden:
 ```
 Fase 1 ✅ → Fase 2 ✅ → Fase 4 → Fase 3 → Fase 6
                       ↘ Fase 5 ↗
-Fase 0 (en paralelo, ya en curso) → alimenta a Fase 3 y Fase 5
+Fase 0 ✅ (ya alimenta a Fase 3 y Fase 5)
 Endurecimiento: en paralelo a partir de Fase 2, antes de producción
 ```
 
@@ -89,13 +88,16 @@ Resumen corto; el detalle de implementación (tareas, criterios de aceptación) 
 `docs/phases/fase-N-slug.md` una vez que la fase arranca.
 
 ### Fase 0 — Cliente frontend
-Reemplazar `frontend/src/lib/client.ts` (interfaz inventada) por el puerto `WorkspaceClient`
-real de `shared/api.md`. Ya existen `frontend/src/client/` (mock, http, bridge) y
-`frontend/src/domain/` alineados con `shared/entities.md`; falta enchufarlos al store
-(`frontend/src/store/workspace.tsx`) y a las vistas, y borrar `frontend/src/data/workspace.ts`
-y `frontend/src/lib/client.ts` una vez que nada los importe.
+✅ Hecha. Detalle, decisiones y límites conocidos en
+[`docs/phases/fase-0-frontend-cliente.md`](phases/fase-0-frontend-cliente.md). En resumen: el
+store (`frontend/src/store/workspace.tsx`) ya no simula datos localmente — habla con
+`WorkspaceClient` (`session`/`snapshot`/`mutate`/`subscribe`/`publishPresence`/`git`, hoy
+`MockClient`) a través de un nuevo `frontend/src/store/selectors.ts` que proyecta `Entities` a
+los view models que las vistas ya consumían. Se borraron `frontend/src/data/workspace.ts` y
+`frontend/src/lib/client.ts` (la interfaz inventada, sin uso real).
 
 ### Fase 4 — Sync en tiempo real
+Detalle partido en ocho subdocs: ver [`docs/phases/fase-4-sync.md`](phases/fase-4-sync.md).
 Paquete `internal/ops` (validación, autorización, derivación de eventos para todo el
 vocabulario de `api.md`); endpoints `GET /v1/workspaces/{id}/snapshot`,
 `GET .../ops?since=&limit=`, `POST .../mutations` (idempotentes por `id`); WebSocket

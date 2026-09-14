@@ -45,7 +45,11 @@ export class HttpClient implements WorkspaceClient {
   private activeWorkspaceId: string | null = null
   private lastPresence: PresenceInput | null = null
 
-  constructor(private readonly baseUrl: string) {}
+  private readonly baseUrl: string
+
+  constructor(baseUrl: string) {
+    this.baseUrl = baseUrl
+  }
 
   // --- auth -----------------------------------------------------------------
 

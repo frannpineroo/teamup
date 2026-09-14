@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Avatar } from '../components/ui'
-import { walkFiles } from '../data/workspace'
+import { walkFiles } from '../lib/files'
 import { displayName, relativeTime } from '../lib/names'
 import { CHAT_BRANCHES, CHAT_MCPS, CHAT_MODELS, useWorkspace } from '../store/workspace'
 import type { ChatSession } from '../types'

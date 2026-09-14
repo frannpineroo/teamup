@@ -1,49 +1,40 @@
 import {
   createContext,
-  useCallback,
   useContext,
   useEffect,
   useMemo,
-  useReducer,
-  type Dispatch,
+  useRef,
+  useState,
   type ReactNode,
 } from 'react'
-import { CURRENT_USER_ID, liveTicks, seedChats, workspaceSeed } from '../data/workspace'
-import { displayName, nid, nowIso } from '../lib/names'
-import { canSeeChat, canViewAllChats, visibleChats } from '../lib/privacy'
+import { client } from '../client'
+import type { GitFileNode } from '../client/types'
+import { applyOps } from '../domain/apply'
+import { localId, makeOp, type AnyOp, type OpAuthor } from '../domain/ops'
+import { fromSnapshot } from '../domain/snapshot'
+import { emptyEntities, type Entities, type Id, type Presence } from '../domain/types'
+import { viewerFor } from '../domain/visibility'
+import { nid } from '../lib/names'
+import {
+  buildChat,
+  buildWorkspace,
+  fileThreadId,
+  taskThreadId,
+  visibleChatIds,
+  type GitFileCache,
+  type PresenceOverrides,
+} from './selectors'
 import type {
   ChatSession,
   Focus,
   Member,
   MemberState,
-  Message,
   PromptKind,
-  Task,
   TaskStatus,
   Toast,
   View,
   Workspace,
 } from '../types'
-
-type State = {
-  workspace: Workspace
-  view: View
-  taskId: string | null
-  filePath: string | null
-  memberId: string | null
-  focus: Focus
-  taskFilter: TaskStatus | 'all'
-  paletteOpen: boolean
-  prompt: PromptKind | null
-  askDraft: string
-  toasts: Toast[]
-  tick: number
-  composerFocus: number
-  currentUserId: string
-  chats: ChatSession[]
-  activeChatId: string
-  splitChatIds: string[]
-}
 
 type Action =
   | { type: 'set-view'; view: View }
@@ -78,56 +69,39 @@ type Action =
   | { type: 'new-chat-tab'; agentId?: string }
   | { type: 'select-chat-tab'; id: string }
   | { type: 'close-chat-tab'; id: string }
-  | { type: 'clear-chat'; sessionId: string }
   | { type: 'split-right' }
   | { type: 'unsplit-pane'; id: string }
-  | { type: 'live-tick' }
-  | { type: 'switch-user'; id: string }
-  | { type: 'toggle-license' }
 
 export const CHAT_MODELS = ['Claude Sonnet', 'Claude Opus', 'Codex', 'Gemini 2.5 Pro']
 export const CHAT_BRANCHES = ['feat/mp-webhooks', 'refactor/payment-service', 'review/auth-timeout', 'main']
 export const CHAT_MCPS = ['GitHub', 'Linear', 'Slack', 'Mercado Pago']
 const MAX_SPLITS = 5
+const DEFAULT_AGENT_FALLBACK = 'payments'
 
-function freshChat(ownerId: string, agentId = 'payments'): ChatSession {
-  return {
-    id: nid(),
-    title: 'New Chat',
-    agentId,
-    model: 'Claude Sonnet',
-    branch: 'feat/mp-webhooks',
-    draft: '',
-    messages: [],
-    files: [],
-    mcps: [],
-    ownerId,
-    watcherIds: [],
-  }
+/** UI-only state: navigation, drafts, ephemeral chrome. None of this is in `entities.md` —
+ * it lives on this device only and is never synced. Everything that IS shared data (tasks,
+ * messages, presence...) comes from `entities`/`presence` below, sourced from the
+ * `WorkspaceClient`. */
+type UiState = {
+  view: View
+  taskId: string | null
+  filePath: string | null
+  memberId: string | null
+  focus: Focus
+  taskFilter: TaskStatus | 'all'
+  paletteOpen: boolean
+  prompt: PromptKind | null
+  askDraft: string
+  toasts: Toast[]
+  composerFocus: number
+  activeChatId: string | null
+  splitChatIds: string[]
+  chatDrafts: Record<Id, string>
+  closedChatIds: Id[]
+  presenceOverrides: PresenceOverrides
 }
 
-function withVisibleChats(state: State): State {
-  const mine = visibleChats(state.chats, state.currentUserId, state.workspace.license)
-  if (mine.length === 0) {
-    const chat = freshChat(state.currentUserId)
-    return {
-      ...state,
-      chats: [...state.chats, chat],
-      activeChatId: chat.id,
-      splitChatIds: [chat.id],
-    }
-  }
-  const activeChatId = mine.some((c) => c.id === state.activeChatId) ? state.activeChatId : mine[0].id
-  const splitChatIds = state.splitChatIds.filter((id) => mine.some((c) => c.id === id))
-  return {
-    ...state,
-    activeChatId,
-    splitChatIds: splitChatIds.length > 0 ? splitChatIds : [activeChatId],
-  }
-}
-
-const initial: State = {
-  workspace: structuredClone(workspaceSeed),
+const initialUi: UiState = {
   view: 'overview',
   taskId: null,
   filePath: null,
@@ -138,584 +112,34 @@ const initial: State = {
   prompt: null,
   askDraft: '',
   toasts: [],
-  tick: 0,
   composerFocus: 0,
-  currentUserId: CURRENT_USER_ID,
-  chats: seedChats(),
-  activeChatId: 'chat-webhook',
-  splitChatIds: ['chat-webhook'],
+  activeChatId: null,
+  splitChatIds: [],
+  chatDrafts: {},
+  closedChatIds: [],
+  presenceOverrides: {},
 }
 
-function unique(ids: string[]): string[] {
-  return [...new Set(ids)]
-}
-
-function titleFrom(body: string): string {
-  const text = body.trim()
-  return text.length > 28 ? `${text.slice(0, 28)}…` : text || 'New Chat'
-}
-
-function pushChatMessage(chats: ChatSession[], sessionId: string, message: Message): ChatSession[] {
-  return chats.map((c) => (c.id === sessionId ? { ...c, messages: [...c.messages, message] } : c))
-}
-
-function pushEvent(ws: Workspace, actorId: string, text: string, extra?: { taskId?: string; file?: string }) {
-  ws.events = [
-    { id: nid(), at: nowIso(), actorId, text, taskId: extra?.taskId, file: extra?.file },
-    ...ws.events,
-  ].slice(0, 40)
-}
-
-function memberById(ws: Workspace, id: string): Member | undefined {
-  return ws.members.find((m) => m.id === id)
-}
-
-function taskById(ws: Workspace, id: string): Task | undefined {
-  return ws.tasks.find((t) => t.id === id)
-}
-
-function actorName(state: State): string {
-  return memberById(state.workspace, state.currentUserId)?.name ?? 'Someone'
-}
-
-function replyFor(focus: Focus, ws: Workspace, agent: Member, question = ''): string {
-  const q = question.toLowerCase()
-  if (q.includes('retry') || q.includes('idempot')) {
-    return 'Retries belong next to processPayment, not only in the queue. Mercado Pago can time out after creating the charge — that’s why I’m adding idempotencyKey. I found three retry handlers already; I can leave webhook-local retries or fold them together.'
-  }
-  if (q.includes('test') || q.includes('qa')) {
-    return 'QA is waiting on a signed Mercado Pago fixture. The replay case is running; “fails closed on bad secret” is red. I can write the timeout-after-create test next.'
-  }
-  if (q.includes('auth') || q.includes('token')) {
-    return 'Gemini flagged issuePaymentToken() — it returns the same token on retry. That’s only safe if the charge was not created. Worth pairing with the webhook idempotency work before changing it.'
-  }
-  if (q.includes('248') || q.includes('refactor') || q.includes('pr')) {
-    return 'PR #248 is Sofía’s transport split. Francisco asked to keep PaymentError for one release; she left a compat export. Review is on the write path, not the types.'
-  }
-  if (focus.type === 'file') {
-    const file = ws.fileContents[focus.path]
-    if (file?.agentNote && file.agentNote.agentId === agent.id) {
-      return file.agentNote.text
-    }
-    return `I’m looking at ${focus.path.split('/').pop()}. The current change is the idempotency path — I can walk the diff or keep going.`
-  }
-  if (focus.type === 'task') {
-    const task = taskById(ws, focus.id)
-    if (task?.id === 'task-webhook') {
-      return 'Three retry handlers already exist. I can keep webhook-local retries or fold them into the queue — your call.'
-    }
-    if (task) {
-      return `On “${task.title}”: next is ${task.remaining[0] ?? 'review'}. I can take that now.`
-    }
-  }
-  if (focus.type === 'member') {
-    return `${agent.activity}. ${agent.notes?.[0] ?? 'I can keep working from here.'}`
-  }
-  const task = agent.currentTaskId ? taskById(ws, agent.currentTaskId) : undefined
-  if (task) {
-    return `I’m on “${task.title}” in ${ws.name}. ${agent.notes?.[0] ?? agent.activity}. Ask about a file or a change and I’ll stay on that.`
-  }
-  return `In ${ws.name} I’m watching the Mercado Pago webhook and the payment write path. Ask about a task or a file and I’ll stay on that.`
-}
-
-function threadOf(state: State): { kind: 'project' | 'task' | 'file' | 'member' | 'chat'; id?: string } {
-  const { focus } = state
-  if (focus.type === 'chat' || state.view === 'chat') return { kind: 'chat' }
-  if (focus.type === 'task') return { kind: 'task', id: focus.id }
-  if (focus.type === 'file') return { kind: 'file', id: focus.path }
-  if (focus.type === 'member') return { kind: 'member', id: focus.id }
-  if (focus.type === 'pr') {
-    const pr = state.workspace.pullRequests.find((p) => p.number === focus.number)
-    if (pr?.taskId) return { kind: 'task', id: pr.taskId }
-  }
-  return { kind: 'project' }
-}
-
-function appendMessage(state: State, message: Message) {
-  const thread = threadOf(state)
-  const ws = state.workspace
-  if (thread.kind === 'task' && thread.id) {
-    const task = taskById(ws, thread.id)
-    if (task) task.conversation = [...task.conversation, message]
-    return
-  }
-  if (thread.kind === 'file' && thread.id) {
-    const file = ws.fileContents[thread.id]
-    if (file) {
-      file.activity = [...file.activity, `${message.body.slice(0, 72)}`]
-    }
-    const related = Object.values(ws.tasks).find((t) => t.files.includes(thread.id!))
-    if (related) related.conversation = [...related.conversation, message]
-    else ws.projectThread = [...ws.projectThread, message]
-    return
-  }
-  if (thread.kind === 'member' && thread.id) {
-    const member = memberById(ws, thread.id)
-    const task = member?.currentTaskId ? taskById(ws, member.currentTaskId) : undefined
-    if (task) task.conversation = [...task.conversation, message]
-    else ws.projectThread = [...ws.projectThread, message]
-    return
-  }
-  if (thread.kind === 'chat') {
-    return
-  }
-  ws.projectThread = [...ws.projectThread, message]
-}
-
-function reducer(state: State, action: Action): State {
-  switch (action.type) {
-    case 'set-view': {
-      const memberId =
-        action.view === 'team' ? (state.memberId ?? state.currentUserId) : state.memberId
-      const taskId = action.view === 'tasks' ? null : state.taskId
-      let focus: Focus = { type: 'project' }
-      if (action.view === 'team') focus = { type: 'member', id: memberId ?? state.currentUserId }
-      if (action.view === 'project' && state.filePath) focus = { type: 'file', path: state.filePath }
-      if (action.view === 'chat') focus = { type: 'chat' }
-      const next = {
-        ...state,
-        view: action.view,
-        taskId,
-        memberId,
-        focus,
-        paletteOpen: false,
-        prompt: null,
-      }
-      return action.view === 'chat' ? withVisibleChats(next) : next
-    }
-    case 'open-task':
-      return {
-        ...state,
-        view: 'tasks',
-        taskId: action.id,
-        focus: { type: 'task', id: action.id },
-        paletteOpen: false,
-        prompt: null,
-      }
-    case 'close-task':
-      return {
-        ...state,
-        view: 'tasks',
-        taskId: null,
-        focus: { type: 'project' },
-      }
-    case 'open-file':
-      return {
-        ...state,
-        view: 'project',
-        filePath: action.path,
-        focus: { type: 'file', path: action.path },
-        paletteOpen: false,
-        prompt: null,
-      }
-    case 'open-member':
-      return {
-        ...state,
-        view: 'team',
-        memberId: action.id,
-        focus: { type: 'member', id: action.id },
-        paletteOpen: false,
-        prompt: null,
-      }
-    case 'open-pr': {
-      const pr = state.workspace.pullRequests.find((p) => p.number === action.number)
-      if (pr?.taskId) {
-        return {
-          ...state,
-          view: 'tasks',
-          taskId: pr.taskId,
-          focus: { type: 'pr', number: action.number },
-          paletteOpen: false,
-          prompt: null,
-        }
-      }
-      return { ...state, focus: { type: 'pr', number: action.number }, paletteOpen: false }
-    }
-    case 'set-filter':
-      return { ...state, taskFilter: action.filter, taskId: null }
-    case 'set-palette':
-      return { ...state, paletteOpen: action.open, prompt: action.open ? null : state.prompt }
-    case 'set-prompt':
-      return {
-        ...state,
-        prompt: action.prompt,
-        paletteOpen: false,
-        askDraft: action.prompt === 'ask-agent' ? state.askDraft : state.askDraft,
-      }
-    case 'set-ask':
-      return { ...state, askDraft: action.text }
-    case 'focus-composer':
-      return { ...state, composerFocus: state.composerFocus + 1, prompt: null, paletteOpen: false }
-    case 'toast':
-      return {
-        ...state,
-        toasts: [...state.toasts, { id: nid(), text: action.text }].slice(-4),
-        prompt: null,
-        paletteOpen: false,
-      }
-    case 'dismiss-toast':
-      return { ...state, toasts: state.toasts.filter((t) => t.id !== action.id) }
-    case 'send-message': {
-      const ws = structuredClone(state.workspace)
-      const next = { ...state, workspace: ws }
-      const sessionId = action.sessionId ?? state.activeChatId
-      const session = state.chats.find((c) => c.id === sessionId)
-      if ((state.view === 'chat' || state.focus.type === 'chat') && session) {
-        if (!canSeeChat(session, state.currentUserId, state.workspace.license)) return state
-        return {
-          ...state,
-          chats: pushChatMessage(state.chats, session.id, {
-            id: nid(),
-            authorId: action.as ?? state.currentUserId,
-            body: action.body,
-            at: nowIso(),
-          }),
-        }
-      }
-      appendMessage(next, {
-        id: nid(),
-        authorId: action.as ?? state.currentUserId,
-        body: action.body,
-        at: nowIso(),
-      })
-      return { ...next, askDraft: '' }
-    }
-    case 'ask-agent': {
-      const ws = structuredClone(state.workspace)
-      const next = { ...state, workspace: ws }
-      const session = state.chats.find((c) => c.id === (action.sessionId ?? state.activeChatId))
-      const preferred =
-        action.agentId ??
-        session?.agentId ??
-        (state.focus.type === 'member' ? state.focus.id : undefined) ??
-        (state.focus.type === 'task'
-          ? taskById(ws, state.focus.id)?.participantIds.find((id) => memberById(ws, id)?.kind === 'agent')
-          : undefined) ??
-        (state.focus.type === 'file'
-          ? ws.fileContents[state.focus.path]?.agentNote?.agentId
-          : undefined) ??
-        ws.members.find((m) => m.kind === 'agent' && m.state === 'working')?.id ??
-        'payments'
-      const agent = memberById(ws, preferred)
-      const userMsg: Message = {
-        id: nid(),
-        authorId: state.currentUserId,
-        body: action.body,
-        at: nowIso(),
-      }
-      const agentMsg: Message | null = agent
-        ? {
-            id: nid(),
-            authorId: agent.id,
-            body: replyFor(state.focus, ws, agent, action.body),
-            at: nowIso(),
-          }
-        : null
-      if ((state.view === 'chat' || state.focus.type === 'chat') && session) {
-        if (!canSeeChat(session, state.currentUserId, state.workspace.license)) return state
-        let chats = pushChatMessage(state.chats, session.id, userMsg)
-        if (agentMsg) chats = pushChatMessage(chats, session.id, agentMsg)
-        chats = chats.map((c) => (c.id === session.id ? { ...c, draft: '', title: c.title === 'New Chat' ? titleFrom(action.body) : c.title } : c))
-        return { ...state, workspace: ws, chats, prompt: null }
-      }
-      appendMessage(next, userMsg)
-      if (agentMsg) appendMessage(next, agentMsg)
-      if (agent) {
-        pushEvent(ws, agent.id, 'replied in context', {
-          taskId: state.focus.type === 'task' ? state.focus.id : agent.currentTaskId,
-          file: state.focus.type === 'file' ? state.focus.path : undefined,
-        })
-      }
-      return { ...next, askDraft: '', prompt: null }
-    }
-    case 'create-task': {
-      const ws = structuredClone(state.workspace)
-      const id = nid()
-      const task: Task = {
-        id,
-        title: action.title,
-        description: 'Created from the workspace. Fill in context as the work starts.',
-        status: 'backlog',
-        progress: 0,
-        participantIds: action.assigneeId ? [action.assigneeId] : [state.currentUserId],
-        files: [],
-        remaining: ['Write the first step'],
-        conversation: [],
-        activity: [
-          {
-            id: nid(),
-            at: nowIso(),
-            actorId: state.currentUserId,
-            text: 'created this task',
-          },
-        ],
-        changes: [],
-        tests: [],
-      }
-      ws.tasks = [task, ...ws.tasks]
-      pushEvent(ws, state.currentUserId, `created “${action.title}”`, { taskId: id })
-      return {
-        ...state,
-        workspace: ws,
-        view: 'tasks',
-        taskId: id,
-        focus: { type: 'task', id },
-        prompt: null,
-        paletteOpen: false,
-      }
-    }
-    case 'assign': {
-      const ws = structuredClone(state.workspace)
-      const task = taskById(ws, action.taskId)
-      const member = memberById(ws, action.memberId)
-      if (task && member && !task.participantIds.includes(member.id)) {
-        task.participantIds = [...task.participantIds, member.id]
-        if (member.kind === 'agent') {
-          member.currentTaskId = task.id
-          if (member.state === 'idle' || member.state === 'away') {
-            member.state = 'working'
-            member.activity = `Assigned to ${task.title}`
-          }
-        }
-        pushEvent(ws, state.currentUserId, `assigned ${member.name} to “${task.title}”`, {
-          taskId: task.id,
-        })
-      }
-      return { ...state, workspace: ws, prompt: null, focus: { type: 'task', id: action.taskId }, view: 'tasks', taskId: action.taskId }
-    }
-    case 'set-status': {
-      const ws = structuredClone(state.workspace)
-      const task = taskById(ws, action.taskId)
-      if (task) {
-        task.status = action.status
-        if (action.status === 'completed') task.progress = 100
-        pushEvent(ws, state.currentUserId, `moved “${task.title}” to ${action.status.replace('_', ' ')}`, {
-          taskId: task.id,
-        })
-      }
-      return { ...state, workspace: ws }
-    }
-    case 'start-agent': {
-      const ws = structuredClone(state.workspace)
-      const agent = memberById(ws, action.agentId)
-      const task =
-        (action.taskId ? taskById(ws, action.taskId) : undefined) ??
-        (state.taskId ? taskById(ws, state.taskId) : undefined) ??
-        ws.tasks.find((t) => t.status === 'in_progress')
-      if (agent && task) {
-        agent.state = 'working'
-        agent.currentTaskId = task.id
-        agent.activity = `Working on ${task.title}`
-        if (!task.participantIds.includes(agent.id)) {
-          task.participantIds = [...task.participantIds, agent.id]
-        }
-        pushEvent(ws, agent.id, `started on “${task.title}”`, { taskId: task.id })
-      }
-      return {
-        ...state,
-        workspace: ws,
-        prompt: null,
-        view: 'team',
-        memberId: action.agentId,
-        focus: { type: 'member', id: action.agentId },
-      }
-    }
-    case 'agent-state': {
-      const ws = structuredClone(state.workspace)
-      const agent = memberById(ws, action.agentId)
-      if (agent) {
-        agent.state = action.state
-        agent.activity = action.activity
-        pushEvent(ws, agent.id, action.activity.toLowerCase(), { taskId: agent.currentTaskId })
-      }
-      return { ...state, workspace: ws }
-    }
-    case 'review-file':
-      return {
-        ...state,
-        view: 'project',
-        filePath: action.path,
-        focus: { type: 'file', path: action.path },
-      }
-    case 'accept-file': {
-      const ws = structuredClone(state.workspace)
-      const file = ws.fileContents[action.path]
-      if (file) {
-        file.diff = undefined
-        file.activity = [...file.activity, `${actorName(state)} accepted the current change`]
-      }
-      pushEvent(ws, state.currentUserId, `accepted changes in ${action.path.split('/').pop() ?? action.path}`, {
-        file: action.path,
-      })
-      return { ...state, workspace: ws }
-    }
-    case 'reject-file': {
-      const ws = structuredClone(state.workspace)
-      const file = ws.fileContents[action.path]
-      if (file) {
-        file.activity = [...file.activity, `${actorName(state)} rejected the current change`]
-      }
-      pushEvent(ws, state.currentUserId, `rejected changes in ${action.path.split('/').pop() ?? action.path}`, {
-        file: action.path,
-      })
-      return { ...state, workspace: ws }
-    }
-    case 'set-chat-draft':
-    case 'set-chat-model':
-    case 'set-chat-branch':
-    case 'set-chat-agent': {
-      const session = state.chats.find((c) => c.id === action.sessionId)
-      if (!session || !canSeeChat(session, state.currentUserId, state.workspace.license)) return state
-      return {
-        ...state,
-        chats: state.chats.map((c) => {
-          if (c.id !== action.sessionId) return c
-          if (action.type === 'set-chat-draft') return { ...c, draft: action.text }
-          if (action.type === 'set-chat-model') return { ...c, model: action.model }
-          if (action.type === 'set-chat-branch') return { ...c, branch: action.branch }
-          return { ...c, agentId: action.agentId }
-        }),
-      }
-    }
-    case 'attach-chat':
-    case 'detach-chat': {
-      const session = state.chats.find((c) => c.id === action.sessionId)
-      if (!session || !canSeeChat(session, state.currentUserId, state.workspace.license)) return state
-      return {
-        ...state,
-        chats: state.chats.map((c) => {
-          if (c.id !== action.sessionId) return c
-          if (action.type === 'attach-chat') {
-            if (action.kind === 'file' && !c.files.includes(action.value)) {
-              return { ...c, files: [...c.files, action.value] }
-            }
-            if (action.kind === 'mcp' && !c.mcps.includes(action.value)) {
-              return { ...c, mcps: [...c.mcps, action.value] }
-            }
-            return c
-          }
-          if (action.kind === 'file') return { ...c, files: c.files.filter((f) => f !== action.value) }
-          return { ...c, mcps: c.mcps.filter((m) => m !== action.value) }
-        }),
-      }
-    }
-    case 'new-chat-tab': {
-      const chat = freshChat(state.currentUserId, action.agentId)
-      return {
-        ...state,
-        view: 'chat',
-        focus: { type: 'chat' },
-        chats: [...state.chats, chat],
-        activeChatId: chat.id,
-        splitChatIds: state.splitChatIds.length > 1 ? state.splitChatIds : [chat.id],
-      }
-    }
-    case 'select-chat-tab': {
-      const session = state.chats.find((c) => c.id === action.id)
-      if (!session || !canSeeChat(session, state.currentUserId, state.workspace.license)) return state
-      const inSplit = state.splitChatIds.includes(action.id)
-      const splitChatIds =
-        state.splitChatIds.length <= 1
-          ? [action.id]
-          : inSplit
-            ? state.splitChatIds
-            : state.splitChatIds.map((id, i) => (id === state.activeChatId || i === 0 ? action.id : id))
-      return { ...state, activeChatId: action.id, splitChatIds: unique(splitChatIds) }
-    }
-    case 'close-chat-tab': {
-      const session = state.chats.find((c) => c.id === action.id)
-      if (!session || session.ownerId !== state.currentUserId) return state
-      const chats = state.chats.filter((c) => c.id !== action.id)
-      return withVisibleChats({ ...state, chats })
-    }
-    case 'clear-chat': {
-      const session = state.chats.find((c) => c.id === action.sessionId)
-      if (!session || !canSeeChat(session, state.currentUserId, state.workspace.license)) return state
-      return {
-        ...state,
-        chats: state.chats.map((c) =>
-          c.id === action.sessionId ? { ...c, messages: [], draft: '', title: 'New Chat' } : c,
-        ),
-      }
-    }
-    case 'split-right': {
-      if (state.splitChatIds.length >= MAX_SPLITS) {
-        return {
-          ...state,
-          toasts: [...state.toasts, { id: nid(), text: 'Split is limited to 5 agents' }].slice(-4),
-        }
-      }
-      const unused = visibleChats(state.chats, state.currentUserId, state.workspace.license).find(
-        (c) => !state.splitChatIds.includes(c.id),
-      )
-      const next = unused ?? freshChat(state.currentUserId)
-      const chats = unused ? state.chats : [...state.chats, next]
-      return {
-        ...state,
-        chats,
-        activeChatId: next.id,
-        splitChatIds: [...state.splitChatIds, next.id],
-        view: 'chat',
-        focus: { type: 'chat' },
-      }
-    }
-    case 'unsplit-pane': {
-      const splitChatIds = state.splitChatIds.filter((id) => id !== action.id)
-      const next = splitChatIds.length > 0 ? splitChatIds : [state.activeChatId]
-      return {
-        ...state,
-        splitChatIds: next,
-        activeChatId: next.includes(state.activeChatId) ? state.activeChatId : next[0],
-      }
-    }
-    case 'switch-user': {
-      if (!state.workspace.members.some((m) => m.id === action.id && m.kind === 'human')) return state
-      const person = memberById(state.workspace, action.id)
-      return withVisibleChats({
-        ...state,
-        currentUserId: action.id,
-        prompt: null,
-        paletteOpen: false,
-        toasts: [
-          ...state.toasts,
-          { id: nid(), text: `Viewing as ${person?.name ?? action.id}` },
-        ].slice(-4),
-      })
-    }
-    case 'toggle-license': {
-      const ws = structuredClone(state.workspace)
-      ws.license = { kind: ws.license.kind === 'enterprise' ? 'standard' : 'enterprise' }
-      return withVisibleChats({ ...state, workspace: ws })
-    }
-    case 'live-tick': {
-      const ws = structuredClone(state.workspace)
-      const tick = liveTicks[state.tick % liveTicks.length]
-      const actor = memberById(ws, tick.actorId)
-      if (actor) {
-        actor.activity = tick.text.replace(/^is /, '').replace(/^completed /, 'Completed ')
-        if (tick.text.includes('Away') || tick.actorId === 'martin' && tick.text.startsWith('completed')) {
-          actor.state = tick.actorId === 'martin' ? 'away' : actor.state
-        } else if (actor.kind === 'agent') {
-          actor.state = 'working'
-        } else if (actor.id !== 'martin') {
-          actor.state = 'active'
-        }
-      }
-      ws.events = [
-        { ...tick, id: nid(), at: nowIso() },
-        ...ws.events.filter((e) => !(e.actorId === tick.actorId && e.text === tick.text)),
-      ].slice(0, 40)
-      return { ...state, workspace: ws, tick: state.tick + 1 }
-    }
-    default:
-      return state
-  }
-}
-
-type Store = State & {
+type Store = {
+  workspace: Workspace
+  view: View
+  taskId: string | null
+  filePath: string | null
+  memberId: string | null
+  focus: Focus
+  taskFilter: TaskStatus | 'all'
+  paletteOpen: boolean
+  prompt: PromptKind | null
+  askDraft: string
+  toasts: Toast[]
+  composerFocus: number
+  currentUserId: Id
+  chats: ChatSession[]
+  activeChatId: string
+  splitChatIds: string[]
   currentUser: Member
   canViewAllChats: boolean
-  dispatch: Dispatch<Action>
+  dispatch: (action: Action) => void
   openView: (view: View) => void
   openTask: (id: string) => void
   openFile: (path: string) => void
@@ -728,66 +152,545 @@ type Store = State & {
 
 const Ctx = createContext<Store | null>(null)
 
+// --- thread / agent resolution ------------------------------------------------------------
+// Mirrors the old prototype's `threadOf` + `replyFor`: which conversation does a message in
+// this focus belong to, and which agent should answer an explicit "ask". Every thread id it
+// can return already exists in `entities` (every task and the project get one thread at
+// snapshot time), so this never needs to create a thread on the fly.
+
+function projectThreadId(entities: Entities): Id | undefined {
+  return Object.values(entities.threads).find((t) => t.kind === 'project')?.id
+}
+
+function resolveThreadId(
+  ui: UiState,
+  entities: Entities,
+  presence: Record<Id, Presence>,
+): Id | undefined {
+  const { focus, view } = ui
+  if (focus.type === 'chat' || view === 'chat') return ui.activeChatId ?? undefined
+  if (focus.type === 'task') return taskThreadId(focus.id)
+  if (focus.type === 'pr') {
+    const pr = Object.values(entities.pullRequests).find((p) => p.number === focus.number)
+    return pr?.taskId ? taskThreadId(pr.taskId) : projectThreadId(entities)
+  }
+  if (focus.type === 'member') {
+    const taskId = presence[focus.id]?.currentTaskId
+    return taskId ? taskThreadId(taskId) : projectThreadId(entities)
+  }
+  if (focus.type === 'file') {
+    const taskId = Object.entries(entities.filesByTask).find(([, paths]) => paths.includes(focus.path))?.[0]
+    return taskId ? taskThreadId(taskId) : projectThreadId(entities)
+  }
+  return projectThreadId(entities)
+}
+
+function resolveAgentId(
+  explicit: Id | undefined,
+  ui: UiState,
+  entities: Entities,
+  presence: Record<Id, Presence>,
+): Id | undefined {
+  if (explicit) return explicit
+  if (ui.focus.type === 'chat' || ui.view === 'chat') {
+    const config = ui.activeChatId ? entities.chatConfigs[ui.activeChatId] : undefined
+    if (config) return config.agentId
+  }
+  if (ui.focus.type === 'member' && entities.agents[ui.focus.id]) return ui.focus.id
+  if (ui.focus.type === 'task') {
+    const agentAssignee = (entities.assigneesByTask[ui.focus.id] ?? []).find((a) => entities.agents[a.actorId])
+    if (agentAssignee) return agentAssignee.actorId
+  }
+  if (ui.focus.type === 'file') {
+    const noteThreadId = fileThreadId(ui.focus.path)
+    const authorId = (entities.messageIdsByThread[noteThreadId] ?? [])
+      .map((id) => entities.messages[id])
+      .find((m) => m && entities.agents[m.authorId])?.authorId
+    if (authorId) return authorId
+  }
+  const working = Object.values(presence).find((p) => p.state === 'working' && entities.agents[p.actorId])
+  if (working) return working.actorId
+  return entities.agents[DEFAULT_AGENT_FALLBACK] ? DEFAULT_AGENT_FALLBACK : Object.keys(entities.agents)[0]
+}
+
+function isParticipant(entities: Entities, threadId: Id, actorId: Id): boolean {
+  return (entities.participantsByThread[threadId] ?? []).some((p) => p.actorId === actorId)
+}
+
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(reducer, initial)
+  const [entities, setEntities] = useState<Entities>(emptyEntities)
+  const [presence, setPresence] = useState<Record<Id, Presence>>({})
+  const [currentUserId, setCurrentUserId] = useState<Id | null>(null)
+  const [ready, setReady] = useState(false)
+  const [gitTree, setGitTree] = useState<GitFileNode | null>(null)
+  const [gitFiles, setGitFiles] = useState<GitFileCache>({})
+  const [ui, setUi] = useState<UiState>(initialUi)
+
+  const workspaceIdRef = useRef<Id | null>(null)
+  const lastSeqRef = useRef(0)
+  const headShaRef = useRef('HEAD')
+  const clientIdRef = useRef(localId('client'))
+
+  // --- bootstrap: sign in, load the snapshot, subscribe, load the git tree --------------
+  useEffect(() => {
+    let cancelled = false
+    let unsubscribe: (() => void) | null = null
+
+    async function boot() {
+      const existing = await client.session()
+      const session = existing ?? (await client.signIn('github'))
+      if (cancelled) return
+      const workspaceId = session.workspaces[0]?.id
+      if (!workspaceId) return
+      workspaceIdRef.current = workspaceId
+      setCurrentUserId(session.user.id)
+
+      const dto = await client.snapshot(workspaceId)
+      if (cancelled) return
+      lastSeqRef.current = dto.seq
+      setEntities(fromSnapshot(dto))
+      setReady(true)
+
+      unsubscribe = client.subscribe(workspaceId, {
+        lastSeq: () => lastSeqRef.current,
+        onOps: (ops) => {
+          setEntities((prev) => applyOps(prev, ops))
+          for (const op of ops) if (op.seq && op.seq > lastSeqRef.current) lastSeqRef.current = op.seq
+        },
+        onPresence: (entries) => {
+          setPresence((prev) => {
+            const next = { ...prev }
+            for (const p of entries) next[p.actorId] = p
+            return next
+          })
+        },
+        // No UI surfaces typing yet (that is phase 5); the handler still has to exist to
+        // satisfy the port.
+        onTyping: () => {},
+        onStatus: () => {},
+        onResync: () => {
+          client.snapshot(workspaceId).then((fresh) => {
+            lastSeqRef.current = fresh.seq
+            setEntities(fromSnapshot(fresh))
+          })
+        },
+      })
+
+      client.git.tree().then((tree) => { if (!cancelled) setGitTree(tree) })
+      client.git.head().then((sha) => { headShaRef.current = sha })
+    }
+
+    boot().catch((err) => {
+      console.error('workspace bootstrap failed', err)
+    })
+
+    return () => {
+      cancelled = true
+      unsubscribe?.()
+    }
+  }, [])
+
+  // --- publish presence when what the user is looking at changes ------------------------
+  useEffect(() => {
+    const workspaceId = workspaceIdRef.current
+    if (!workspaceId || !currentUserId) return
+    client.publishPresence(workspaceId, {
+      state: 'active',
+      activity: activityLabel(ui.focus),
+      currentTaskId: ui.taskId,
+      filePath: ui.filePath,
+    })
+  }, [ui.focus, ui.taskId, ui.filePath, currentUserId])
+
+  // --- keep the active/split chat tabs pointed at threads the viewer can still see -------
+  const viewer = useMemo(
+    () => (currentUserId ? viewerFor(entities, currentUserId) : null),
+    [entities, currentUserId],
+  )
+  const visibleIds = useMemo(
+    () => (viewer ? visibleChatIds(entities, viewer, new Set(ui.closedChatIds)) : []),
+    [entities, viewer, ui.closedChatIds],
+  )
 
   useEffect(() => {
-    const id = window.setInterval(() => dispatch({ type: 'live-tick' }), 3800)
-    return () => window.clearInterval(id)
-  }, [])
+    if (!ready || !currentUserId) return
+    if (visibleIds.length === 0) {
+      newChatTab()
+      return
+    }
+    setUi((prev) => {
+      const activeChatId = visibleIds.includes(prev.activeChatId ?? '') ? prev.activeChatId : visibleIds[0]
+      const splitChatIds = prev.splitChatIds.filter((id) => visibleIds.includes(id))
+      const nextSplit = splitChatIds.length > 0 ? splitChatIds : [activeChatId!]
+      if (activeChatId === prev.activeChatId && nextSplit.join() === prev.splitChatIds.join()) return prev
+      return { ...prev, activeChatId, splitChatIds: nextSplit }
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, currentUserId, visibleIds.join('|')])
+
+  // --- op plumbing -------------------------------------------------------------------------
+
+  function author(): OpAuthor {
+    return { actorId: currentUserId ?? '', actorKind: 'user', clientId: clientIdRef.current }
+  }
+
+  function mutate(ops: AnyOp[]) {
+    const workspaceId = workspaceIdRef.current
+    if (!workspaceId || ops.length === 0) return
+    client.mutate(workspaceId, ops).catch((err) => {
+      toast(err instanceof Error ? err.message : 'That did not go through')
+    })
+  }
+
+  function setOverride(actorId: Id, patch: PresenceOverrides[string]) {
+    setUi((prev) => ({ ...prev, presenceOverrides: { ...prev.presenceOverrides, [actorId]: patch } }))
+  }
+
+  // --- derived, view-model data --------------------------------------------------------
+  const workspace = useMemo(
+    () => buildWorkspace(entities, presence, ui.presenceOverrides, { tree: gitTree, files: gitFiles }),
+    [entities, presence, ui.presenceOverrides, gitTree, gitFiles],
+  )
+  const chats = useMemo(
+    () => visibleIds.map((id) => buildChat(entities, id, ui.chatDrafts)).filter((c): c is ChatSession => Boolean(c)),
+    [visibleIds, entities, ui.chatDrafts],
+  )
+  const currentUser = useMemo(
+    () => workspace.members.find((m) => m.id === currentUserId) ?? workspace.members[0],
+    [workspace.members, currentUserId],
+  )
+
+  // --- navigation (UI-only) --------------------------------------------------------------
+
+  function openView(view: View) {
+    setUi((prev) => {
+      const memberId = view === 'team' ? prev.memberId ?? currentUserId : prev.memberId
+      let focus: Focus = { type: 'project' }
+      if (view === 'team') focus = { type: 'member', id: memberId ?? currentUserId ?? '' }
+      if (view === 'project' && prev.filePath) focus = { type: 'file', path: prev.filePath }
+      if (view === 'chat') focus = { type: 'chat' }
+      return {
+        ...prev,
+        view,
+        taskId: view === 'tasks' ? null : prev.taskId,
+        memberId,
+        focus,
+        paletteOpen: false,
+        prompt: null,
+      }
+    })
+  }
+
+  function openTask(id: string) {
+    setUi((prev) => ({ ...prev, view: 'tasks', taskId: id, focus: { type: 'task', id }, paletteOpen: false, prompt: null }))
+  }
+
+  function openFile(path: string) {
+    setUi((prev) => ({ ...prev, view: 'project', filePath: path, focus: { type: 'file', path }, paletteOpen: false, prompt: null }))
+    if (!gitFiles[path]) {
+      Promise.all([client.git.file(path), client.git.diff(path)])
+        .then(([file, diff]) => {
+          setGitFiles((prev) => ({
+            ...prev,
+            [path]: { content: file.content, diff: diff.length ? diff.map((d) => ({ type: d.type, text: d.text })) : undefined },
+          }))
+        })
+        .catch(() => {
+          setGitFiles((prev) => ({ ...prev, [path]: { content: '' } }))
+        })
+    }
+  }
+
+  function openMember(id: string) {
+    setUi((prev) => ({ ...prev, view: 'team', memberId: id, focus: { type: 'member', id }, paletteOpen: false, prompt: null }))
+  }
+
+  function openPr(number: number) {
+    const pr = Object.values(entities.pullRequests).find((p) => p.number === number)
+    if (pr?.taskId) {
+      setUi((prev) => ({ ...prev, view: 'tasks', taskId: pr.taskId!, focus: { type: 'pr', number }, paletteOpen: false, prompt: null }))
+      return
+    }
+    setUi((prev) => ({ ...prev, focus: { type: 'pr', number }, paletteOpen: false }))
+  }
+
+  function toast(text: string) {
+    setUi((prev) => ({ ...prev, toasts: [...prev.toasts, { id: nid(), text }].slice(-4), prompt: null, paletteOpen: false }))
+  }
+
+  useEffect(() => {
+    if (ui.toasts.length === 0) return
+    const last = ui.toasts[ui.toasts.length - 1]
+    const id = window.setTimeout(() => setUi((prev) => ({ ...prev, toasts: prev.toasts.filter((t) => t.id !== last.id) })), 2400)
+    return () => window.clearTimeout(id)
+  }, [ui.toasts])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
-        dispatch({ type: 'set-palette', open: !state.paletteOpen })
+        setUi((prev) => ({ ...prev, paletteOpen: !prev.paletteOpen }))
       }
-      if (e.key === 'Escape') {
-        dispatch({ type: 'set-palette', open: false })
-        dispatch({ type: 'set-prompt', prompt: null })
-      }
+      if (e.key === 'Escape') setUi((prev) => ({ ...prev, paletteOpen: false, prompt: null }))
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [state.paletteOpen])
+  }, [])
 
-  useEffect(() => {
-    if (state.toasts.length === 0) return
-    const last = state.toasts[state.toasts.length - 1]
-    const id = window.setTimeout(() => dispatch({ type: 'dismiss-toast', id: last.id }), 2400)
-    return () => window.clearTimeout(id)
-  }, [state.toasts])
+  // --- messaging --------------------------------------------------------------------------
 
-  const currentUser = useMemo(
-    () =>
-      state.workspace.members.find((m) => m.id === state.currentUserId) ??
-      state.workspace.members[0],
-    [state.workspace.members, state.currentUserId],
-  )
-  const visible = useMemo(
-    () => visibleChats(state.chats, state.currentUserId, state.workspace.license),
-    [state.chats, state.currentUserId, state.workspace.license],
-  )
-  const teamVisibility = canViewAllChats(state.workspace.license)
+  function send(body: string) {
+    if (ui.focus.type === 'chat' || ui.view === 'chat') {
+      const sessionId = ui.activeChatId
+      if (!sessionId) return
+      mutate([makeOp(author(), 'message.create', localId('msg'), { threadId: sessionId, body })])
+      setUi((prev) => ({ ...prev, askDraft: '' }))
+      return
+    }
+    const threadId = resolveThreadId(ui, entities, presence)
+    if (!threadId) return
+    mutate([makeOp(author(), 'message.create', localId('msg'), { threadId, body })])
+    setUi((prev) => ({ ...prev, askDraft: '' }))
+  }
 
-  const openView = useCallback((view: View) => dispatch({ type: 'set-view', view }), [])
-  const openTask = useCallback((id: string) => dispatch({ type: 'open-task', id }), [])
-  const openFile = useCallback((path: string) => dispatch({ type: 'open-file', path }), [])
-  const openMember = useCallback((id: string) => dispatch({ type: 'open-member', id }), [])
-  const openPr = useCallback((n: number) => dispatch({ type: 'open-pr', number: n }), [])
-  const toast = useCallback((text: string) => dispatch({ type: 'toast', text }), [])
-  const send = useCallback((body: string) => dispatch({ type: 'send-message', body }), [])
-  const ask = useCallback(
-    (body: string, agentId?: string) => dispatch({ type: 'ask-agent', body, agentId }),
-    [],
-  )
+  function ask(body: string, agentId?: string) {
+    const inChat = ui.focus.type === 'chat' || ui.view === 'chat'
+    const threadId = inChat ? ui.activeChatId ?? undefined : resolveThreadId(ui, entities, presence)
+    if (!threadId) return
+    const targetAgent = resolveAgentId(agentId, ui, entities, presence)
+    const ops: AnyOp[] = []
+    if (targetAgent && !isParticipant(entities, threadId, targetAgent)) {
+      ops.push(makeOp(author(), 'thread.participant.add', threadId, { actorId: targetAgent, actorKind: 'agent' }))
+    }
+    ops.push(makeOp(author(), 'message.create', localId('msg'), { threadId, body }))
+    mutate(ops)
+    setUi((prev) => ({ ...prev, askDraft: '', prompt: null }))
+  }
 
-  const value = useMemo(
-    () => ({
-      ...state,
-      chats: visible,
+  // --- generic dispatch for everything else ----------------------------------------------
+
+  function newChatTab(agentId?: string) {
+    const id = localId('thread')
+    const chosenAgent = resolveAgentId(agentId, ui, entities, presence) ?? DEFAULT_AGENT_FALLBACK
+    mutate([
+      makeOp(author(), 'thread.create', id, {
+        kind: 'chat',
+        visibility: 'private',
+        agentId: chosenAgent,
+        model: CHAT_MODELS[0],
+        branch: CHAT_BRANCHES[0],
+      }),
+    ])
+    setUi((prev) => ({
+      ...prev,
+      view: 'chat',
+      focus: { type: 'chat' },
+      activeChatId: id,
+      splitChatIds: prev.splitChatIds.length > 1 ? prev.splitChatIds : [id],
+    }))
+  }
+
+  function dispatch(action: Action) {
+    switch (action.type) {
+      case 'set-view':
+        openView(action.view)
+        return
+      case 'open-task':
+        openTask(action.id)
+        return
+      case 'close-task':
+        setUi((prev) => ({ ...prev, view: 'tasks', taskId: null, focus: { type: 'project' } }))
+        return
+      case 'open-file':
+        openFile(action.path)
+        return
+      case 'open-member':
+        openMember(action.id)
+        return
+      case 'open-pr':
+        openPr(action.number)
+        return
+      case 'set-filter':
+        setUi((prev) => ({ ...prev, taskFilter: action.filter, taskId: null }))
+        return
+      case 'set-palette':
+        setUi((prev) => ({ ...prev, paletteOpen: action.open, prompt: action.open ? null : prev.prompt }))
+        return
+      case 'set-prompt':
+        setUi((prev) => ({ ...prev, prompt: action.prompt, paletteOpen: false }))
+        return
+      case 'set-ask':
+        setUi((prev) => ({ ...prev, askDraft: action.text }))
+        return
+      case 'focus-composer':
+        setUi((prev) => ({ ...prev, composerFocus: prev.composerFocus + 1, prompt: null, paletteOpen: false }))
+        return
+      case 'toast':
+        toast(action.text)
+        return
+      case 'dismiss-toast':
+        setUi((prev) => ({ ...prev, toasts: prev.toasts.filter((t) => t.id !== action.id) }))
+        return
+      case 'send-message':
+        send(action.body)
+        return
+      case 'ask-agent':
+        ask(action.body, action.agentId)
+        return
+      case 'create-task': {
+        const id = localId('task')
+        mutate([
+          makeOp(author(), 'task.create', id, {
+            title: action.title,
+            description: 'Created from the workspace. Fill in context as the work starts.',
+            status: 'backlog',
+            assigneeIds: [action.assigneeId ?? currentUserId ?? ''].filter(Boolean),
+            checklist: ['Write the first step'],
+          }),
+        ])
+        setUi((prev) => ({ ...prev, view: 'tasks', taskId: id, focus: { type: 'task', id }, prompt: null, paletteOpen: false }))
+        return
+      }
+      case 'assign': {
+        const actorKind = entities.agents[action.memberId] ? 'agent' : 'user'
+        mutate([makeOp(author(), 'task.assign', action.taskId, { actorId: action.memberId, actorKind })])
+        setUi((prev) => ({ ...prev, prompt: null, view: 'tasks', taskId: action.taskId, focus: { type: 'task', id: action.taskId } }))
+        return
+      }
+      case 'set-status':
+        mutate([makeOp(author(), 'task.update', action.taskId, { status: action.status })])
+        return
+      case 'start-agent': {
+        const taskId =
+          action.taskId ??
+          ui.taskId ??
+          Object.values(entities.tasks).find((t) => t.status === 'in_progress')?.id
+        if (taskId) {
+          mutate([makeOp(author(), 'task.assign', taskId, { actorId: action.agentId, actorKind: 'agent' })])
+          setOverride(action.agentId, { state: 'working', activity: `Working on ${entities.tasks[taskId]?.title ?? 'a task'}` })
+        }
+        setUi((prev) => ({ ...prev, prompt: null, view: 'team', memberId: action.agentId, focus: { type: 'member', id: action.agentId } }))
+        return
+      }
+      // Pausing/stopping an agent is not durable state yet: `agent_runs` and
+      // `agent.run.update` land in phase 6. This overlay is cosmetic and local only, and a
+      // real presence frame from that agent will replace it the moment one arrives.
+      case 'agent-state':
+        setOverride(action.agentId, { state: action.state, activity: action.activity })
+        return
+      case 'review-file':
+        openFile(action.path)
+        return
+      case 'accept-file':
+        mutate([
+          makeOp(author(), 'review.decide', localId('rev'), {
+            filePath: action.path,
+            commitSha: headShaRef.current,
+            decision: 'accepted',
+          }),
+        ])
+        return
+      case 'reject-file':
+        mutate([
+          makeOp(author(), 'review.decide', localId('rev'), {
+            filePath: action.path,
+            commitSha: headShaRef.current,
+            decision: 'rejected',
+          }),
+        ])
+        return
+      case 'set-chat-draft':
+        setUi((prev) => ({ ...prev, chatDrafts: { ...prev.chatDrafts, [action.sessionId]: action.text } }))
+        return
+      case 'set-chat-model':
+        mutate([makeOp(author(), 'thread.config.update', action.sessionId, { model: action.model })])
+        return
+      case 'set-chat-branch':
+        mutate([makeOp(author(), 'thread.config.update', action.sessionId, { branch: action.branch })])
+        return
+      case 'set-chat-agent': {
+        const ops: AnyOp[] = []
+        if (!isParticipant(entities, action.sessionId, action.agentId)) {
+          ops.push(makeOp(author(), 'thread.participant.add', action.sessionId, { actorId: action.agentId, actorKind: 'agent' }))
+        }
+        ops.push(makeOp(author(), 'thread.config.update', action.sessionId, { agentId: action.agentId }))
+        mutate(ops)
+        return
+      }
+      case 'attach-chat':
+        mutate([makeOp(author(), 'thread.context.add', action.sessionId, { kind: action.kind, value: action.value })])
+        return
+      case 'detach-chat':
+        mutate([makeOp(author(), 'thread.context.remove', action.sessionId, { kind: action.kind, value: action.value })])
+        return
+      case 'new-chat-tab':
+        newChatTab(action.agentId)
+        return
+      case 'select-chat-tab': {
+        if (!visibleIds.includes(action.id)) return
+        setUi((prev) => {
+          const inSplit = prev.splitChatIds.includes(action.id)
+          const splitChatIds =
+            prev.splitChatIds.length <= 1
+              ? [action.id]
+              : inSplit
+                ? prev.splitChatIds
+                : prev.splitChatIds.map((id, i) => (id === prev.activeChatId || i === 0 ? action.id : id))
+          return { ...prev, activeChatId: action.id, splitChatIds: [...new Set(splitChatIds)] }
+        })
+        return
+      }
+      case 'close-chat-tab': {
+        const owner = (entities.participantsByThread[action.id] ?? []).find((p) => p.role === 'owner')
+        if (!owner || owner.actorId !== currentUserId) return
+        setUi((prev) => ({ ...prev, closedChatIds: [...prev.closedChatIds, action.id] }))
+        return
+      }
+      case 'split-right': {
+        if (ui.splitChatIds.length >= MAX_SPLITS) {
+          toast('Split is limited to 5 agents')
+          return
+        }
+        const unused = visibleIds.find((id) => !ui.splitChatIds.includes(id))
+        if (unused) {
+          setUi((prev) => ({ ...prev, activeChatId: unused, splitChatIds: [...prev.splitChatIds, unused], view: 'chat', focus: { type: 'chat' } }))
+        } else {
+          newChatTab()
+        }
+        return
+      }
+      case 'unsplit-pane': {
+        setUi((prev) => {
+          const splitChatIds = prev.splitChatIds.filter((id) => id !== action.id)
+          const next = splitChatIds.length > 0 ? splitChatIds : [prev.activeChatId ?? action.id]
+          return { ...prev, splitChatIds: next, activeChatId: next.includes(prev.activeChatId ?? '') ? prev.activeChatId : next[0] }
+        })
+        return
+      }
+    }
+  }
+
+  const value = useMemo<Store | null>(() => {
+    if (!ready || !currentUserId || !currentUser) return null
+    return {
+      workspace,
+      view: ui.view,
+      taskId: ui.taskId,
+      filePath: ui.filePath,
+      memberId: ui.memberId,
+      focus: ui.focus,
+      taskFilter: ui.taskFilter,
+      paletteOpen: ui.paletteOpen,
+      prompt: ui.prompt,
+      askDraft: ui.askDraft,
+      toasts: ui.toasts,
+      composerFocus: ui.composerFocus,
+      currentUserId,
+      chats,
+      activeChatId: ui.activeChatId ?? chats[0]?.id ?? '',
+      splitChatIds: ui.splitChatIds,
       currentUser,
-      canViewAllChats: teamVisibility,
+      canViewAllChats: entities.org.licenseKind === 'enterprise',
       dispatch,
       openView,
       openTask,
@@ -797,39 +700,47 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       toast,
       send,
       ask,
-    }),
-    [
-      state,
-      visible,
-      currentUser,
-      teamVisibility,
-      openView,
-      openTask,
-      openFile,
-      openMember,
-      openPr,
-      toast,
-      send,
-      ask,
-    ],
-  )
+    }
+    // The functions above close over `ui`/`entities`/`presence` freshly on every render, so
+    // they are intentionally omitted from the dependency list -- including them would just
+    // recompute `value` on every render anyway, which the state fields already do.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, currentUserId, currentUser, workspace, chats, ui, entities.org.licenseKind])
+
+  if (!value) {
+    return <div className="app-loading">Loading…</div>
+  }
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
 
-export function useWorkspace() {
+function activityLabel(focus: Focus): string {
+  if (focus.type === 'task') return 'Looking at a task'
+  if (focus.type === 'file') return `Viewing ${focus.path.split('/').pop()}`
+  if (focus.type === 'member') return 'Viewing a teammate'
+  if (focus.type === 'pr') return `Viewing PR #${focus.number}`
+  if (focus.type === 'chat') return 'In chat'
+  return 'Viewing the project'
+}
+
+export function useWorkspace(): Store {
   const ctx = useContext(Ctx)
   if (!ctx) throw new Error('useWorkspace outside provider')
   return ctx
 }
 
-export function messagesFor(state: State): Message[] {
+function taskById(ws: Workspace, id: string) {
+  return ws.tasks.find((t) => t.id === id)
+}
+
+function memberById(ws: Workspace, id: string) {
+  return ws.members.find((m) => m.id === id)
+}
+
+export function messagesFor(state: Pick<Store, 'focus' | 'workspace' | 'view' | 'chats' | 'activeChatId'>) {
   const { focus, workspace, view, chats, activeChatId } = state
   if (focus.type === 'chat' || view === 'chat') {
-    const session = chats.find((c) => c.id === activeChatId)
-    if (!session) return []
-    if (!canSeeChat(session, state.currentUserId, workspace.license)) return []
-    return session.messages
+    return chats.find((c) => c.id === activeChatId)?.messages ?? []
   }
   if (focus.type === 'task') {
     return taskById(workspace, focus.id)?.conversation ?? []
@@ -851,13 +762,13 @@ export function messagesFor(state: State): Message[] {
   return workspace.projectThread
 }
 
-export function focusTitle(state: Pick<State, 'focus' | 'workspace'>): string {
+export function focusTitle(state: Pick<Store, 'focus' | 'workspace'>): string {
   const { focus, workspace } = state
   if (focus.type === 'task') return taskById(workspace, focus.id)?.title ?? 'Task'
   if (focus.type === 'file') return focus.path.split('/').pop() ?? focus.path
   if (focus.type === 'member') {
     const member = memberById(workspace, focus.id)
-    return member ? displayName(member) : 'Teammate'
+    return member ? member.name : 'Teammate'
   }
   if (focus.type === 'pr') return `PR #${focus.number}`
   if (focus.type === 'chat') return 'New Chat'

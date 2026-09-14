@@ -213,7 +213,7 @@ export class MockClient implements WorkspaceClient {
 
   // --- subscription ---------------------------------------------------------
 
-  subscribe(workspaceId: string, handlers: SubscriptionHandlers): () => void {
+  subscribe(_workspaceId: string, handlers: SubscriptionHandlers): () => void {
     const id = localId('sub')
     this.subscribers.set(id, { id, handlers })
 

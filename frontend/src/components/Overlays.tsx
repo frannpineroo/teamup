@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { walkFiles } from '../data/workspace'
+import { walkFiles } from '../lib/files'
 import { displayName } from '../lib/names'
 import { useWorkspace } from '../store/workspace'
 
