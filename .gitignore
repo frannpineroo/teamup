@@ -28,6 +28,9 @@ lerna-debug.log*
 /desktop/build/
 *.test
 coverage.out
+.gocache/
+.probe/
+.vite/
 
 # Local databases and secrets
 *.db
