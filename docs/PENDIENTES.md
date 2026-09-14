@@ -23,8 +23,8 @@ subidas. Las specs se subieron a `main` y las fases 1 y 2 de la rama se rehicier
 
 ## 1. Urgente
 
-- [ ] **Actualizar título y descripción del PR #2.** Deberían reflejar que fases 1, 2 y 0 están
-      hechas (no fase 3 — esa todavía no arrancó, y depende de fase 4 según `ROADMAP.md`).
+Sin urgencias abiertas. El título y la descripción del PR #2 ya reflejan que fases 1, 2 y 0
+están hechas (actualizado 2026-09-14).
 
 ## 2. Decisiones para revisar
 
