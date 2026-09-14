@@ -25,6 +25,7 @@ este documento no las reemplaza, solo secuencia el trabajo sobre ellas.
 | 1 | Dominio y store (Postgres + memoria) | ✅ Hecha | `cursor/full-stack-implementation-be09` |
 | 2 | Auth OAuth/PKCE + tenancy (orgs, agentes) | ✅ Hecha | `cursor/full-stack-implementation-be09` |
 | 0 | Cliente de frontend (`WorkspaceClient` real) | ✅ Hecha | `cursor/full-stack-implementation-be09`, ver `docs/phases/fase-0-frontend-cliente.md` |
+| 7 | Mejoras de frontend (UX, rendimiento, escalabilidad) | ⬜ No empezada | ver `docs/frontend-improvements.md` |
 | 4 | Sync en tiempo real (ops, endpoints, WebSocket) | ⬜ No empezada | — |
 | 3 | Desktop local-first (Wails, SQLite, outbox) | ⬜ No empezada (solo `desktop/internal/gitsvc` suelto, sin tests) | — |
 | 5 | Colaboración en vivo (typing, no leídos, menciones) | ⬜ No empezada | — |
@@ -40,38 +41,57 @@ graph TD
   F2 --> F4
   F2 --> H["Endurecimiento"]
   F0["Fase 0: Cliente frontend"] --> F3["Fase 3: Desktop local-first"]
+  F0 --> F7["Fase 7: Mejoras de frontend"]
   F4 --> F3
   F4 --> F5["Fase 5: Colaboración en vivo"]
   F0 --> F5
   F4 --> F6["Fase 6: Agentes"]
   F3 --> F6
+  F7 -.-> F3
+  F7 -.-> F5
 ```
+
+Las flechas punteadas (`F7 -.-> F3`, `F7 -.-> F5`) no son un bloqueo real, son una
+recomendación de orden: conviene resolver los ítems P0 de fase 7 antes de sumar el tráfico de
+presencia/typing de fase 5 y los estados offline de fase 3.
 
 ## Orden recomendado y por qué
 
 La numeración original (0→6) es la de la spec conceptual, pero **no es el orden de
-implementación**: fase 3 depende de fase 4, así que conviene adelantar esta última. Orden
-sugerido:
+implementación**: fase 3 depende de fase 4, así que conviene adelantar esta última. Fase 7
+(`docs/frontend-improvements.md`) no es parte de esa spec original — es una iniciativa nueva,
+solo de frontend, que no cambia `shared/api.md` ni `shared/entities.md` y por eso solo depende
+de fase 0. Orden sugerido:
 
 1. **Fase 0 — Cliente frontend.** ✅ Hecha (`docs/phases/fase-0-frontend-cliente.md`). El store
    habla con `WorkspaceClient` (hoy `MockClient`) en vez de simular datos localmente. Falta
    probar `HttpClient` contra un server real corriendo — esa parte depende de que fase 4 exista.
-2. **Fase 4 — Sync en tiempo real.** Es puro backend y ya puede arrancar (depende de 1 y 2,
+2. **Fase 7 — Mejoras de frontend, ítems P0 primero.** Solo depende de fase 0 (ya hecha) y es
+   pura UI: no toca protocolo de sync ni modelo de entidades, así que puede arrancar ya, en
+   paralelo con fase 4. Conviene resolver antes que nada los dos ítems P0 del doc — estados de
+   carga/error/conexión y aislar las actualizaciones del store (`WorkspaceProvider`) — porque
+   fase 5 (mensajes y typing en vivo) y fase 3 (desktop offline-first) van a multiplicar
+   exactamente los problemas que esos dos ítems corrigen: más renders en cascada por cada
+   evento de presencia, y más ambigüedad de estado cuando la app queda sin conexión. El resto
+   del doc (P1 layout/selectores, P2 virtualización/accesibilidad) puede avanzar en paralelo al
+   resto de fases, como el Endurecimiento.
+3. **Fase 4 — Sync en tiempo real.** Es puro backend y ya puede arrancar (depende de 1 y 2,
    ambas hechas). Adelantarla porque **fase 3 no puede cerrarse sin ella**: el `SyncService`
    del desktop necesita `GET snapshot`, `GET ops`, `POST mutations` y el WebSocket de stream
    para tener contra qué hablar.
-3. **Fase 3 — Desktop local-first.** Depende de fase 0 (el contrato `WorkspaceClient` /
+4. **Fase 3 — Desktop local-first.** Depende de fase 0 (el contrato `WorkspaceClient` /
    `BridgeClient` tiene que estar estable antes de implementar el lado Go) y de fase 4 (los
    endpoints de sync). El `GitService` (`desktop/internal/gitsvc`) es la excepción: no depende
    de ninguna de las dos y se puede endurecer con tests en paralelo, en cualquier momento.
-4. **Fase 5 — Colaboración en vivo.** Depende de fase 4 (ops + WebSocket para mensajes/typing
+5. **Fase 5 — Colaboración en vivo.** Depende de fase 4 (ops + WebSocket para mensajes/typing
    en vivo) y de fase 0 (el store del frontend ya tiene que consumir el puerto real, no el
-   mock viejo).
-5. **Fase 6 — Agentes.** Depende de fase 4 (eventos `agent.run.*` viajan por el mismo
+   mock viejo). Idealmente arranca después de los ítems P0 de fase 7.
+6. **Fase 6 — Agentes.** Depende de fase 4 (eventos `agent.run.*` viajan por el mismo
    oplog/WebSocket) y de fase 3 (worktree por ejecución es un concepto del desktop local).
-6. **Endurecimiento.** Solo depende de fase 2 (ya hecha), así que se puede intercalar en
-   cualquier momento — pero conviene cerrarla antes de exponer el server fuera de desarrollo
-   (OAuth real de punta a punta, rate limiting, limpieza de sesiones).
+7. **Endurecimiento y resto de fase 7 (P1/P2).** Solo dependen de fase 2 y fase 0
+   respectivamente (ya hechas), así que se pueden intercalar en cualquier momento — pero
+   conviene cerrarlos antes de exponer el producto fuera de desarrollo (OAuth real de punta a
+   punta, rate limiting, limpieza de sesiones; layout adaptable, virtualización, accesibilidad).
 
 Resumen visual del orden:
 
@@ -79,7 +99,8 @@ Resumen visual del orden:
 Fase 1 ✅ → Fase 2 ✅ → Fase 4 → Fase 3 → Fase 6
                       ↘ Fase 5 ↗
 Fase 0 ✅ (ya alimenta a Fase 3 y Fase 5)
-Endurecimiento: en paralelo a partir de Fase 2, antes de producción
+Fase 7 P0 (carga/error/conexión, aislar store): apenas fase 0, antes de Fase 5
+Fase 7 P1/P2 y Endurecimiento: en paralelo desde Fase 0/2, antes de producción
 ```
 
 ## Fases en detalle
@@ -95,6 +116,23 @@ store (`frontend/src/store/workspace.tsx`) ya no simula datos localmente — hab
 `MockClient`) a través de un nuevo `frontend/src/store/selectors.ts` que proyecta `Entities` a
 los view models que las vistas ya consumían. Se borraron `frontend/src/data/workspace.ts` y
 `frontend/src/lib/client.ts` (la interfaz inventada, sin uso real).
+
+### Fase 7 — Mejoras de frontend (UX, rendimiento, escalabilidad)
+Detalle completo en [`docs/frontend-improvements.md`](frontend-improvements.md). No cambia
+`shared/api.md` ni `shared/entities.md` — es trabajo sobre el frontend existente
+(`frontend/src/store/workspace.tsx`, vistas, overlays), independiente del backend. Prioridad
+propuesta en el doc:
+
+- **P0:** estados explícitos de `loading`/`ready`/`offline`/`error` (bootstrap y Git); aislar
+  el estado de dominio/sync del estado efímero de UI para que un draft de chat no re-renderice
+  toda la app.
+- **P1:** índices y selectores memoizados (`membersById`, `tasksById`, `prsByTaskId`, ...);
+  layout adaptable bajo 1080px y mejor jerarquía visual de estados.
+- **P2:** virtualización de árbol de repositorio, código, feed y chat; accesibilidad de
+  controles iconográficos y overlays (foco, `Escape`, ARIA).
+
+Sin rama propia asignada todavía. Al arrancar, seguir la convención de
+`docs/phases/fase-N-slug.md`; conviene priorizar los ítems P0 (ver "Orden recomendado" arriba).
 
 ### Fase 4 — Sync en tiempo real
 Detalle partido en ocho subdocs: ver [`docs/phases/fase-4-sync.md`](phases/fase-4-sync.md).
