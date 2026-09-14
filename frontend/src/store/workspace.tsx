@@ -1,0 +1,776 @@
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
+import { client } from '../client'
+import type { GitFileNode } from '../client/types'
+import { applyOps } from '../domain/apply'
+import { localId, makeOp, type AnyOp, type OpAuthor } from '../domain/ops'
+import { fromSnapshot } from '../domain/snapshot'
+import { emptyEntities, type Entities, type Id, type Presence } from '../domain/types'
+import { viewerFor } from '../domain/visibility'
+import { nid } from '../lib/names'
+import {
+  buildChat,
+  buildWorkspace,
+  fileThreadId,
+  taskThreadId,
+  visibleChatIds,
+  type GitFileCache,
+  type PresenceOverrides,
+} from './selectors'
+import type {
+  ChatSession,
+  Focus,
+  Member,
+  MemberState,
+  PromptKind,
+  TaskStatus,
+  Toast,
+  View,
+  Workspace,
+} from '../types'
+
+type Action =
+  | { type: 'set-view'; view: View }
+  | { type: 'open-task'; id: string }
+  | { type: 'close-task' }
+  | { type: 'open-file'; path: string }
+  | { type: 'open-member'; id: string }
+  | { type: 'open-pr'; number: number }
+  | { type: 'set-filter'; filter: TaskStatus | 'all' }
+  | { type: 'set-palette'; open: boolean }
+  | { type: 'set-prompt'; prompt: PromptKind | null }
+  | { type: 'set-ask'; text: string }
+  | { type: 'focus-composer' }
+  | { type: 'toast'; text: string }
+  | { type: 'dismiss-toast'; id: string }
+  | { type: 'send-message'; body: string; as?: string; sessionId?: string }
+  | { type: 'ask-agent'; body: string; agentId?: string; sessionId?: string }
+  | { type: 'create-task'; title: string; assigneeId?: string }
+  | { type: 'assign'; taskId: string; memberId: string }
+  | { type: 'set-status'; taskId: string; status: TaskStatus }
+  | { type: 'start-agent'; agentId: string; taskId?: string }
+  | { type: 'agent-state'; agentId: string; state: MemberState; activity: string }
+  | { type: 'review-file'; path: string }
+  | { type: 'accept-file'; path: string }
+  | { type: 'reject-file'; path: string }
+  | { type: 'set-chat-draft'; sessionId: string; text: string }
+  | { type: 'set-chat-model'; sessionId: string; model: string }
+  | { type: 'set-chat-branch'; sessionId: string; branch: string }
+  | { type: 'set-chat-agent'; sessionId: string; agentId: string }
+  | { type: 'attach-chat'; sessionId: string; kind: 'file' | 'mcp'; value: string }
+  | { type: 'detach-chat'; sessionId: string; kind: 'file' | 'mcp'; value: string }
+  | { type: 'new-chat-tab'; agentId?: string }
+  | { type: 'select-chat-tab'; id: string }
+  | { type: 'close-chat-tab'; id: string }
+  | { type: 'split-right' }
+  | { type: 'unsplit-pane'; id: string }
+
+export const CHAT_MODELS = ['Claude Sonnet', 'Claude Opus', 'Codex', 'Gemini 2.5 Pro']
+export const CHAT_BRANCHES = ['feat/mp-webhooks', 'refactor/payment-service', 'review/auth-timeout', 'main']
+export const CHAT_MCPS = ['GitHub', 'Linear', 'Slack', 'Mercado Pago']
+const MAX_SPLITS = 5
+const DEFAULT_AGENT_FALLBACK = 'payments'
+
+/** UI-only state: navigation, drafts, ephemeral chrome. None of this is in `entities.md` —
+ * it lives on this device only and is never synced. Everything that IS shared data (tasks,
+ * messages, presence...) comes from `entities`/`presence` below, sourced from the
+ * `WorkspaceClient`. */
+type UiState = {
+  view: View
+  taskId: string | null
+  filePath: string | null
+  memberId: string | null
+  focus: Focus
+  taskFilter: TaskStatus | 'all'
+  paletteOpen: boolean
+  prompt: PromptKind | null
+  askDraft: string
+  toasts: Toast[]
+  composerFocus: number
+  activeChatId: string | null
+  splitChatIds: string[]
+  chatDrafts: Record<Id, string>
+  closedChatIds: Id[]
+  presenceOverrides: PresenceOverrides
+}
+
+const initialUi: UiState = {
+  view: 'overview',
+  taskId: null,
+  filePath: null,
+  memberId: null,
+  focus: { type: 'project' },
+  taskFilter: 'all',
+  paletteOpen: false,
+  prompt: null,
+  askDraft: '',
+  toasts: [],
+  composerFocus: 0,
+  activeChatId: null,
+  splitChatIds: [],
+  chatDrafts: {},
+  closedChatIds: [],
+  presenceOverrides: {},
+}
+
+type Store = {
+  workspace: Workspace
+  view: View
+  taskId: string | null
+  filePath: string | null
+  memberId: string | null
+  focus: Focus
+  taskFilter: TaskStatus | 'all'
+  paletteOpen: boolean
+  prompt: PromptKind | null
+  askDraft: string
+  toasts: Toast[]
+  composerFocus: number
+  currentUserId: Id
+  chats: ChatSession[]
+  activeChatId: string
+  splitChatIds: string[]
+  currentUser: Member
+  canViewAllChats: boolean
+  dispatch: (action: Action) => void
+  openView: (view: View) => void
+  openTask: (id: string) => void
+  openFile: (path: string) => void
+  openMember: (id: string) => void
+  openPr: (n: number) => void
+  toast: (text: string) => void
+  send: (body: string) => void
+  ask: (body: string, agentId?: string) => void
+}
+
+const Ctx = createContext<Store | null>(null)
+
+// --- thread / agent resolution ------------------------------------------------------------
+// Mirrors the old prototype's `threadOf` + `replyFor`: which conversation does a message in
+// this focus belong to, and which agent should answer an explicit "ask". Every thread id it
+// can return already exists in `entities` (every task and the project get one thread at
+// snapshot time), so this never needs to create a thread on the fly.
+
+function projectThreadId(entities: Entities): Id | undefined {
+  return Object.values(entities.threads).find((t) => t.kind === 'project')?.id
+}
+
+function resolveThreadId(
+  ui: UiState,
+  entities: Entities,
+  presence: Record<Id, Presence>,
+): Id | undefined {
+  const { focus, view } = ui
+  if (focus.type === 'chat' || view === 'chat') return ui.activeChatId ?? undefined
+  if (focus.type === 'task') return taskThreadId(focus.id)
+  if (focus.type === 'pr') {
+    const pr = Object.values(entities.pullRequests).find((p) => p.number === focus.number)
+    return pr?.taskId ? taskThreadId(pr.taskId) : projectThreadId(entities)
+  }
+  if (focus.type === 'member') {
+    const taskId = presence[focus.id]?.currentTaskId
+    return taskId ? taskThreadId(taskId) : projectThreadId(entities)
+  }
+  if (focus.type === 'file') {
+    const taskId = Object.entries(entities.filesByTask).find(([, paths]) => paths.includes(focus.path))?.[0]
+    return taskId ? taskThreadId(taskId) : projectThreadId(entities)
+  }
+  return projectThreadId(entities)
+}
+
+function resolveAgentId(
+  explicit: Id | undefined,
+  ui: UiState,
+  entities: Entities,
+  presence: Record<Id, Presence>,
+): Id | undefined {
+  if (explicit) return explicit
+  if (ui.focus.type === 'chat' || ui.view === 'chat') {
+    const config = ui.activeChatId ? entities.chatConfigs[ui.activeChatId] : undefined
+    if (config) return config.agentId
+  }
+  if (ui.focus.type === 'member' && entities.agents[ui.focus.id]) return ui.focus.id
+  if (ui.focus.type === 'task') {
+    const agentAssignee = (entities.assigneesByTask[ui.focus.id] ?? []).find((a) => entities.agents[a.actorId])
+    if (agentAssignee) return agentAssignee.actorId
+  }
+  if (ui.focus.type === 'file') {
+    const noteThreadId = fileThreadId(ui.focus.path)
+    const authorId = (entities.messageIdsByThread[noteThreadId] ?? [])
+      .map((id) => entities.messages[id])
+      .find((m) => m && entities.agents[m.authorId])?.authorId
+    if (authorId) return authorId
+  }
+  const working = Object.values(presence).find((p) => p.state === 'working' && entities.agents[p.actorId])
+  if (working) return working.actorId
+  return entities.agents[DEFAULT_AGENT_FALLBACK] ? DEFAULT_AGENT_FALLBACK : Object.keys(entities.agents)[0]
+}
+
+function isParticipant(entities: Entities, threadId: Id, actorId: Id): boolean {
+  return (entities.participantsByThread[threadId] ?? []).some((p) => p.actorId === actorId)
+}
+
+export function WorkspaceProvider({ children }: { children: ReactNode }) {
+  const [entities, setEntities] = useState<Entities>(emptyEntities)
+  const [presence, setPresence] = useState<Record<Id, Presence>>({})
+  const [currentUserId, setCurrentUserId] = useState<Id | null>(null)
+  const [ready, setReady] = useState(false)
+  const [gitTree, setGitTree] = useState<GitFileNode | null>(null)
+  const [gitFiles, setGitFiles] = useState<GitFileCache>({})
+  const [ui, setUi] = useState<UiState>(initialUi)
+
+  const workspaceIdRef = useRef<Id | null>(null)
+  const lastSeqRef = useRef(0)
+  const headShaRef = useRef('HEAD')
+  const clientIdRef = useRef(localId('client'))
+
+  // --- bootstrap: sign in, load the snapshot, subscribe, load the git tree --------------
+  useEffect(() => {
+    let cancelled = false
+    let unsubscribe: (() => void) | null = null
+
+    async function boot() {
+      const existing = await client.session()
+      const session = existing ?? (await client.signIn('github'))
+      if (cancelled) return
+      const workspaceId = session.workspaces[0]?.id
+      if (!workspaceId) return
+      workspaceIdRef.current = workspaceId
+      setCurrentUserId(session.user.id)
+
+      const dto = await client.snapshot(workspaceId)
+      if (cancelled) return
+      lastSeqRef.current = dto.seq
+      setEntities(fromSnapshot(dto))
+      setReady(true)
+
+      unsubscribe = client.subscribe(workspaceId, {
+        lastSeq: () => lastSeqRef.current,
+        onOps: (ops) => {
+          setEntities((prev) => applyOps(prev, ops))
+          for (const op of ops) if (op.seq && op.seq > lastSeqRef.current) lastSeqRef.current = op.seq
+        },
+        onPresence: (entries) => {
+          setPresence((prev) => {
+            const next = { ...prev }
+            for (const p of entries) next[p.actorId] = p
+            return next
+          })
+        },
+        // No UI surfaces typing yet (that is phase 5); the handler still has to exist to
+        // satisfy the port.
+        onTyping: () => {},
+        onStatus: () => {},
+        onResync: () => {
+          client.snapshot(workspaceId).then((fresh) => {
+            lastSeqRef.current = fresh.seq
+            setEntities(fromSnapshot(fresh))
+          })
+        },
+      })
+
+      client.git.tree().then((tree) => { if (!cancelled) setGitTree(tree) })
+      client.git.head().then((sha) => { headShaRef.current = sha })
+    }
+
+    boot().catch((err) => {
+      console.error('workspace bootstrap failed', err)
+    })
+
+    return () => {
+      cancelled = true
+      unsubscribe?.()
+    }
+  }, [])
+
+  // --- publish presence when what the user is looking at changes ------------------------
+  useEffect(() => {
+    const workspaceId = workspaceIdRef.current
+    if (!workspaceId || !currentUserId) return
+    client.publishPresence(workspaceId, {
+      state: 'active',
+      activity: activityLabel(ui.focus),
+      currentTaskId: ui.taskId,
+      filePath: ui.filePath,
+    })
+  }, [ui.focus, ui.taskId, ui.filePath, currentUserId])
+
+  // --- keep the active/split chat tabs pointed at threads the viewer can still see -------
+  const viewer = useMemo(
+    () => (currentUserId ? viewerFor(entities, currentUserId) : null),
+    [entities, currentUserId],
+  )
+  const visibleIds = useMemo(
+    () => (viewer ? visibleChatIds(entities, viewer, new Set(ui.closedChatIds)) : []),
+    [entities, viewer, ui.closedChatIds],
+  )
+
+  useEffect(() => {
+    if (!ready || !currentUserId) return
+    if (visibleIds.length === 0) {
+      newChatTab()
+      return
+    }
+    setUi((prev) => {
+      const activeChatId = visibleIds.includes(prev.activeChatId ?? '') ? prev.activeChatId : visibleIds[0]
+      const splitChatIds = prev.splitChatIds.filter((id) => visibleIds.includes(id))
+      const nextSplit = splitChatIds.length > 0 ? splitChatIds : [activeChatId!]
+      if (activeChatId === prev.activeChatId && nextSplit.join() === prev.splitChatIds.join()) return prev
+      return { ...prev, activeChatId, splitChatIds: nextSplit }
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, currentUserId, visibleIds.join('|')])
+
+  // --- op plumbing -------------------------------------------------------------------------
+
+  function author(): OpAuthor {
+    return { actorId: currentUserId ?? '', actorKind: 'user', clientId: clientIdRef.current }
+  }
+
+  function mutate(ops: AnyOp[]) {
+    const workspaceId = workspaceIdRef.current
+    if (!workspaceId || ops.length === 0) return
+    client.mutate(workspaceId, ops).catch((err) => {
+      toast(err instanceof Error ? err.message : 'That did not go through')
+    })
+  }
+
+  function setOverride(actorId: Id, patch: PresenceOverrides[string]) {
+    setUi((prev) => ({ ...prev, presenceOverrides: { ...prev.presenceOverrides, [actorId]: patch } }))
+  }
+
+  // --- derived, view-model data --------------------------------------------------------
+  const workspace = useMemo(
+    () => buildWorkspace(entities, presence, ui.presenceOverrides, { tree: gitTree, files: gitFiles }),
+    [entities, presence, ui.presenceOverrides, gitTree, gitFiles],
+  )
+  const chats = useMemo(
+    () => visibleIds.map((id) => buildChat(entities, id, ui.chatDrafts)).filter((c): c is ChatSession => Boolean(c)),
+    [visibleIds, entities, ui.chatDrafts],
+  )
+  const currentUser = useMemo(
+    () => workspace.members.find((m) => m.id === currentUserId) ?? workspace.members[0],
+    [workspace.members, currentUserId],
+  )
+
+  // --- navigation (UI-only) --------------------------------------------------------------
+
+  function openView(view: View) {
+    setUi((prev) => {
+      const memberId = view === 'team' ? prev.memberId ?? currentUserId : prev.memberId
+      let focus: Focus = { type: 'project' }
+      if (view === 'team') focus = { type: 'member', id: memberId ?? currentUserId ?? '' }
+      if (view === 'project' && prev.filePath) focus = { type: 'file', path: prev.filePath }
+      if (view === 'chat') focus = { type: 'chat' }
+      return {
+        ...prev,
+        view,
+        taskId: view === 'tasks' ? null : prev.taskId,
+        memberId,
+        focus,
+        paletteOpen: false,
+        prompt: null,
+      }
+    })
+  }
+
+  function openTask(id: string) {
+    setUi((prev) => ({ ...prev, view: 'tasks', taskId: id, focus: { type: 'task', id }, paletteOpen: false, prompt: null }))
+  }
+
+  function openFile(path: string) {
+    setUi((prev) => ({ ...prev, view: 'project', filePath: path, focus: { type: 'file', path }, paletteOpen: false, prompt: null }))
+    if (!gitFiles[path]) {
+      Promise.all([client.git.file(path), client.git.diff(path)])
+        .then(([file, diff]) => {
+          setGitFiles((prev) => ({
+            ...prev,
+            [path]: { content: file.content, diff: diff.length ? diff.map((d) => ({ type: d.type, text: d.text })) : undefined },
+          }))
+        })
+        .catch(() => {
+          setGitFiles((prev) => ({ ...prev, [path]: { content: '' } }))
+        })
+    }
+  }
+
+  function openMember(id: string) {
+    setUi((prev) => ({ ...prev, view: 'team', memberId: id, focus: { type: 'member', id }, paletteOpen: false, prompt: null }))
+  }
+
+  function openPr(number: number) {
+    const pr = Object.values(entities.pullRequests).find((p) => p.number === number)
+    if (pr?.taskId) {
+      setUi((prev) => ({ ...prev, view: 'tasks', taskId: pr.taskId!, focus: { type: 'pr', number }, paletteOpen: false, prompt: null }))
+      return
+    }
+    setUi((prev) => ({ ...prev, focus: { type: 'pr', number }, paletteOpen: false }))
+  }
+
+  function toast(text: string) {
+    setUi((prev) => ({ ...prev, toasts: [...prev.toasts, { id: nid(), text }].slice(-4), prompt: null, paletteOpen: false }))
+  }
+
+  useEffect(() => {
+    if (ui.toasts.length === 0) return
+    const last = ui.toasts[ui.toasts.length - 1]
+    const id = window.setTimeout(() => setUi((prev) => ({ ...prev, toasts: prev.toasts.filter((t) => t.id !== last.id) })), 2400)
+    return () => window.clearTimeout(id)
+  }, [ui.toasts])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setUi((prev) => ({ ...prev, paletteOpen: !prev.paletteOpen }))
+      }
+      if (e.key === 'Escape') setUi((prev) => ({ ...prev, paletteOpen: false, prompt: null }))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  // --- messaging --------------------------------------------------------------------------
+
+  function send(body: string) {
+    if (ui.focus.type === 'chat' || ui.view === 'chat') {
+      const sessionId = ui.activeChatId
+      if (!sessionId) return
+      mutate([makeOp(author(), 'message.create', localId('msg'), { threadId: sessionId, body })])
+      setUi((prev) => ({ ...prev, askDraft: '' }))
+      return
+    }
+    const threadId = resolveThreadId(ui, entities, presence)
+    if (!threadId) return
+    mutate([makeOp(author(), 'message.create', localId('msg'), { threadId, body })])
+    setUi((prev) => ({ ...prev, askDraft: '' }))
+  }
+
+  function ask(body: string, agentId?: string) {
+    const inChat = ui.focus.type === 'chat' || ui.view === 'chat'
+    const threadId = inChat ? ui.activeChatId ?? undefined : resolveThreadId(ui, entities, presence)
+    if (!threadId) return
+    const targetAgent = resolveAgentId(agentId, ui, entities, presence)
+    const ops: AnyOp[] = []
+    if (targetAgent && !isParticipant(entities, threadId, targetAgent)) {
+      ops.push(makeOp(author(), 'thread.participant.add', threadId, { actorId: targetAgent, actorKind: 'agent' }))
+    }
+    ops.push(makeOp(author(), 'message.create', localId('msg'), { threadId, body }))
+    mutate(ops)
+    setUi((prev) => ({ ...prev, askDraft: '', prompt: null }))
+  }
+
+  // --- generic dispatch for everything else ----------------------------------------------
+
+  function newChatTab(agentId?: string) {
+    const id = localId('thread')
+    const chosenAgent = resolveAgentId(agentId, ui, entities, presence) ?? DEFAULT_AGENT_FALLBACK
+    mutate([
+      makeOp(author(), 'thread.create', id, {
+        kind: 'chat',
+        visibility: 'private',
+        agentId: chosenAgent,
+        model: CHAT_MODELS[0],
+        branch: CHAT_BRANCHES[0],
+      }),
+    ])
+    setUi((prev) => ({
+      ...prev,
+      view: 'chat',
+      focus: { type: 'chat' },
+      activeChatId: id,
+      splitChatIds: prev.splitChatIds.length > 1 ? prev.splitChatIds : [id],
+    }))
+  }
+
+  function dispatch(action: Action) {
+    switch (action.type) {
+      case 'set-view':
+        openView(action.view)
+        return
+      case 'open-task':
+        openTask(action.id)
+        return
+      case 'close-task':
+        setUi((prev) => ({ ...prev, view: 'tasks', taskId: null, focus: { type: 'project' } }))
+        return
+      case 'open-file':
+        openFile(action.path)
+        return
+      case 'open-member':
+        openMember(action.id)
+        return
+      case 'open-pr':
+        openPr(action.number)
+        return
+      case 'set-filter':
+        setUi((prev) => ({ ...prev, taskFilter: action.filter, taskId: null }))
+        return
+      case 'set-palette':
+        setUi((prev) => ({ ...prev, paletteOpen: action.open, prompt: action.open ? null : prev.prompt }))
+        return
+      case 'set-prompt':
+        setUi((prev) => ({ ...prev, prompt: action.prompt, paletteOpen: false }))
+        return
+      case 'set-ask':
+        setUi((prev) => ({ ...prev, askDraft: action.text }))
+        return
+      case 'focus-composer':
+        setUi((prev) => ({ ...prev, composerFocus: prev.composerFocus + 1, prompt: null, paletteOpen: false }))
+        return
+      case 'toast':
+        toast(action.text)
+        return
+      case 'dismiss-toast':
+        setUi((prev) => ({ ...prev, toasts: prev.toasts.filter((t) => t.id !== action.id) }))
+        return
+      case 'send-message':
+        send(action.body)
+        return
+      case 'ask-agent':
+        ask(action.body, action.agentId)
+        return
+      case 'create-task': {
+        const id = localId('task')
+        mutate([
+          makeOp(author(), 'task.create', id, {
+            title: action.title,
+            description: 'Created from the workspace. Fill in context as the work starts.',
+            status: 'backlog',
+            assigneeIds: [action.assigneeId ?? currentUserId ?? ''].filter(Boolean),
+            checklist: ['Write the first step'],
+          }),
+        ])
+        setUi((prev) => ({ ...prev, view: 'tasks', taskId: id, focus: { type: 'task', id }, prompt: null, paletteOpen: false }))
+        return
+      }
+      case 'assign': {
+        const actorKind = entities.agents[action.memberId] ? 'agent' : 'user'
+        mutate([makeOp(author(), 'task.assign', action.taskId, { actorId: action.memberId, actorKind })])
+        setUi((prev) => ({ ...prev, prompt: null, view: 'tasks', taskId: action.taskId, focus: { type: 'task', id: action.taskId } }))
+        return
+      }
+      case 'set-status':
+        mutate([makeOp(author(), 'task.update', action.taskId, { status: action.status })])
+        return
+      case 'start-agent': {
+        const taskId =
+          action.taskId ??
+          ui.taskId ??
+          Object.values(entities.tasks).find((t) => t.status === 'in_progress')?.id
+        if (taskId) {
+          mutate([makeOp(author(), 'task.assign', taskId, { actorId: action.agentId, actorKind: 'agent' })])
+          setOverride(action.agentId, { state: 'working', activity: `Working on ${entities.tasks[taskId]?.title ?? 'a task'}` })
+        }
+        setUi((prev) => ({ ...prev, prompt: null, view: 'team', memberId: action.agentId, focus: { type: 'member', id: action.agentId } }))
+        return
+      }
+      // Pausing/stopping an agent is not durable state yet: `agent_runs` and
+      // `agent.run.update` land in phase 6. This overlay is cosmetic and local only, and a
+      // real presence frame from that agent will replace it the moment one arrives.
+      case 'agent-state':
+        setOverride(action.agentId, { state: action.state, activity: action.activity })
+        return
+      case 'review-file':
+        openFile(action.path)
+        return
+      case 'accept-file':
+        mutate([
+          makeOp(author(), 'review.decide', localId('rev'), {
+            filePath: action.path,
+            commitSha: headShaRef.current,
+            decision: 'accepted',
+          }),
+        ])
+        return
+      case 'reject-file':
+        mutate([
+          makeOp(author(), 'review.decide', localId('rev'), {
+            filePath: action.path,
+            commitSha: headShaRef.current,
+            decision: 'rejected',
+          }),
+        ])
+        return
+      case 'set-chat-draft':
+        setUi((prev) => ({ ...prev, chatDrafts: { ...prev.chatDrafts, [action.sessionId]: action.text } }))
+        return
+      case 'set-chat-model':
+        mutate([makeOp(author(), 'thread.config.update', action.sessionId, { model: action.model })])
+        return
+      case 'set-chat-branch':
+        mutate([makeOp(author(), 'thread.config.update', action.sessionId, { branch: action.branch })])
+        return
+      case 'set-chat-agent': {
+        const ops: AnyOp[] = []
+        if (!isParticipant(entities, action.sessionId, action.agentId)) {
+          ops.push(makeOp(author(), 'thread.participant.add', action.sessionId, { actorId: action.agentId, actorKind: 'agent' }))
+        }
+        ops.push(makeOp(author(), 'thread.config.update', action.sessionId, { agentId: action.agentId }))
+        mutate(ops)
+        return
+      }
+      case 'attach-chat':
+        mutate([makeOp(author(), 'thread.context.add', action.sessionId, { kind: action.kind, value: action.value })])
+        return
+      case 'detach-chat':
+        mutate([makeOp(author(), 'thread.context.remove', action.sessionId, { kind: action.kind, value: action.value })])
+        return
+      case 'new-chat-tab':
+        newChatTab(action.agentId)
+        return
+      case 'select-chat-tab': {
+        if (!visibleIds.includes(action.id)) return
+        setUi((prev) => {
+          const inSplit = prev.splitChatIds.includes(action.id)
+          const splitChatIds =
+            prev.splitChatIds.length <= 1
+              ? [action.id]
+              : inSplit
+                ? prev.splitChatIds
+                : prev.splitChatIds.map((id, i) => (id === prev.activeChatId || i === 0 ? action.id : id))
+          return { ...prev, activeChatId: action.id, splitChatIds: [...new Set(splitChatIds)] }
+        })
+        return
+      }
+      case 'close-chat-tab': {
+        const owner = (entities.participantsByThread[action.id] ?? []).find((p) => p.role === 'owner')
+        if (!owner || owner.actorId !== currentUserId) return
+        setUi((prev) => ({ ...prev, closedChatIds: [...prev.closedChatIds, action.id] }))
+        return
+      }
+      case 'split-right': {
+        if (ui.splitChatIds.length >= MAX_SPLITS) {
+          toast('Split is limited to 5 agents')
+          return
+        }
+        const unused = visibleIds.find((id) => !ui.splitChatIds.includes(id))
+        if (unused) {
+          setUi((prev) => ({ ...prev, activeChatId: unused, splitChatIds: [...prev.splitChatIds, unused], view: 'chat', focus: { type: 'chat' } }))
+        } else {
+          newChatTab()
+        }
+        return
+      }
+      case 'unsplit-pane': {
+        setUi((prev) => {
+          const splitChatIds = prev.splitChatIds.filter((id) => id !== action.id)
+          const next = splitChatIds.length > 0 ? splitChatIds : [prev.activeChatId ?? action.id]
+          return { ...prev, splitChatIds: next, activeChatId: next.includes(prev.activeChatId ?? '') ? prev.activeChatId : next[0] }
+        })
+        return
+      }
+    }
+  }
+
+  const value = useMemo<Store | null>(() => {
+    if (!ready || !currentUserId || !currentUser) return null
+    return {
+      workspace,
+      view: ui.view,
+      taskId: ui.taskId,
+      filePath: ui.filePath,
+      memberId: ui.memberId,
+      focus: ui.focus,
+      taskFilter: ui.taskFilter,
+      paletteOpen: ui.paletteOpen,
+      prompt: ui.prompt,
+      askDraft: ui.askDraft,
+      toasts: ui.toasts,
+      composerFocus: ui.composerFocus,
+      currentUserId,
+      chats,
+      activeChatId: ui.activeChatId ?? chats[0]?.id ?? '',
+      splitChatIds: ui.splitChatIds,
+      currentUser,
+      canViewAllChats: entities.org.licenseKind === 'enterprise',
+      dispatch,
+      openView,
+      openTask,
+      openFile,
+      openMember,
+      openPr,
+      toast,
+      send,
+      ask,
+    }
+    // The functions above close over `ui`/`entities`/`presence` freshly on every render, so
+    // they are intentionally omitted from the dependency list -- including them would just
+    // recompute `value` on every render anyway, which the state fields already do.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, currentUserId, currentUser, workspace, chats, ui, entities.org.licenseKind])
+
+  if (!value) {
+    return <div className="app-loading">Loading…</div>
+  }
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>
+}
+
+function activityLabel(focus: Focus): string {
+  if (focus.type === 'task') return 'Looking at a task'
+  if (focus.type === 'file') return `Viewing ${focus.path.split('/').pop()}`
+  if (focus.type === 'member') return 'Viewing a teammate'
+  if (focus.type === 'pr') return `Viewing PR #${focus.number}`
+  if (focus.type === 'chat') return 'In chat'
+  return 'Viewing the project'
+}
+
+export function useWorkspace(): Store {
+  const ctx = useContext(Ctx)
+  if (!ctx) throw new Error('useWorkspace outside provider')
+  return ctx
+}
+
+function taskById(ws: Workspace, id: string) {
+  return ws.tasks.find((t) => t.id === id)
+}
+
+function memberById(ws: Workspace, id: string) {
+  return ws.members.find((m) => m.id === id)
+}
+
+export function messagesFor(state: Pick<Store, 'focus' | 'workspace' | 'view' | 'chats' | 'activeChatId'>) {
+  const { focus, workspace, view, chats, activeChatId } = state
+  if (focus.type === 'chat' || view === 'chat') {
+    return chats.find((c) => c.id === activeChatId)?.messages ?? []
+  }
+  if (focus.type === 'task') {
+    return taskById(workspace, focus.id)?.conversation ?? []
+  }
+  if (focus.type === 'pr') {
+    const pr = workspace.pullRequests.find((p) => p.number === focus.number)
+    if (pr?.taskId) return taskById(workspace, pr.taskId)?.conversation ?? []
+  }
+  if (focus.type === 'member') {
+    const member = memberById(workspace, focus.id)
+    if (member?.currentTaskId) {
+      return taskById(workspace, member.currentTaskId)?.conversation ?? workspace.projectThread
+    }
+  }
+  if (focus.type === 'file') {
+    const task = workspace.tasks.find((t) => t.files.includes(focus.path))
+    if (task) return task.conversation
+  }
+  return workspace.projectThread
+}
+
+export function focusTitle(state: Pick<Store, 'focus' | 'workspace'>): string {
+  const { focus, workspace } = state
+  if (focus.type === 'task') return taskById(workspace, focus.id)?.title ?? 'Task'
+  if (focus.type === 'file') return focus.path.split('/').pop() ?? focus.path
+  if (focus.type === 'member') {
+    const member = memberById(workspace, focus.id)
+    return member ? member.name : 'Teammate'
+  }
+  if (focus.type === 'pr') return `PR #${focus.number}`
+  if (focus.type === 'chat') return 'New Chat'
+  return workspace.name
+}

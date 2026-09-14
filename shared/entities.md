@@ -407,10 +407,12 @@ Replaces the prototype's `accept-file`, which only cleared `file.diff` in memory
 | `op` | text not null | see the op vocabulary in `api.md` |
 | `payload` | jsonb not null | the applied (post-validation) values |
 | `actor_id` | text not null | |
+| `actor_kind` | text not null | `ActorKind`; the `Op` shape in `api.md` carries it |
 | `client_id` | text null | originating device, so it can skip its own echo |
-| `idempotency_key` | text null | |
+| `idempotency_key` | text null | the op's client-generated `id` |
 
-Constraints: `unique (workspace_id, idempotency_key)`, `index (workspace_id, seq)`.
+Constraints: `unique (workspace_id, idempotency_key)`, `index (workspace_id, seq)`. The op's
+`at` is stored as `created_at`.
 
 Clients persist `last_seq` per workspace and catch up with `?since=`.
 

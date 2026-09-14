@@ -13,11 +13,17 @@ if [ -n "$staged_env" ]; then
   fail=1
 fi
 
-# No real value from .env may appear in the staged changes.
+# No secret value from .env may appear in the staged changes. Only secret-shaped keys are
+# checked, so public settings such as TEAMUP_PUBLIC_URL can appear in docs.
 if [ -f .env ]; then
   added=$(git diff --cached -U0 --no-color | grep '^+' || true)
   while IFS='=' read -r key value || [ -n "$key" ]; do
-    case "$key" in '' | \#*) continue ;; esac
+    case "$key" in
+      '' | \#*) continue ;;
+      *PASSWORD | *SECRET | *_KEY | *TOKEN) ;;
+      *_URL) case "$value" in *@*) ;; *) continue ;; esac ;;
+      *) continue ;;
+    esac
     [ "${#value}" -ge 8 ] || continue
     if printf '%s\n' "$added" | grep -qF -- "$value"; then
       echo "pre-commit: staged changes contain the value of $key from .env" >&2

@@ -1,0 +1,135 @@
+package pgstore_test
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"net/url"
+	"os"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+	_ "github.com/jackc/pgx/v5/stdlib"
+
+	"github.com/frannpineroo/teamup/server/internal/store"
+	"github.com/frannpineroo/teamup/server/internal/store/pgstore"
+	"github.com/frannpineroo/teamup/server/internal/store/storetest"
+	"github.com/frannpineroo/teamup/server/migrations"
+)
+
+// These tests need a Postgres to talk to. Each test works in its own throwaway schema, so
+// TEAMUP_TEST_DB_URL can point at a shared development database without touching its data.
+func testDatabaseURL(t *testing.T) string {
+	t.Helper()
+	u := os.Getenv("TEAMUP_TEST_DB_URL")
+	if u == "" {
+		t.Skip("TEAMUP_TEST_DB_URL is not set; skipping Postgres tests")
+	}
+	return u
+}
+
+// freshSchema creates an empty schema, returns a URL whose search_path points at it, and
+// drops it when the test ends.
+func freshSchema(t *testing.T, base string) string {
+	t.Helper()
+	ctx := context.Background()
+	b := make([]byte, 6)
+	_, _ = rand.Read(b)
+	schema := "test_" + hex.EncodeToString(b)
+
+	conn, err := pgx.Connect(ctx, base)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer conn.Close(ctx)
+	if _, err := conn.Exec(ctx, "create schema "+schema); err != nil {
+		t.Fatalf("create schema: %v", err)
+	}
+	t.Cleanup(func() {
+		c, err := pgx.Connect(context.Background(), base)
+		if err != nil {
+			t.Logf("cleanup connect: %v", err)
+			return
+		}
+		defer c.Close(context.Background())
+		if _, err := c.Exec(context.Background(), "drop schema "+schema+" cascade"); err != nil {
+			t.Logf("drop schema %s: %v", schema, err)
+		}
+	})
+
+	parsed, err := url.Parse(base)
+	if err != nil {
+		t.Fatalf("parse TEAMUP_TEST_DB_URL: %v", err)
+	}
+	q := parsed.Query()
+	q.Set("search_path", schema)
+	parsed.RawQuery = q.Encode()
+	return parsed.String()
+}
+
+func openMigrated(t *testing.T, base string) *pgstore.Store {
+	t.Helper()
+	ctx := context.Background()
+	scoped := freshSchema(t, base)
+	db, err := sql.Open("pgx", scoped)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := migrations.Up(ctx, db); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	_ = db.Close()
+
+	st, err := pgstore.New(ctx, scoped)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	return st
+}
+
+func TestContract(t *testing.T) {
+	base := testDatabaseURL(t)
+	storetest.Run(t, func(t *testing.T) store.Store { return openMigrated(t, base) })
+}
+
+func TestMigrationsRoundTrip(t *testing.T) {
+	base := testDatabaseURL(t)
+	ctx := context.Background()
+	db, err := sql.Open("pgx", freshSchema(t, base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	p, err := migrations.NewProvider(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	countTables := func() int {
+		var n int
+		err := db.QueryRowContext(ctx, `select count(*) from information_schema.tables
+			where table_schema = current_schema() and table_name <> 'goose_db_version'`).Scan(&n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	if _, err := p.Up(ctx); err != nil {
+		t.Fatalf("up: %v", err)
+	}
+	if n := countTables(); n != 28 {
+		t.Fatalf("after up: %d tables, want 28", n)
+	}
+	if _, err := p.DownTo(ctx, 0); err != nil {
+		t.Fatalf("down: %v", err)
+	}
+	if n := countTables(); n != 0 {
+		t.Fatalf("after down: %d tables, want 0", n)
+	}
+	if _, err := p.Up(ctx); err != nil {
+		t.Fatalf("up again: %v", err)
+	}
+}

@@ -19,10 +19,13 @@ lerna-debug.log*
 *.njsproj
 *.sln
 *.sw?
+*.exe
 
 # Go
 /server/bin/
+/server/tmp/
 /desktop/bin/
+/desktop/build/
 *.test
 coverage.out
 

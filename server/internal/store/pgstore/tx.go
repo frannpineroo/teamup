@@ -1,0 +1,582 @@
+package pgstore
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/frannpineroo/teamup/server/internal/domain"
+	"github.com/frannpineroo/teamup/server/internal/store"
+)
+
+// Apply runs fn inside one transaction. The workspace row is locked FOR UPDATE first, so
+// every batch for a workspace is serialised: oplog seqs and task seqs are handed out in
+// commit order and a snapshot never observes a gap that a later commit fills in.
+func (s *Store) Apply(ctx context.Context, workspaceID string, fn func(context.Context, store.Tx) error) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var orgID string
+		err := tx.QueryRow(ctx, `select org_id from workspaces where id = $1 for update`, workspaceID).Scan(&orgID)
+		if err != nil {
+			return wrap(err, "apply: workspace %q", workspaceID)
+		}
+		return fn(ctx, &pgTx{tx: tx, workspaceID: workspaceID, orgID: orgID})
+	})
+}
+
+// pgTx implements store.Tx. Every read and write is scoped to its workspace, the same way
+// the memstore scopes them to one bucket.
+type pgTx struct {
+	tx          pgx.Tx
+	workspaceID string
+	orgID       string
+
+	taskSeq       int
+	taskSeqLoaded bool
+}
+
+var _ store.Tx = (*pgTx)(nil)
+
+// --- oplog and events ------------------------------------------------------------
+
+func (t *pgTx) OpByID(ctx context.Context, opID string) (*domain.Op, error) {
+	var op domain.Op
+	var payload []byte
+	err := t.tx.QueryRow(ctx, `select seq, idempotency_key, op, entity_type, entity_id, payload,
+			actor_id, actor_kind, client_id, created_at
+		from oplog where workspace_id = $1 and idempotency_key = $2`, t.workspaceID, opID,
+	).Scan(&op.Seq, &op.ID, &op.Op, &op.EntityType, &op.EntityID, &payload, &op.ActorID, &op.ActorKind, &op.ClientID, &op.At)
+	if err != nil {
+		return nil, wrap(err, "op %q", opID)
+	}
+	op.Payload = payload
+	return &op, nil
+}
+
+func (t *pgTx) AppendOp(ctx context.Context, op *domain.Op) (int64, error) {
+	payload := string(op.Payload)
+	if payload == "" {
+		payload = "{}"
+	}
+	at := op.At
+	if at.IsZero() {
+		at = time.Now().UTC()
+	}
+	// A replayed id is reported as ErrConflict without failing the statement, which would
+	// abort the whole batch in Postgres.
+	err := t.tx.QueryRow(ctx, `insert into oplog (workspace_id, entity_type, entity_id, op, payload,
+			actor_id, actor_kind, client_id, idempotency_key, created_at)
+		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		on conflict (workspace_id, idempotency_key) do nothing
+		returning seq`,
+		t.workspaceID, op.EntityType, op.EntityID, op.Op, payload, op.ActorID, op.ActorKind, op.ClientID, op.ID, at,
+	).Scan(&op.Seq)
+	if err == pgx.ErrNoRows {
+		return 0, fmt.Errorf("append op %q: %w", op.ID, store.ErrConflict)
+	}
+	if err != nil {
+		return 0, wrap(err, "append op %q", op.ID)
+	}
+	return op.Seq, nil
+}
+
+func (t *pgTx) AppendEvent(ctx context.Context, e *domain.Event) error {
+	payload := e.Payload
+	if payload == nil {
+		payload = map[string]any{}
+	}
+	_, err := t.write(ctx, `insert into events (id, workspace_id, actor_id, actor_kind, verb, text,
+			task_id, file_path, payload, created_at)
+		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+		e.ID, t.workspaceID, e.ActorID, e.ActorKind, e.Verb, e.Text, e.TaskID, e.FilePath, payload, e.CreatedAt)
+	return wrap(err, "append event %q", e.ID)
+}
+
+// --- authorization context -------------------------------------------------------
+
+func (t *pgTx) Workspace(ctx context.Context) (*domain.Workspace, error) {
+	w, err := scanWorkspace(t.tx.QueryRow(ctx, `select `+workspaceCols+` from workspaces where id = $1`, t.workspaceID))
+	if err != nil {
+		return nil, wrap(err, "workspace %q", t.workspaceID)
+	}
+	return w, nil
+}
+
+func (t *pgTx) Org(ctx context.Context) (*domain.Organization, error) {
+	o, err := scanOrg(t.tx.QueryRow(ctx, `select `+orgCols+` from organizations where id = $1`, t.orgID))
+	if err != nil {
+		return nil, wrap(err, "org %q", t.orgID)
+	}
+	return o, nil
+}
+
+func (t *pgTx) OrgRole(ctx context.Context, userID string) (domain.OrgRole, bool, error) {
+	return t.role(ctx, `select role from org_memberships where org_id = $1 and user_id = $2`, t.orgID, userID)
+}
+
+func (t *pgTx) WorkspaceRole(ctx context.Context, userID string) (domain.OrgRole, bool, error) {
+	return t.role(ctx, `select role from workspace_memberships where workspace_id = $1 and user_id = $2`, t.workspaceID, userID)
+}
+
+func (t *pgTx) role(ctx context.Context, sql, scopeID, userID string) (domain.OrgRole, bool, error) {
+	var role domain.OrgRole
+	err := t.tx.QueryRow(ctx, sql, scopeID, userID).Scan(&role)
+	if err == pgx.ErrNoRows {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, wrap(err, "role for %q", userID)
+	}
+	return role, true, nil
+}
+
+func (t *pgTx) ActorExists(ctx context.Context, actorID string, kind domain.ActorKind) (bool, error) {
+	var sql string
+	switch kind {
+	case domain.ActorUser:
+		sql = `select exists (select 1 from org_memberships where org_id = $1 and user_id = $2)`
+	case domain.ActorAgent:
+		sql = `select exists (select 1 from agents where org_id = $1 and id = $2)`
+	default:
+		return false, nil
+	}
+	var ok bool
+	if err := t.tx.QueryRow(ctx, sql, t.orgID, actorID).Scan(&ok); err != nil {
+		return false, wrap(err, "actor exists %q", actorID)
+	}
+	return ok, nil
+}
+
+func (t *pgTx) ActorName(ctx context.Context, actorID string, kind domain.ActorKind) (string, error) {
+	switch kind {
+	case domain.ActorUser:
+		var name string
+		err := t.tx.QueryRow(ctx, `select name from users where id = $1`, actorID).Scan(&name)
+		if err == nil {
+			return name, nil
+		}
+		if err != pgx.ErrNoRows {
+			return "", wrap(err, "actor name %q", actorID)
+		}
+	case domain.ActorAgent:
+		var name string
+		var label *string
+		err := t.tx.QueryRow(ctx, `select name, label from agents where id = $1`, actorID).Scan(&name, &label)
+		if err == nil {
+			if label != nil && *label != "" {
+				return name + " — " + *label, nil
+			}
+			return name, nil
+		}
+		if err != pgx.ErrNoRows {
+			return "", wrap(err, "actor name %q", actorID)
+		}
+	}
+	return actorID, nil
+}
+
+// exec runs a write and reports ErrNotFound when a workspace-scoped upsert matched a row
+// that belongs to another workspace.
+func (t *pgTx) exec(ctx context.Context, format, id string, sql string, args ...any) error {
+	tag, err := t.write(ctx, sql, args...)
+	if err != nil {
+		return wrap(err, format, id)
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("%s: belongs to another workspace: %w", fmt.Sprintf(format, id), store.ErrConflict)
+	}
+	return nil
+}
+
+// --- tasks -------------------------------------------------------------------------
+
+const taskCols = `id, workspace_id, seq, title, description, status, progress, branch, created_by, created_at, updated_at`
+
+func scanTask(r scanner) (*domain.Task, error) {
+	var tk domain.Task
+	err := r.Scan(&tk.ID, &tk.WorkspaceID, &tk.Seq, &tk.Title, &tk.Description, &tk.Status, &tk.Progress,
+		&tk.Branch, &tk.CreatedBy, &tk.CreatedAt, &tk.UpdatedAt)
+	return &tk, err
+}
+
+func (t *pgTx) GetTask(ctx context.Context, id string) (*domain.Task, error) {
+	tk, err := scanTask(t.tx.QueryRow(ctx, `select `+taskCols+` from tasks where id = $1 and workspace_id = $2`, id, t.workspaceID))
+	if err != nil {
+		return nil, wrap(err, "task %q", id)
+	}
+	return tk, nil
+}
+
+func (t *pgTx) PutTask(ctx context.Context, tk *domain.Task) error {
+	tk.WorkspaceID = t.workspaceID
+	err := t.exec(ctx, "put task %q", tk.ID, `insert into tasks (`+taskCols+`)
+		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		on conflict (id) do update set seq = excluded.seq, title = excluded.title,
+			description = excluded.description, status = excluded.status, progress = excluded.progress,
+			branch = excluded.branch, updated_at = excluded.updated_at
+		where tasks.workspace_id = excluded.workspace_id`,
+		tk.ID, tk.WorkspaceID, tk.Seq, tk.Title, tk.Description, tk.Status, tk.Progress, tk.Branch,
+		tk.CreatedBy, tk.CreatedAt, tk.UpdatedAt)
+	if err != nil {
+		return err
+	}
+	if t.taskSeqLoaded && tk.Seq > t.taskSeq {
+		t.taskSeq = tk.Seq
+	}
+	return nil
+}
+
+func (t *pgTx) NextTaskSeq(ctx context.Context) (int, error) {
+	if !t.taskSeqLoaded {
+		if err := t.tx.QueryRow(ctx, `select coalesce(max(seq), 0) from tasks where workspace_id = $1`, t.workspaceID).Scan(&t.taskSeq); err != nil {
+			return 0, wrap(err, "next task seq")
+		}
+		t.taskSeqLoaded = true
+	}
+	t.taskSeq++
+	return t.taskSeq, nil
+}
+
+// inWorkspaceTask restricts a satellite row to tasks of this workspace.
+const inWorkspaceTask = `task_id in (select id from tasks where workspace_id = $%d)`
+
+func (t *pgTx) GetTaskAssignee(ctx context.Context, taskID, actorID string) (*domain.TaskAssignee, error) {
+	var a domain.TaskAssignee
+	err := t.tx.QueryRow(ctx, `select task_id, actor_id, actor_kind, created_at from task_assignees
+		where task_id = $1 and actor_id = $2 and `+fmt.Sprintf(inWorkspaceTask, 3), taskID, actorID, t.workspaceID,
+	).Scan(&a.TaskID, &a.ActorID, &a.ActorKind, &a.CreatedAt)
+	if err != nil {
+		return nil, wrap(err, "assignee %s/%s", taskID, actorID)
+	}
+	return &a, nil
+}
+
+func (t *pgTx) PutTaskAssignee(ctx context.Context, a *domain.TaskAssignee) error {
+	if err := t.requireTask(ctx, a.TaskID); err != nil {
+		return err
+	}
+	_, err := t.write(ctx, `insert into task_assignees (task_id, actor_id, actor_kind, created_at)
+		values ($1, $2, $3, $4) on conflict (task_id, actor_id) do update set actor_kind = excluded.actor_kind`,
+		a.TaskID, a.ActorID, a.ActorKind, a.CreatedAt)
+	return wrap(err, "put assignee %s/%s", a.TaskID, a.ActorID)
+}
+
+func (t *pgTx) DeleteTaskAssignee(ctx context.Context, taskID, actorID string) error {
+	_, err := t.write(ctx, `delete from task_assignees where task_id = $1 and actor_id = $2 and `+
+		fmt.Sprintf(inWorkspaceTask, 3), taskID, actorID, t.workspaceID)
+	return wrap(err, "delete assignee %s/%s", taskID, actorID)
+}
+
+func (t *pgTx) GetTaskFile(ctx context.Context, taskID, filePath string) (*domain.TaskFile, error) {
+	var f domain.TaskFile
+	err := t.tx.QueryRow(ctx, `select task_id, file_path, created_at from task_files
+		where task_id = $1 and file_path = $2 and `+fmt.Sprintf(inWorkspaceTask, 3), taskID, filePath, t.workspaceID,
+	).Scan(&f.TaskID, &f.FilePath, &f.CreatedAt)
+	if err != nil {
+		return nil, wrap(err, "task file %s/%s", taskID, filePath)
+	}
+	return &f, nil
+}
+
+func (t *pgTx) PutTaskFile(ctx context.Context, f *domain.TaskFile) error {
+	if err := t.requireTask(ctx, f.TaskID); err != nil {
+		return err
+	}
+	_, err := t.write(ctx, `insert into task_files (task_id, file_path, created_at) values ($1, $2, $3)
+		on conflict (task_id, file_path) do nothing`, f.TaskID, f.FilePath, f.CreatedAt)
+	return wrap(err, "put task file %s/%s", f.TaskID, f.FilePath)
+}
+
+func (t *pgTx) DeleteTaskFile(ctx context.Context, taskID, filePath string) error {
+	_, err := t.write(ctx, `delete from task_files where task_id = $1 and file_path = $2 and `+
+		fmt.Sprintf(inWorkspaceTask, 3), taskID, filePath, t.workspaceID)
+	return wrap(err, "delete task file %s/%s", taskID, filePath)
+}
+
+// requireTask rejects satellite writes aimed at another workspace's task.
+func (t *pgTx) requireTask(ctx context.Context, taskID string) error {
+	var ok bool
+	if err := t.tx.QueryRow(ctx, `select exists (select 1 from tasks where id = $1 and workspace_id = $2)`,
+		taskID, t.workspaceID).Scan(&ok); err != nil {
+		return wrap(err, "task %q", taskID)
+	}
+	if !ok {
+		return fmt.Errorf("task %q: %w", taskID, store.ErrNotFound)
+	}
+	return nil
+}
+
+// --- checklist ----------------------------------------------------------------------
+
+func (t *pgTx) GetChecklistItem(ctx context.Context, id string) (*domain.ChecklistItem, error) {
+	var c domain.ChecklistItem
+	err := t.tx.QueryRow(ctx, `select id, task_id, text, done, position, created_at, updated_at
+		from task_checklist_items where id = $1 and `+fmt.Sprintf(inWorkspaceTask, 2), id, t.workspaceID,
+	).Scan(&c.ID, &c.TaskID, &c.Text, &c.Done, &c.Position, &c.CreatedAt, &c.UpdatedAt)
+	if err != nil {
+		return nil, wrap(err, "checklist item %q", id)
+	}
+	return &c, nil
+}
+
+func (t *pgTx) PutChecklistItem(ctx context.Context, c *domain.ChecklistItem) error {
+	if err := t.requireTask(ctx, c.TaskID); err != nil {
+		return err
+	}
+	return t.exec(ctx, "put checklist item %q", c.ID, `insert into task_checklist_items
+			(id, task_id, text, done, position, created_at, updated_at)
+		values ($1, $2, $3, $4, $5, $6, $7)
+		on conflict (id) do update set text = excluded.text, done = excluded.done,
+			position = excluded.position, updated_at = excluded.updated_at
+		where task_checklist_items.task_id = excluded.task_id`,
+		c.ID, c.TaskID, c.Text, c.Done, c.Position, c.CreatedAt, c.UpdatedAt)
+}
+
+func (t *pgTx) DeleteChecklistItem(ctx context.Context, id string) error {
+	_, err := t.write(ctx, `delete from task_checklist_items where id = $1 and `+
+		fmt.Sprintf(inWorkspaceTask, 2), id, t.workspaceID)
+	return wrap(err, "delete checklist item %q", id)
+}
+
+func (t *pgTx) CountChecklistItems(ctx context.Context, taskID string) (int, error) {
+	var n int
+	err := t.tx.QueryRow(ctx, `select count(*) from task_checklist_items where task_id = $1 and `+
+		fmt.Sprintf(inWorkspaceTask, 2), taskID, t.workspaceID).Scan(&n)
+	return n, wrap(err, "count checklist items %q", taskID)
+}
+
+// --- threads --------------------------------------------------------------------------
+
+const threadCols = `id, workspace_id, kind, subject_id, title, visibility, created_by, created_at, updated_at`
+
+func scanThread(r scanner) (*domain.Thread, error) {
+	var th domain.Thread
+	err := r.Scan(&th.ID, &th.WorkspaceID, &th.Kind, &th.SubjectID, &th.Title, &th.Visibility, &th.CreatedBy,
+		&th.CreatedAt, &th.UpdatedAt)
+	return &th, err
+}
+
+const inWorkspaceThread = `thread_id in (select id from threads where workspace_id = $%d)`
+
+func (t *pgTx) GetThread(ctx context.Context, id string) (*domain.Thread, error) {
+	th, err := scanThread(t.tx.QueryRow(ctx, `select `+threadCols+` from threads where id = $1 and workspace_id = $2`, id, t.workspaceID))
+	if err != nil {
+		return nil, wrap(err, "thread %q", id)
+	}
+	return th, nil
+}
+
+func (t *pgTx) GetThreadBySubject(ctx context.Context, kind domain.ThreadKind, subjectID *string) (*domain.Thread, error) {
+	th, err := scanThread(t.tx.QueryRow(ctx, `select `+threadCols+` from threads
+		where workspace_id = $1 and kind = $2 and subject_id is not distinct from $3
+		order by created_at, id limit 1`, t.workspaceID, kind, subjectID))
+	if err != nil {
+		return nil, wrap(err, "thread %s/%v", kind, domain.Deref(subjectID))
+	}
+	return th, nil
+}
+
+func (t *pgTx) PutThread(ctx context.Context, th *domain.Thread) error {
+	th.WorkspaceID = t.workspaceID
+	return t.exec(ctx, "put thread %q", th.ID, `insert into threads (`+threadCols+`)
+		values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		on conflict (id) do update set title = excluded.title, visibility = excluded.visibility,
+			updated_at = excluded.updated_at
+		where threads.workspace_id = excluded.workspace_id`,
+		th.ID, th.WorkspaceID, th.Kind, th.SubjectID, th.Title, th.Visibility, th.CreatedBy, th.CreatedAt, th.UpdatedAt)
+}
+
+func (t *pgTx) requireThread(ctx context.Context, threadID string) error {
+	var ok bool
+	if err := t.tx.QueryRow(ctx, `select exists (select 1 from threads where id = $1 and workspace_id = $2)`,
+		threadID, t.workspaceID).Scan(&ok); err != nil {
+		return wrap(err, "thread %q", threadID)
+	}
+	if !ok {
+		return fmt.Errorf("thread %q: %w", threadID, store.ErrNotFound)
+	}
+	return nil
+}
+
+func (t *pgTx) GetThreadParticipant(ctx context.Context, threadID, actorID string) (*domain.ThreadParticipant, error) {
+	var p domain.ThreadParticipant
+	err := t.tx.QueryRow(ctx, `select thread_id, actor_id, actor_kind, role, created_at from thread_participants
+		where thread_id = $1 and actor_id = $2 and `+fmt.Sprintf(inWorkspaceThread, 3), threadID, actorID, t.workspaceID,
+	).Scan(&p.ThreadID, &p.ActorID, &p.ActorKind, &p.Role, &p.CreatedAt)
+	if err != nil {
+		return nil, wrap(err, "participant %s/%s", threadID, actorID)
+	}
+	return &p, nil
+}
+
+func (t *pgTx) PutThreadParticipant(ctx context.Context, p *domain.ThreadParticipant) error {
+	if err := t.requireThread(ctx, p.ThreadID); err != nil {
+		return err
+	}
+	_, err := t.write(ctx, `insert into thread_participants (thread_id, actor_id, actor_kind, role, created_at)
+		values ($1, $2, $3, $4, $5)
+		on conflict (thread_id, actor_id) do update set actor_kind = excluded.actor_kind, role = excluded.role`,
+		p.ThreadID, p.ActorID, p.ActorKind, p.Role, p.CreatedAt)
+	return wrap(err, "put participant %s/%s", p.ThreadID, p.ActorID)
+}
+
+func (t *pgTx) DeleteThreadParticipant(ctx context.Context, threadID, actorID string) error {
+	_, err := t.write(ctx, `delete from thread_participants where thread_id = $1 and actor_id = $2 and `+
+		fmt.Sprintf(inWorkspaceThread, 3), threadID, actorID, t.workspaceID)
+	return wrap(err, "delete participant %s/%s", threadID, actorID)
+}
+
+func (t *pgTx) PutThreadContext(ctx context.Context, c *domain.ThreadContext) error {
+	if err := t.requireThread(ctx, c.ThreadID); err != nil {
+		return err
+	}
+	_, err := t.write(ctx, `insert into thread_contexts (thread_id, kind, value, created_at) values ($1, $2, $3, $4)
+		on conflict (thread_id, kind, value) do nothing`, c.ThreadID, c.Kind, c.Value, c.CreatedAt)
+	return wrap(err, "put thread context %s/%s", c.ThreadID, c.Value)
+}
+
+func (t *pgTx) DeleteThreadContext(ctx context.Context, threadID string, kind domain.ContextKind, value string) error {
+	_, err := t.write(ctx, `delete from thread_contexts where thread_id = $1 and kind = $2 and value = $3 and `+
+		fmt.Sprintf(inWorkspaceThread, 4), threadID, kind, value, t.workspaceID)
+	return wrap(err, "delete thread context %s/%s", threadID, value)
+}
+
+func (t *pgTx) GetChatConfig(ctx context.Context, threadID string) (*domain.ChatConfig, error) {
+	var c domain.ChatConfig
+	err := t.tx.QueryRow(ctx, `select thread_id, agent_id, model, branch, updated_at from chat_configs
+		where thread_id = $1 and `+fmt.Sprintf(inWorkspaceThread, 2), threadID, t.workspaceID,
+	).Scan(&c.ThreadID, &c.AgentID, &c.Model, &c.Branch, &c.UpdatedAt)
+	if err != nil {
+		return nil, wrap(err, "chat config %q", threadID)
+	}
+	return &c, nil
+}
+
+func (t *pgTx) PutChatConfig(ctx context.Context, c *domain.ChatConfig) error {
+	if err := t.requireThread(ctx, c.ThreadID); err != nil {
+		return err
+	}
+	_, err := t.write(ctx, `insert into chat_configs (thread_id, agent_id, model, branch, updated_at)
+		values ($1, $2, $3, $4, $5)
+		on conflict (thread_id) do update set agent_id = excluded.agent_id, model = excluded.model,
+			branch = excluded.branch, updated_at = excluded.updated_at`,
+		c.ThreadID, c.AgentID, c.Model, c.Branch, c.UpdatedAt)
+	return wrap(err, "put chat config %q", c.ThreadID)
+}
+
+func (t *pgTx) PutThreadRead(ctx context.Context, r *domain.ThreadRead) error {
+	if err := t.requireThread(ctx, r.ThreadID); err != nil {
+		return err
+	}
+	_, err := t.write(ctx, `insert into thread_reads (thread_id, user_id, last_read_at) values ($1, $2, $3)
+		on conflict (thread_id, user_id) do update set last_read_at = excluded.last_read_at`,
+		r.ThreadID, r.UserID, r.LastReadAt)
+	return wrap(err, "put thread read %s/%s", r.ThreadID, r.UserID)
+}
+
+// --- messages ----------------------------------------------------------------------------
+
+const messageCols = `id, thread_id, author_id, author_kind, body, created_at, edited_at`
+
+func scanMessage(r scanner) (*domain.Message, error) {
+	var m domain.Message
+	err := r.Scan(&m.ID, &m.ThreadID, &m.AuthorID, &m.AuthorKind, &m.Body, &m.CreatedAt, &m.EditedAt)
+	return &m, err
+}
+
+func (t *pgTx) GetMessage(ctx context.Context, id string) (*domain.Message, error) {
+	m, err := scanMessage(t.tx.QueryRow(ctx, `select `+messageCols+` from messages where id = $1 and `+
+		fmt.Sprintf(inWorkspaceThread, 2), id, t.workspaceID))
+	if err != nil {
+		return nil, wrap(err, "message %q", id)
+	}
+	return m, nil
+}
+
+func (t *pgTx) PutMessage(ctx context.Context, m *domain.Message) error {
+	if err := t.requireThread(ctx, m.ThreadID); err != nil {
+		return err
+	}
+	return t.exec(ctx, "put message %q", m.ID, `insert into messages (`+messageCols+`)
+		values ($1, $2, $3, $4, $5, $6, $7)
+		on conflict (id) do update set body = excluded.body, edited_at = excluded.edited_at
+		where messages.thread_id = excluded.thread_id`,
+		m.ID, m.ThreadID, m.AuthorID, m.AuthorKind, m.Body, m.CreatedAt, m.EditedAt)
+}
+
+// --- review decisions ----------------------------------------------------------------------
+
+func (t *pgTx) PutReviewDecision(ctx context.Context, d *domain.ReviewDecision) error {
+	d.WorkspaceID = t.workspaceID
+	return t.exec(ctx, "put review decision %q", d.ID, `insert into review_decisions
+			(id, workspace_id, file_path, commit_sha, decision, actor_id, note, created_at)
+		values ($1, $2, $3, $4, $5, $6, $7, $8)
+		on conflict (id) do update set decision = excluded.decision, note = excluded.note
+		where review_decisions.workspace_id = excluded.workspace_id`,
+		d.ID, d.WorkspaceID, d.FilePath, d.CommitSha, d.Decision, d.ActorID, d.Note, d.CreatedAt)
+}
+
+// --- agent runs -----------------------------------------------------------------------------
+
+const agentRunCols = `id, workspace_id, agent_id, thread_id, task_id, status, worktree_path, error,
+	started_at, finished_at, created_at, updated_at`
+
+func (t *pgTx) GetAgentRun(ctx context.Context, id string) (*domain.AgentRun, error) {
+	var r domain.AgentRun
+	err := t.tx.QueryRow(ctx, `select `+agentRunCols+` from agent_runs where id = $1 and workspace_id = $2`, id, t.workspaceID).Scan(
+		&r.ID, &r.WorkspaceID, &r.AgentID, &r.ThreadID, &r.TaskID, &r.Status, &r.WorktreePath, &r.Error,
+		&r.StartedAt, &r.FinishedAt, &r.CreatedAt, &r.UpdatedAt)
+	if err != nil {
+		return nil, wrap(err, "agent run %q", id)
+	}
+	return &r, nil
+}
+
+func (t *pgTx) PutAgentRun(ctx context.Context, r *domain.AgentRun) error {
+	r.WorkspaceID = t.workspaceID
+	return t.exec(ctx, "put agent run %q", r.ID, `insert into agent_runs (`+agentRunCols+`)
+		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+		on conflict (id) do update set status = excluded.status, worktree_path = excluded.worktree_path,
+			error = excluded.error, started_at = excluded.started_at, finished_at = excluded.finished_at,
+			updated_at = excluded.updated_at
+		where agent_runs.workspace_id = excluded.workspace_id`,
+		r.ID, r.WorkspaceID, r.AgentID, r.ThreadID, r.TaskID, r.Status, r.WorktreePath, r.Error,
+		r.StartedAt, r.FinishedAt, r.CreatedAt, r.UpdatedAt)
+}
+
+// --- derived summaries -------------------------------------------------------------------------
+
+func (t *pgTx) PutPullRequest(ctx context.Context, pr *domain.PullRequest) error {
+	pr.WorkspaceID = t.workspaceID
+	return t.exec(ctx, "put pull request %q", pr.ID, `insert into pull_requests
+			(id, workspace_id, number, title, state, author_id, task_id, created_at, updated_at)
+		values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		on conflict (id) do update set number = excluded.number, title = excluded.title, state = excluded.state,
+			author_id = excluded.author_id, task_id = excluded.task_id, updated_at = excluded.updated_at
+		where pull_requests.workspace_id = excluded.workspace_id`,
+		pr.ID, pr.WorkspaceID, pr.Number, pr.Title, pr.State, pr.AuthorID, pr.TaskID, pr.CreatedAt, pr.UpdatedAt)
+}
+
+func (t *pgTx) PutTaskChange(ctx context.Context, c *domain.TaskChange) error {
+	if err := t.requireTask(ctx, c.TaskID); err != nil {
+		return err
+	}
+	return t.exec(ctx, "put task change %q", c.ID, `insert into task_changes (id, task_id, file_path, summary, additions, deletions)
+		values ($1, $2, $3, $4, $5, $6)
+		on conflict (id) do update set file_path = excluded.file_path, summary = excluded.summary,
+			additions = excluded.additions, deletions = excluded.deletions
+		where task_changes.task_id = excluded.task_id`,
+		c.ID, c.TaskID, c.FilePath, c.Summary, c.Additions, c.Deletions)
+}
+
+func (t *pgTx) PutTaskTest(ctx context.Context, tt *domain.TaskTest) error {
+	if err := t.requireTask(ctx, tt.TaskID); err != nil {
+		return err
+	}
+	return t.exec(ctx, "put task test %q", tt.ID, `insert into task_tests (id, task_id, name, status)
+		values ($1, $2, $3, $4)
+		on conflict (id) do update set name = excluded.name, status = excluded.status
+		where task_tests.task_id = excluded.task_id`,
+		tt.ID, tt.TaskID, tt.Name, tt.Status)
+}

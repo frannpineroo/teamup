@@ -1,0 +1,516 @@
+// Package storetest is the behavioural contract for store.Store. memstore and pgstore both
+// run it, which is what keeps the two implementations from drifting apart.
+package storetest
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/frannpineroo/teamup/server/internal/domain"
+	"github.com/frannpineroo/teamup/server/internal/seed"
+	"github.com/frannpineroo/teamup/server/internal/store"
+)
+
+// Opener returns a fresh, empty store for one subtest.
+type Opener func(t *testing.T) store.Store
+
+func Run(t *testing.T, open Opener) {
+	t.Run("users", func(t *testing.T) { testUsers(t, open(t)) })
+	t.Run("identities", func(t *testing.T) { testIdentities(t, open(t)) })
+	t.Run("login sessions", func(t *testing.T) { testLoginSessions(t, open(t)) })
+	t.Run("device sessions", func(t *testing.T) { testDeviceSessions(t, open(t)) })
+	t.Run("orgs and members", func(t *testing.T) { testOrgs(t, open(t)) })
+	t.Run("invitations", func(t *testing.T) { testInvitations(t, open(t)) })
+	t.Run("agents integrations workspaces", func(t *testing.T) { testAgentsWorkspaces(t, open(t)) })
+	t.Run("apply", func(t *testing.T) { testApply(t, open(t)) })
+	t.Run("snapshot visibility", func(t *testing.T) { testSnapshotVisibility(t, open(t)) })
+	t.Run("seed", func(t *testing.T) { testSeed(t, open(t)) })
+}
+
+var ctx = context.Background()
+
+func now() time.Time { return time.Now().UTC().Truncate(time.Microsecond) }
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func wantErr(t *testing.T, err, target error) {
+	t.Helper()
+	if !errors.Is(err, target) {
+		t.Fatalf("want %v, got %v", target, err)
+	}
+}
+
+func mkUser(t *testing.T, s store.Store, id string) {
+	t.Helper()
+	n := now()
+	must(t, s.CreateUser(ctx, &domain.User{ID: id, Email: id + "@example.com", Name: id, Initials: "X", CreatedAt: n, UpdatedAt: n}))
+}
+
+func mkOrg(t *testing.T, s store.Store, id string, license domain.LicenseKind) {
+	t.Helper()
+	n := now()
+	must(t, s.CreateOrg(ctx, &domain.Organization{ID: id, Name: id, Slug: id, LicenseKind: license, CreatedAt: n, UpdatedAt: n}))
+}
+
+func mkWorkspace(t *testing.T, s store.Store, id, orgID string) {
+	t.Helper()
+	n := now()
+	must(t, s.CreateWorkspace(ctx, &domain.Workspace{ID: id, OrgID: orgID, Name: id, DefaultBranch: "main", CreatedAt: n, UpdatedAt: n}))
+}
+
+func testUsers(t *testing.T, s store.Store) {
+	n := now()
+	must(t, s.CreateUser(ctx, &domain.User{ID: "u1", Email: "ana@example.com", Name: "Ana", Initials: "A", CreatedAt: n, UpdatedAt: n}))
+
+	got, err := s.GetUserByEmail(ctx, "ANA@example.com")
+	must(t, err)
+	if got.ID != "u1" || !got.CreatedAt.Equal(n) {
+		t.Fatalf("GetUserByEmail = %+v", got)
+	}
+	wantErr(t, s.CreateUser(ctx, &domain.User{ID: "u2", Email: "ana@example.com", Name: "Dup", Initials: "D", CreatedAt: n, UpdatedAt: n}), store.ErrConflict)
+	_, err = s.GetUser(ctx, "missing")
+	wantErr(t, err, store.ErrNotFound)
+
+	got.Name = "Ana B"
+	got.AvatarURL = domain.Ptr("https://example.com/a.png")
+	must(t, s.UpdateUser(ctx, got))
+	again, err := s.GetUser(ctx, "u1")
+	must(t, err)
+	if again.Name != "Ana B" || domain.Deref(again.AvatarURL) == "" {
+		t.Fatalf("UpdateUser not persisted: %+v", again)
+	}
+	wantErr(t, s.UpdateUser(ctx, &domain.User{ID: "missing", Email: "m@example.com"}), store.ErrNotFound)
+}
+
+func testIdentities(t *testing.T, s store.Store) {
+	mkUser(t, s, "u1")
+	n := now()
+	first := &domain.Identity{ID: "i1", UserID: "u1", Provider: domain.ProviderGitHub, ProviderUserID: "42",
+		AccessTokenEnc: []byte{1, 2, 3}, CreatedAt: n, UpdatedAt: n}
+	must(t, s.UpsertIdentity(ctx, first))
+
+	second := &domain.Identity{ID: "i-other", UserID: "u1", Provider: domain.ProviderGitHub, ProviderUserID: "42",
+		ProviderLogin: domain.Ptr("ana"), CreatedAt: n.Add(time.Hour), UpdatedAt: n.Add(time.Hour)}
+	must(t, s.UpsertIdentity(ctx, second))
+	if second.ID != "i1" {
+		t.Fatalf("upsert must keep the existing id, got %q", second.ID)
+	}
+	got, err := s.GetIdentity(ctx, domain.ProviderGitHub, "42")
+	must(t, err)
+	if got.ID != "i1" || domain.Deref(got.ProviderLogin) != "ana" || !got.CreatedAt.Equal(n) {
+		t.Fatalf("GetIdentity = %+v", got)
+	}
+	_, err = s.GetIdentity(ctx, domain.ProviderGoogle, "42")
+	wantErr(t, err, store.ErrNotFound)
+}
+
+func testLoginSessions(t *testing.T, s store.Store) {
+	mkUser(t, s, "u1")
+	n := now()
+	ls := &domain.LoginSession{ID: "ls1", Provider: domain.ProviderGitHub, RedirectURI: "http://127.0.0.1:1/callback",
+		ClientState: "state", CodeChallenge: "challenge", ExpiresAt: n.Add(10 * time.Minute), CreatedAt: n}
+	must(t, s.CreateLoginSession(ctx, ls))
+	wantErr(t, s.CreateLoginSession(ctx, ls), store.ErrConflict)
+
+	got, err := s.GetLoginSession(ctx, "ls1")
+	must(t, err)
+	got.AuthCodeHash = domain.Ptr("hash")
+	got.UserID = domain.Ptr("u1")
+	must(t, s.UpdateLoginSession(ctx, got))
+
+	must(t, s.ConsumeLoginSession(ctx, "ls1", n))
+	wantErr(t, s.ConsumeLoginSession(ctx, "ls1", n), store.ErrConflict)
+	wantErr(t, s.ConsumeLoginSession(ctx, "missing", n), store.ErrNotFound)
+
+	got, err = s.GetLoginSession(ctx, "ls1")
+	must(t, err)
+	if got.ConsumedAt == nil || domain.Deref(got.AuthCodeHash) != "hash" || domain.Deref(got.UserID) != "u1" {
+		t.Fatalf("login session after consume = %+v", got)
+	}
+}
+
+func testDeviceSessions(t *testing.T, s store.Store) {
+	mkUser(t, s, "u1")
+	n := now()
+	mk := func(id, hash, device string) *domain.DeviceSession {
+		return &domain.DeviceSession{ID: id, UserID: "u1", DeviceID: device, RefreshTokenHash: hash,
+			LastSeenAt: n, ExpiresAt: n.Add(24 * time.Hour), CreatedAt: n}
+	}
+	must(t, s.CreateDeviceSession(ctx, mk("d1", "h1", "dev-a")))
+	must(t, s.CreateDeviceSession(ctx, mk("d2", "h2", "dev-b")))
+	wantErr(t, s.CreateDeviceSession(ctx, mk("d3", "h1", "dev-a")), store.ErrConflict)
+
+	must(t, s.RotateDeviceSession(ctx, "d1", n, mk("d1b", "h1b", "dev-a")))
+	old, err := s.GetDeviceSessionByRefreshHash(ctx, "h1")
+	must(t, err)
+	if old.RevokedAt == nil {
+		t.Fatal("rotation must revoke the old session")
+	}
+	next, err := s.GetDeviceSessionByRefreshHash(ctx, "h1b")
+	must(t, err)
+	if next.RevokedAt != nil {
+		t.Fatal("rotation must create an active session")
+	}
+
+	wantErr(t, s.RotateDeviceSession(ctx, "d1", n, mk("d1c", "h1c", "dev-a")), store.ErrConflict)
+	_, err = s.GetDeviceSessionByRefreshHash(ctx, "h1c")
+	wantErr(t, err, store.ErrNotFound)
+	wantErr(t, s.RotateDeviceSession(ctx, "missing", n, mk("d9", "h9", "dev-a")), store.ErrNotFound)
+
+	must(t, s.RevokeDeviceChain(ctx, "u1", "dev-a"))
+	chain, err := s.GetDeviceSession(ctx, "d1b")
+	must(t, err)
+	other, err := s.GetDeviceSession(ctx, "d2")
+	must(t, err)
+	if chain.RevokedAt == nil || other.RevokedAt != nil {
+		t.Fatalf("chain revocation must hit only dev-a: d1b=%v d2=%v", chain.RevokedAt, other.RevokedAt)
+	}
+}
+
+func testOrgs(t *testing.T, s store.Store) {
+	mkUser(t, s, "u1")
+	mkUser(t, s, "u2")
+	mkOrg(t, s, "o1", domain.LicenseStandard)
+	n := now()
+	wantErr(t, s.CreateOrg(ctx, &domain.Organization{ID: "o2", Name: "Other", Slug: "o1", LicenseKind: domain.LicenseStandard, CreatedAt: n, UpdatedAt: n}), store.ErrConflict)
+	bySlug, err := s.GetOrgBySlug(ctx, "o1")
+	must(t, err)
+	if bySlug.ID != "o1" {
+		t.Fatalf("GetOrgBySlug = %+v", bySlug)
+	}
+
+	must(t, s.PutOrgMembership(ctx, &domain.OrgMembership{OrgID: "o1", UserID: "u1", Role: domain.RoleOwner, CreatedAt: n}))
+	must(t, s.PutOrgMembership(ctx, &domain.OrgMembership{OrgID: "o1", UserID: "u2", Role: domain.RoleMember, CreatedAt: n}))
+	must(t, s.PutOrgMembership(ctx, &domain.OrgMembership{OrgID: "o1", UserID: "u2", Role: domain.RoleAdmin, CreatedAt: n}))
+	m, err := s.GetOrgMembership(ctx, "o1", "u2")
+	must(t, err)
+	if m.Role != domain.RoleAdmin {
+		t.Fatalf("membership upsert: role = %s", m.Role)
+	}
+	wantErr(t, s.PutOrgMembership(ctx, &domain.OrgMembership{OrgID: "o1", UserID: "ghost", Role: domain.RoleMember, CreatedAt: n}), store.ErrNotFound)
+
+	members, err := s.ListOrgMembers(ctx, "o1")
+	must(t, err)
+	if len(members) != 2 || members[0].User.ID != "u1" || members[1].Role != domain.RoleAdmin {
+		t.Fatalf("ListOrgMembers = %+v", members)
+	}
+	_, err = s.ListOrgMembers(ctx, "missing")
+	wantErr(t, err, store.ErrNotFound)
+
+	orgs, err := s.ListOrgsForUser(ctx, "u2")
+	must(t, err)
+	if len(orgs) != 1 || orgs[0].ID != "o1" || orgs[0].Role != domain.RoleAdmin {
+		t.Fatalf("ListOrgsForUser = %+v", orgs)
+	}
+}
+
+func testInvitations(t *testing.T, s store.Store) {
+	mkUser(t, s, "u1")
+	mkOrg(t, s, "o1", domain.LicenseStandard)
+	n := now()
+	mk := func(id, email, hash string) *domain.Invitation {
+		return &domain.Invitation{ID: id, OrgID: "o1", Email: email, Role: domain.RoleMember, TokenHash: hash,
+			InvitedBy: "u1", ExpiresAt: n.Add(7 * 24 * time.Hour), CreatedAt: n}
+	}
+	must(t, s.CreateInvitation(ctx, mk("inv1", "bob@example.com", "t1")))
+	wantErr(t, s.CreateInvitation(ctx, mk("inv2", "bob@example.com", "t2")), store.ErrConflict)
+
+	pending, err := s.GetPendingInvitation(ctx, "o1", "BOB@example.com")
+	must(t, err)
+	if pending.ID != "inv1" {
+		t.Fatalf("GetPendingInvitation = %+v", pending)
+	}
+	byToken, err := s.GetInvitationByTokenHash(ctx, "t1")
+	must(t, err)
+	byToken.AcceptedAt = &n
+	byToken.AcceptedBy = domain.Ptr("u1")
+	must(t, s.UpdateInvitation(ctx, byToken))
+
+	_, err = s.GetPendingInvitation(ctx, "o1", "bob@example.com")
+	wantErr(t, err, store.ErrNotFound)
+	must(t, s.CreateInvitation(ctx, mk("inv3", "bob@example.com", "t3")))
+}
+
+func testAgentsWorkspaces(t *testing.T, s store.Store) {
+	mkUser(t, s, "u1")
+	mkOrg(t, s, "o1", domain.LicenseStandard)
+	n := now()
+	must(t, s.CreateAgent(ctx, &domain.Agent{ID: "a2", OrgID: "o1", Name: "B", Initials: "B", Provider: "Claude", Model: "Opus", CreatedAt: n.Add(time.Microsecond), UpdatedAt: n}))
+	must(t, s.CreateAgent(ctx, &domain.Agent{ID: "a1", OrgID: "o1", Name: "A", Initials: "A", Provider: "Codex", Model: "GPT-5", Label: domain.Ptr("QA"), CreatedAt: n, UpdatedAt: n}))
+	wantErr(t, s.CreateAgent(ctx, &domain.Agent{ID: "a3", OrgID: "missing", Name: "C", Initials: "C", Provider: "x", Model: "y", CreatedAt: n, UpdatedAt: n}), store.ErrNotFound)
+	agents, err := s.ListAgents(ctx, "o1")
+	must(t, err)
+	if len(agents) != 2 || agents[0].ID != "a1" || domain.Deref(agents[0].Label) != "QA" {
+		t.Fatalf("ListAgents = %+v", agents)
+	}
+
+	must(t, s.CreateIntegration(ctx, &domain.Integration{ID: "github", OrgID: "o1", Kind: "github", Name: "GitHub",
+		Config: map[string]any{"repo": "payments-api"}, CreatedAt: n, UpdatedAt: n}))
+	integrations, err := s.ListIntegrations(ctx, "o1")
+	must(t, err)
+	if len(integrations) != 1 || integrations[0].Config["repo"] != "payments-api" {
+		t.Fatalf("ListIntegrations = %+v", integrations)
+	}
+
+	mkWorkspace(t, s, "w1", "o1")
+	wantErr(t, s.CreateWorkspace(ctx, &domain.Workspace{ID: "w2", OrgID: "missing", Name: "x", DefaultBranch: "main", CreatedAt: n, UpdatedAt: n}), store.ErrNotFound)
+	must(t, s.PutWorkspaceMembership(ctx, &domain.WorkspaceMembership{WorkspaceID: "w1", UserID: "u1", Role: domain.RoleMember, CreatedAt: n}))
+	wm, err := s.ListWorkspacesForUser(ctx, "u1")
+	must(t, err)
+	if len(wm) != 1 || wm[0].ID != "w1" || wm[0].Role != domain.RoleMember {
+		t.Fatalf("ListWorkspacesForUser = %+v", wm)
+	}
+}
+
+func testApply(t *testing.T, s store.Store) {
+	mkUser(t, s, "u1")
+	mkOrg(t, s, "o1", domain.LicenseStandard)
+	mkWorkspace(t, s, "w1", "o1")
+	mkWorkspace(t, s, "w2", "o1")
+	n := now()
+	op := func(id string) *domain.Op {
+		return &domain.Op{ID: id, Op: domain.OpTaskCreate, EntityType: "task", EntityID: "t1",
+			Payload: json.RawMessage(`{"title":"A"}`), ActorID: "u1", ActorKind: domain.ActorUser, At: n}
+	}
+
+	var firstSeq int64
+	must(t, s.Apply(ctx, "w1", func(ctx context.Context, tx store.Tx) error {
+		seq, err := tx.NextTaskSeq(ctx)
+		if err != nil {
+			return err
+		}
+		if err := tx.PutTask(ctx, &domain.Task{ID: "t1", WorkspaceID: "w1", Seq: seq, Title: "A", Status: domain.TaskBacklog,
+			CreatedBy: "u1", CreatedAt: n, UpdatedAt: n}); err != nil {
+			return err
+		}
+		if firstSeq, err = tx.AppendOp(ctx, op("op-1")); err != nil {
+			return err
+		}
+		return tx.AppendEvent(ctx, &domain.Event{ID: "e1", WorkspaceID: "w1", ActorID: "u1", ActorKind: domain.ActorUser,
+			Verb: "task.created", Text: "created A", TaskID: domain.Ptr("t1"), CreatedAt: n})
+	}))
+
+	must(t, s.Apply(ctx, "w1", func(ctx context.Context, tx store.Tx) error {
+		got, err := tx.OpByID(ctx, "op-1")
+		if err != nil {
+			return err
+		}
+		var payload map[string]string
+		if err := json.Unmarshal(got.Payload, &payload); err != nil || payload["title"] != "A" || got.Seq != firstSeq {
+			t.Fatalf("OpByID = %+v (payload %s)", got, got.Payload)
+		}
+		wantErr(t, func() error { _, err := tx.AppendOp(ctx, op("op-1")); return err }(), store.ErrConflict)
+		return nil
+	}))
+
+	boom := errors.New("boom")
+	err := s.Apply(ctx, "w1", func(ctx context.Context, tx store.Tx) error {
+		seq, _ := tx.NextTaskSeq(ctx)
+		_ = tx.PutTask(ctx, &domain.Task{ID: "t2", WorkspaceID: "w1", Seq: seq, Title: "B", Status: domain.TaskBacklog, CreatedBy: "u1", CreatedAt: n, UpdatedAt: n})
+		_, _ = tx.AppendOp(ctx, op("op-rolled-back"))
+		return boom
+	})
+	if !errors.Is(err, boom) {
+		t.Fatalf("Apply must return fn's error, got %v", err)
+	}
+	head, err := s.HeadSeq(ctx, "w1")
+	must(t, err)
+	if head != firstSeq {
+		t.Fatalf("failed batch moved head seq: %d != %d", head, firstSeq)
+	}
+	must(t, s.Apply(ctx, "w1", func(ctx context.Context, tx store.Tx) error {
+		_, err := tx.GetTask(ctx, "t2")
+		wantErr(t, err, store.ErrNotFound)
+		seq, err := tx.NextTaskSeq(ctx)
+		if err != nil || seq != 2 {
+			t.Fatalf("task seq after rollback = %d, %v", seq, err)
+		}
+		for _, id := range []string{"op-2", "op-3"} {
+			if _, err := tx.AppendOp(ctx, op(id)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+	wantErr(t, s.Apply(ctx, "missing", func(context.Context, store.Tx) error { return nil }), store.ErrNotFound)
+
+	ops, hasMore, err := s.ListOps(ctx, "w1", 0, 2)
+	must(t, err)
+	if len(ops) != 2 || !hasMore || ops[0].ID != "op-1" || ops[0].ActorKind != domain.ActorUser {
+		t.Fatalf("ListOps page 1 = %+v hasMore=%v", ops, hasMore)
+	}
+	rest, hasMore, err := s.ListOps(ctx, "w1", ops[1].Seq, 2)
+	must(t, err)
+	if len(rest) != 1 || hasMore || rest[0].ID != "op-3" {
+		t.Fatalf("ListOps page 2 = %+v hasMore=%v", rest, hasMore)
+	}
+	oldest, err := s.OldestSeq(ctx, "w1")
+	must(t, err)
+	if oldest != 0 {
+		t.Fatalf("OldestSeq = %d, want 0 with no trimming", oldest)
+	}
+
+	must(t, s.Apply(ctx, "w2", func(ctx context.Context, tx store.Tx) error {
+		_, err := tx.GetTask(ctx, "t1")
+		wantErr(t, err, store.ErrNotFound)
+		return nil
+	}))
+}
+
+// threadSet creates a team project thread, an org-visible member thread and a private
+// chat whose only participant is `participant`, each with one message.
+func threadSet(t *testing.T, s store.Store, wsID, participant string) {
+	t.Helper()
+	n := now()
+	must(t, s.Apply(ctx, wsID, func(ctx context.Context, tx store.Tx) error {
+		threads := []*domain.Thread{
+			{ID: wsID + "-team", Kind: domain.ThreadProject, Visibility: domain.VisibilityTeam},
+			{ID: wsID + "-org", Kind: domain.ThreadMember, SubjectID: domain.Ptr(participant), Visibility: domain.VisibilityOrg},
+			{ID: wsID + "-private", Kind: domain.ThreadChat, Title: domain.Ptr("chat"), Visibility: domain.VisibilityPrivate},
+		}
+		for _, th := range threads {
+			th.WorkspaceID, th.CreatedBy, th.CreatedAt, th.UpdatedAt = wsID, participant, n, n
+			if err := tx.PutThread(ctx, th); err != nil {
+				return err
+			}
+			if err := tx.PutMessage(ctx, &domain.Message{ID: th.ID + "-msg", ThreadID: th.ID, AuthorID: participant,
+				AuthorKind: domain.ActorUser, Body: "hi", CreatedAt: n}); err != nil {
+				return err
+			}
+		}
+		if err := tx.PutThreadParticipant(ctx, &domain.ThreadParticipant{ThreadID: wsID + "-private", ActorID: participant,
+			ActorKind: domain.ActorUser, Role: domain.ThreadRoleOwner, CreatedAt: n}); err != nil {
+			return err
+		}
+		return tx.PutThreadRead(ctx, &domain.ThreadRead{ThreadID: wsID + "-private", UserID: participant, LastReadAt: n})
+	}))
+}
+
+func threadIDs(snap *domain.Snapshot) []string {
+	out := []string{}
+	for _, th := range snap.Threads {
+		out = append(out, th.ID)
+	}
+	return out
+}
+
+func sameIDs(got, want []string) bool {
+	if len(got) != len(want) {
+		return false
+	}
+	for i := range got {
+		if got[i] != want[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func testSnapshotVisibility(t *testing.T, s store.Store) {
+	for _, u := range []string{"owner", "member", "outsider"} {
+		mkUser(t, s, u)
+	}
+	n := now()
+	for _, org := range []struct {
+		id      string
+		license domain.LicenseKind
+	}{{"std", domain.LicenseStandard}, {"ent", domain.LicenseEnterprise}} {
+		mkOrg(t, s, org.id, org.license)
+		mkWorkspace(t, s, org.id+"-ws", org.id)
+		for user, role := range map[string]domain.OrgRole{"owner": domain.RoleOwner, "member": domain.RoleMember, "outsider": domain.RoleMember} {
+			must(t, s.PutOrgMembership(ctx, &domain.OrgMembership{OrgID: org.id, UserID: user, Role: role, CreatedAt: n}))
+		}
+		for _, user := range []string{"owner", "member"} {
+			must(t, s.PutWorkspaceMembership(ctx, &domain.WorkspaceMembership{WorkspaceID: org.id + "-ws", UserID: user, Role: domain.RoleMember, CreatedAt: n}))
+		}
+		threadSet(t, s, org.id+"-ws", "member")
+	}
+
+	cases := []struct {
+		ws, viewer string
+		want       []string
+		messages   int
+	}{
+		{"std-ws", "member", []string{"std-ws-org", "std-ws-private", "std-ws-team"}, 3},
+		{"std-ws", "owner", []string{"std-ws-org", "std-ws-team"}, 2},
+		{"std-ws", "outsider", []string{"std-ws-org"}, 1},
+		// Enterprise widens private visibility to owners and admins only.
+		{"ent-ws", "owner", []string{"ent-ws-org", "ent-ws-private", "ent-ws-team"}, 3},
+		{"ent-ws", "outsider", []string{"ent-ws-org"}, 1},
+	}
+	for _, c := range cases {
+		snap, err := s.Snapshot(ctx, c.ws, c.viewer)
+		must(t, err)
+		if got := threadIDs(snap); !sameIDs(got, c.want) || len(snap.Messages) != c.messages {
+			t.Errorf("%s as %s: threads %v messages %d, want %v and %d", c.ws, c.viewer, got, len(snap.Messages), c.want, c.messages)
+		}
+		for _, p := range snap.ThreadParticipants {
+			if !contains(c.want, p.ThreadID) {
+				t.Errorf("%s as %s: participant of invisible thread %s leaked", c.ws, c.viewer, p.ThreadID)
+			}
+		}
+		if len(snap.Users) != 3 {
+			t.Errorf("%s: users = %d, want the 3 org members", c.ws, len(snap.Users))
+		}
+	}
+	memberSnap, err := s.Snapshot(ctx, "std-ws", "member")
+	must(t, err)
+	ownerSnap, err := s.Snapshot(ctx, "std-ws", "owner")
+	must(t, err)
+	if len(memberSnap.ThreadReads) != 1 || len(ownerSnap.ThreadReads) != 0 {
+		t.Errorf("thread reads must be the viewer's own: member %d, owner %d", len(memberSnap.ThreadReads), len(ownerSnap.ThreadReads))
+	}
+	_, err = s.Snapshot(ctx, "missing", "member")
+	wantErr(t, err, store.ErrNotFound)
+}
+
+func contains(list []string, v string) bool {
+	for _, x := range list {
+		if x == v {
+			return true
+		}
+	}
+	return false
+}
+
+func testSeed(t *testing.T, s store.Store) {
+	must(t, seed.Run(ctx, s, time.Now()))
+	must(t, seed.Run(ctx, s, time.Now()))
+
+	snap, err := s.Snapshot(ctx, seed.WorkspaceID, seed.DefaultUserID)
+	must(t, err)
+	if len(snap.Users) != 3 || len(snap.Agents) != 4 || len(snap.Tasks) != 6 || len(snap.PullRequests) != 3 ||
+		len(snap.Integrations) != 3 || len(snap.Events) != 13 || len(snap.ChecklistItems) != 11 {
+		t.Fatalf("seed snapshot sizes: users %d agents %d tasks %d prs %d integrations %d events %d checklist %d",
+			len(snap.Users), len(snap.Agents), len(snap.Tasks), len(snap.PullRequests), len(snap.Integrations),
+			len(snap.Events), len(snap.ChecklistItems))
+	}
+	chatsFor := func(viewer string) []string {
+		sn, err := s.Snapshot(ctx, seed.WorkspaceID, viewer)
+		must(t, err)
+		out := []string{}
+		for _, th := range sn.Threads {
+			if th.Kind == domain.ThreadChat {
+				out = append(out, th.ID)
+			}
+		}
+		return out
+	}
+	if got := chatsFor("francisco"); !sameIDs(got, []string{"chat-webhook"}) {
+		t.Errorf("francisco sees chats %v", got)
+	}
+	if got := chatsFor("sofia"); !sameIDs(got, []string{"chat-pr248"}) {
+		t.Errorf("sofia sees chats %v", got)
+	}
+	if len(snap.Threads) != 11 {
+		t.Errorf("francisco sees %d threads, want 11 (6 task, 1 project, 3 file, 1 chat)", len(snap.Threads))
+	}
+}
