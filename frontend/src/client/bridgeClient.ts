@@ -1,0 +1,157 @@
+/**
+ * `WorkspaceClient` backed by the Go services inside the Wails desktop app.
+ *
+ * Reads come from local SQLite through the bridge, so the window paints before any
+ * network round-trip; writes go to the Go outbox and are drained by `SyncService`. Push
+ * traffic arrives as Wails events rather than a socket this side owns.
+ *
+ * The method names and event names below are the contract with `desktop/internal/bridge`.
+ */
+
+import type { AnyOp } from '../domain/ops'
+import type { Presence, User } from '../domain/types'
+import {
+  ApiError,
+  type AuthProvider,
+  type ConnectionStatus,
+  type GitDiffLine,
+  type GitFile,
+  type GitFileNode,
+  type GitPort,
+  type GitStatus,
+  type PresenceInput,
+  type Session,
+  type SnapshotDTO,
+  type SubscriptionHandlers,
+  type WorkspaceClient,
+} from './types'
+
+type BridgeApi = {
+  Session(): Promise<Session | null>
+  SignIn(provider: string): Promise<Session>
+  SignOut(): Promise<void>
+  Snapshot(workspaceId: string): Promise<SnapshotDTO>
+  Mutate(workspaceId: string, opsJson: string): Promise<void>
+  PublishPresence(workspaceId: string, presenceJson: string): Promise<void>
+  Typing(workspaceId: string, threadId: string): Promise<void>
+  Resume(workspaceId: string, lastSeq: number): Promise<void>
+  GitTree(ref: string): Promise<GitFileNode>
+  GitFile(path: string, ref: string): Promise<GitFile>
+  GitDiff(path: string, from: string, to: string): Promise<GitDiffLine[]>
+  GitStatus(): Promise<GitStatus>
+  GitBranches(): Promise<string[]>
+  GitHead(): Promise<string>
+  OpenWorkspace(path: string): Promise<void>
+  PickWorkspaceFolder(): Promise<string>
+}
+
+type WailsRuntime = {
+  Events: {
+    On(name: string, callback: (event: { data: unknown }) => void): () => void
+  }
+}
+
+declare global {
+  interface Window {
+    teamup?: BridgeApi
+    wails?: WailsRuntime
+  }
+}
+
+export function hasBridge(): boolean {
+  return typeof window !== 'undefined' && Boolean(window.teamup)
+}
+
+/** Wails delivers event payloads as a single value or a one-element array. */
+function payloadOf<T>(event: { data: unknown }): T {
+  const { data } = event
+  return (Array.isArray(data) ? data[0] : data) as T
+}
+
+export class BridgeClient implements WorkspaceClient {
+  readonly kind = 'bridge' as const
+
+  private readonly api: BridgeApi
+
+  constructor() {
+    if (!window.teamup) throw new ApiError('internal', 'the desktop bridge is not available')
+    this.api = window.teamup
+  }
+
+  session(): Promise<Session | null> {
+    return this.api.Session()
+  }
+
+  signIn(provider: AuthProvider): Promise<Session> {
+    // The Go side runs the loopback PKCE flow and opens the system browser.
+    return this.api.SignIn(provider)
+  }
+
+  signOut(): Promise<void> {
+    return this.api.SignOut()
+  }
+
+  snapshot(workspaceId: string): Promise<SnapshotDTO> {
+    return this.api.Snapshot(workspaceId)
+  }
+
+  async mutate(workspaceId: string, ops: AnyOp[]): Promise<void> {
+    if (ops.length === 0) return
+    await this.api.Mutate(workspaceId, JSON.stringify(ops))
+  }
+
+  subscribe(workspaceId: string, handlers: SubscriptionHandlers): () => void {
+    const runtime = window.wails
+    if (!runtime) {
+      handlers.onStatus('error', 'the Wails runtime is not available')
+      return () => {}
+    }
+
+    const offs = [
+      runtime.Events.On('teamup:ops', (event) => handlers.onOps(payloadOf<AnyOp[]>(event) ?? [])),
+      runtime.Events.On('teamup:presence', (event) =>
+        handlers.onPresence(payloadOf<Presence[]>(event) ?? []),
+      ),
+      runtime.Events.On('teamup:typing', (event) => {
+        const frame = payloadOf<{ threadId: string; actorId: string }>(event)
+        if (frame) handlers.onTyping(frame.threadId, frame.actorId)
+      }),
+      runtime.Events.On('teamup:status', (event) => {
+        const frame = payloadOf<{ status: ConnectionStatus; detail?: string; resync?: boolean }>(event)
+        if (!frame) return
+        if (frame.resync) handlers.onResync()
+        handlers.onStatus(frame.status, frame.detail)
+      }),
+    ]
+
+    // Hand the Go sync loop our high-water mark so it resumes instead of replaying.
+    void this.api.Resume(workspaceId, handlers.lastSeq()).catch(() => {
+      handlers.onStatus('error', 'could not start sync')
+    })
+
+    return () => {
+      for (const off of offs) off()
+    }
+  }
+
+  publishPresence(workspaceId: string, presence: PresenceInput): void {
+    void this.api.PublishPresence(workspaceId, JSON.stringify(presence)).catch(() => {})
+  }
+
+  typing(workspaceId: string, threadId: string): void {
+    void this.api.Typing(workspaceId, threadId).catch(() => {})
+  }
+
+  readonly git: GitPort = {
+    tree: (ref = '') => this.api.GitTree(ref),
+    file: (path, ref = '') => this.api.GitFile(path, ref),
+    diff: (path, from = '', to = '') => this.api.GitDiff(path, from, to),
+    status: () => this.api.GitStatus(),
+    branches: () => this.api.GitBranches(),
+    head: () => this.api.GitHead(),
+  }
+
+  devUsers(): User[] {
+    return []
+  }
+}

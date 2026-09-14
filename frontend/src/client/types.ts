@@ -1,0 +1,169 @@
+/**
+ * The `WorkspaceClient` port from `shared/api.md`.
+ *
+ * The UI never speaks HTTP or WebSocket directly. It depends on this interface, which has
+ * three implementations: an in-memory mock, an HTTP/WS client for the browser, and a
+ * bridge to the Go services inside the Wails desktop app. Swapping them requires no
+ * change in any view.
+ */
+
+import type { AnyOp } from '../domain/ops'
+import type {
+  Agent,
+  ChatConfig,
+  ChecklistItem,
+  Integration,
+  LicenseKind,
+  Message,
+  Org,
+  OrgMembership,
+  OrgRole,
+  Presence,
+  PullRequest,
+  ReviewDecision,
+  Task,
+  TaskAssignee,
+  TaskChange,
+  TaskFile,
+  TaskTest,
+  Thread,
+  ThreadContext,
+  ThreadParticipant,
+  ThreadRead,
+  User,
+  WorkEvent,
+  WorkspaceMeta,
+} from '../domain/types'
+
+export type AuthProvider = 'github' | 'google'
+
+export type SessionOrg = Org & { role: OrgRole }
+export type SessionWorkspace = WorkspaceMeta & { role: OrgRole }
+
+export type Session = {
+  user: User
+  orgs: SessionOrg[]
+  workspaces: SessionWorkspace[]
+}
+
+/** Wire shape of `GET /v1/workspaces/{id}/snapshot`: flat arrays, normalized on arrival. */
+export type SnapshotDTO = {
+  seq: number
+  workspace: WorkspaceMeta
+  org: Org
+  users: User[]
+  agents: Agent[]
+  orgMemberships: OrgMembership[]
+  workspaceMemberIds: string[]
+  tasks: Task[]
+  taskAssignees: TaskAssignee[]
+  checklistItems: ChecklistItem[]
+  taskFiles: TaskFile[]
+  taskChanges: TaskChange[]
+  taskTests: TaskTest[]
+  pullRequests: PullRequest[]
+  threads: Thread[]
+  threadParticipants: ThreadParticipant[]
+  threadContexts: ThreadContext[]
+  chatConfigs: ChatConfig[]
+  messages: Message[]
+  threadReads: ThreadRead[]
+  events: WorkEvent[]
+  reviewDecisions: ReviewDecision[]
+  integrations: Integration[]
+}
+
+export type ConnectionStatus = 'offline' | 'connecting' | 'live' | 'syncing' | 'error'
+
+export type PresenceInput = {
+  state: Presence['state']
+  activity: string
+  currentTaskId?: string | null
+  filePath?: string | null
+  progress?: number | null
+}
+
+export type SubscriptionHandlers = {
+  /** Read at connect and at every reconnect so `hello` never replays what we already have. */
+  lastSeq: () => number
+  onOps: (ops: AnyOp[]) => void
+  onPresence: (entries: Presence[]) => void
+  onTyping: (threadId: string, actorId: string) => void
+  onStatus: (status: ConnectionStatus, detail?: string) => void
+  /** The gap exceeded the oplog retention window; the store must refetch the snapshot. */
+  onResync: () => void
+}
+
+export type GitFileKind = 'dir' | 'file'
+
+export type GitFileNode = {
+  name: string
+  path: string
+  kind: GitFileKind
+  children?: GitFileNode[]
+}
+
+export type GitFile = {
+  path: string
+  content: string
+  binary: boolean
+  size: number
+  sha: string
+  truncated?: boolean
+}
+
+export type GitDiffLine = {
+  type: 'ctx' | 'add' | 'del'
+  text: string
+  oldLine?: number | null
+  newLine?: number | null
+}
+
+export type GitStatus = {
+  staged: string[]
+  unstaged: string[]
+  untracked: string[]
+}
+
+/**
+ * Read-only view of the real repository. The mock implementation serves the fixture repo
+ * so the browser build keeps working; the desktop implementation reads the actual clone
+ * through go-git.
+ */
+export type GitPort = {
+  tree(ref?: string): Promise<GitFileNode>
+  file(path: string, ref?: string): Promise<GitFile>
+  /** Omitting both refs diffs the working tree against HEAD, which is what review shows. */
+  diff(path: string, from?: string, to?: string): Promise<GitDiffLine[]>
+  status(): Promise<GitStatus>
+  branches(): Promise<string[]>
+  head(): Promise<string>
+}
+
+export type WorkspaceClient = {
+  readonly kind: 'mock' | 'http' | 'bridge'
+  session(): Promise<Session | null>
+  signIn(provider: AuthProvider): Promise<Session>
+  signOut(): Promise<void>
+  snapshot(workspaceId: string): Promise<SnapshotDTO>
+  /** Resolves once the ops are durably queued, not once they are acknowledged. */
+  mutate(workspaceId: string, ops: AnyOp[]): Promise<void>
+  subscribe(workspaceId: string, handlers: SubscriptionHandlers): () => void
+  publishPresence(workspaceId: string, presence: PresenceInput): void
+  typing(workspaceId: string, threadId: string): void
+  git: GitPort
+  /** Dev-only impersonation, present on the mock client so visibility rules are testable. */
+  devUsers?(): User[]
+  devSignInAs?(userId: string): Promise<Session>
+}
+
+export class ApiError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+    readonly status?: number,
+  ) {
+    super(message)
+    this.name = 'ApiError'
+  }
+}
