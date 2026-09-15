@@ -5,7 +5,7 @@
 > normative specs and was replaced. `shared/api.md` and `shared/entities.md` are the source of
 > truth, and `README.md` lists what is implemented. Plan later phases against the specs.
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task inline. Do not use event-driven or parallel subagents. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development for each task (spec-only implementer, then reviewer). Walk the plan with superpowers:executing-plans. Do not use event-driven or parallel subagents. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Transform React prototype into full-stack app with Go backend, Postgres/SQLite, OAuth, desktop Wails wrapper, and real-time sync.
 
