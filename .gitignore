@@ -44,3 +44,6 @@ coverage.out
 
 # SDD scratch (per-plan ledgers). Tracked methodology lives in `.superpowers/*.md`.
 .superpowers/sdd/
+
+# Playwright MCP page dumps (local browser snapshots)
+.playwright-mcp/
