@@ -1,5 +1,5 @@
 import { statusLabel } from '../lib/names'
-import { useWorkspace } from '../store/workspace'
+import { useDomain, useUi } from '../store/workspace'
 import { Bar } from '../components/ui'
 import { TaskDetail } from './TaskDetail'
 import type { TaskStatus } from '../types'
@@ -13,7 +13,8 @@ const FILTERS: { id: TaskStatus | 'all'; label: string }[] = [
 ]
 
 export function Tasks() {
-  const { workspace, taskId, taskFilter, dispatch, openTask } = useWorkspace()
+  const { workspace, dispatch, openTask } = useDomain()
+  const { taskId, taskFilter } = useUi()
 
   if (taskId) {
     const task = workspace.tasks.find((t) => t.id === taskId)

@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { BootScreen } from '../components/BootScreen'
 import { client } from '../client'
+import { ComposerCtx, createComposerApi, useComposer, type ComposerApi } from './composer'
 import type { ConnectionStatus, GitFileNode } from '../client/types'
 import { applyOps } from '../domain/apply'
 import { localId, makeOp, type AnyOp, type OpAuthor } from '../domain/ops'
@@ -75,6 +76,11 @@ type Action =
   | { type: 'split-right' }
   | { type: 'unsplit-pane'; id: string }
 
+/** Stable action-dispatch identity handed to composer children (`ChatComposer`,
+ * `AskComposer`) so they can mutate drafts/send messages without pulling in `useDomain()`
+ * (which would tie them to every Domain change, including presence). */
+export type Dispatch = (action: Action) => void
+
 export const CHAT_MODELS = ['Claude Sonnet', 'Claude Opus', 'Codex', 'Gemini 2.5 Pro']
 export const CHAT_BRANCHES = ['feat/mp-webhooks', 'refactor/payment-service', 'review/auth-timeout', 'main']
 export const CHAT_MCPS = ['GitHub', 'Linear', 'Slack', 'Mercado Pago']
@@ -96,12 +102,9 @@ type UiState = {
   taskFilter: TaskStatus | 'all'
   paletteOpen: boolean
   prompt: PromptKind | null
-  askDraft: string
   toasts: Toast[]
-  composerFocus: number
   activeChatId: string | null
   splitChatIds: string[]
-  chatDrafts: Record<Id, string>
   closedChatIds: Id[]
   presenceOverrides: PresenceOverrides
 }
@@ -115,12 +118,9 @@ const initialUi: UiState = {
   taskFilter: 'all',
   paletteOpen: false,
   prompt: null,
-  askDraft: '',
   toasts: [],
-  composerFocus: 0,
   activeChatId: null,
   splitChatIds: [],
-  chatDrafts: {},
   closedChatIds: [],
   presenceOverrides: {},
 }
@@ -163,7 +163,8 @@ type Store = {
 /** Domain data + domain actions: workspace/chat state sourced from `entities`, plus the
  * actions that mutate it or navigate between views. Consumers that only need these
  * (`Sidebar`, `Overview`) do not re-render when a chat draft changes, because none of this
- * is derived from `ui.chatDrafts` / `ui.askDraft` / `ui.composerFocus`.
+ * is derived from ComposerContext (`chatDrafts` / `askDraft` / `composerFocus`, moved off
+ * `UiContext` in corte 7.7 -- see `composer.ts`).
  *
  * `view` lives here rather than on `UiContext` (plan puts it on UiContext) so `Sidebar` can
  * highlight the active nav item without subscribing to drafts. 7.7 may peel `view` into a
@@ -205,17 +206,12 @@ type Ui = Pick<
   | 'taskFilter'
   | 'paletteOpen'
   | 'prompt'
-  | 'askDraft'
   | 'toasts'
-  | 'composerFocus'
   | 'splitChatIds'
 > & {
   // `Store.activeChatId` is resolved with a fallback to the first visible chat; the raw UI
   // selection can still be null right after boot, before that fallback applies.
   activeChatId: string | null
-  // Reattached onto `Domain.chats` by `useWorkspace()` below. Not exposed on `Domain`, so
-  // `useDomain()` callers (Sidebar, Overview) never see draft edits.
-  chatDrafts: Record<Id, string>
 }
 
 const DomainCtx = createContext<Domain | null>(null)
@@ -310,6 +306,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [gitFiles, setGitFiles] = useState<GitFileCache>({})
   const [connection, setConnection] = useState<ConnectionStatus>('connecting')
   const [ui, setUi] = useState<UiState>(initialUi)
+  const [composerApi] = useState<ComposerApi>(() => createComposerApi())
 
   const workspaceIdRef = useRef<Id | null>(null)
   const lastSeqRef = useRef(0)
@@ -500,11 +497,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     () => buildWorkspace(entities, presence, ui.presenceOverrides, { tree: gitTree, files: gitFiles }),
     [entities, presence, ui.presenceOverrides, gitTree, gitFiles],
   )
-  // Built with a stable, empty draft map so this does not change when `ui.chatDrafts`
-  // changes -- that is exactly what keeps `DomainContext` (and `useDomain()` callers like
-  // Sidebar/Overview) from re-rendering on every keystroke in a composer. `useWorkspace()`
-  // reattaches real drafts from `UiContext` for consumers that need them (Chat, ChatTabs,
-  // ContextPanel).
+  // Built with a stable, empty draft map so this does not change when ComposerContext's
+  // drafts change -- that is exactly what keeps `DomainContext` (and `useDomain()` callers
+  // like Sidebar/Overview) from re-rendering on every keystroke in a composer.
+  // `useWorkspace()` reattaches real drafts from ComposerContext for consumers that need
+  // them (Chat, ChatTabs, ContextPanel).
   const chatsForDomain = useMemo(
     () => visibleIds.map((id) => buildChat(entities, id, EMPTY_DRAFTS)).filter((c): c is ChatSession => Boolean(c)),
     [visibleIds, entities],
@@ -587,13 +584,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const sessionId = ui.activeChatId
       if (!sessionId) return
       mutate([makeOp(author(), 'message.create', localId('msg'), { threadId: sessionId, body })])
-      setUi((prev) => ({ ...prev, askDraft: '' }))
+      composerApi.setAskDraft('')
       return
     }
     const threadId = resolveThreadId(ui, entities, presence)
     if (!threadId) return
     mutate([makeOp(author(), 'message.create', localId('msg'), { threadId, body })])
-    setUi((prev) => ({ ...prev, askDraft: '' }))
+    composerApi.setAskDraft('')
   }
 
   function ask(body: string, agentId?: string) {
@@ -607,7 +604,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
     ops.push(makeOp(author(), 'message.create', localId('msg'), { threadId, body }))
     mutate(ops)
-    setUi((prev) => ({ ...prev, askDraft: '', prompt: null }))
+    composerApi.setAskDraft('')
+    setUi((prev) => ({ ...prev, prompt: null }))
   }
 
   // --- generic dispatch for everything else ----------------------------------------------
@@ -663,10 +661,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         setUi((prev) => ({ ...prev, prompt: action.prompt, paletteOpen: false }))
         return
       case 'set-ask':
-        setUi((prev) => ({ ...prev, askDraft: action.text }))
+        composerApi.setAskDraft(action.text)
         return
       case 'focus-composer':
-        setUi((prev) => ({ ...prev, composerFocus: prev.composerFocus + 1, prompt: null, paletteOpen: false }))
+        composerApi.bumpComposerFocus()
+        setUi((prev) => ({ ...prev, prompt: null, paletteOpen: false }))
         return
       case 'toast':
         toast(action.text)
@@ -743,7 +742,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         ])
         return
       case 'set-chat-draft':
-        setUi((prev) => ({ ...prev, chatDrafts: { ...prev.chatDrafts, [action.sessionId]: action.text } }))
+        composerApi.setChatDraft(action.sessionId, action.text)
         return
       case 'set-chat-model':
         mutate([makeOp(author(), 'thread.config.update', action.sessionId, { model: action.model })])
@@ -878,12 +877,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       taskFilter: ui.taskFilter,
       paletteOpen: ui.paletteOpen,
       prompt: ui.prompt,
-      askDraft: ui.askDraft,
       toasts: ui.toasts,
-      composerFocus: ui.composerFocus,
       activeChatId: ui.activeChatId,
       splitChatIds: ui.splitChatIds,
-      chatDrafts: ui.chatDrafts,
     }
   }, [boot.status, currentUserId, currentUser, ui])
 
@@ -895,7 +891,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   return (
     <DomainCtx.Provider value={domainValue}>
-      <UiCtx.Provider value={uiValue}>{children}</UiCtx.Provider>
+      <UiCtx.Provider value={uiValue}>
+        <ComposerCtx.Provider value={composerApi}>{children}</ComposerCtx.Provider>
+      </UiCtx.Provider>
     </DomainCtx.Provider>
   )
 }
@@ -917,7 +915,7 @@ export function useDomain(): Domain {
   return ctx
 }
 
-function useUi(): Ui {
+export function useUi(): Ui {
   const ctx = useContext(UiCtx)
   if (!ctx) throw new Error('useUi outside provider')
   return ctx
@@ -931,9 +929,10 @@ function useUi(): Ui {
 export function useWorkspace(): Store {
   const domain = useDomain()
   const ui = useUi()
+  const composer = useComposer()
   const chats = useMemo(
-    () => domain.chats.map((c) => ({ ...c, draft: ui.chatDrafts[c.id] ?? c.draft })),
-    [domain.chats, ui.chatDrafts],
+    () => domain.chats.map((c) => ({ ...c, draft: composer.chatDrafts[c.id] ?? c.draft })),
+    [domain.chats, composer.chatDrafts],
   )
   return {
     ...domain,
@@ -944,9 +943,9 @@ export function useWorkspace(): Store {
     taskFilter: ui.taskFilter,
     paletteOpen: ui.paletteOpen,
     prompt: ui.prompt,
-    askDraft: ui.askDraft,
+    askDraft: composer.askDraft,
     toasts: ui.toasts,
-    composerFocus: ui.composerFocus,
+    composerFocus: composer.composerFocus,
     splitChatIds: ui.splitChatIds,
     chats,
     activeChatId: ui.activeChatId ?? chats[0]?.id ?? '',

@@ -2,13 +2,20 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Avatar } from '../components/ui'
 import { walkFiles } from '../lib/files'
 import { displayName, relativeTime } from '../lib/names'
-import { CHAT_BRANCHES, CHAT_MCPS, CHAT_MODELS, useWorkspace } from '../store/workspace'
+import { useChatDraft, useComposerFocus } from '../store/composer'
+import { CHAT_BRANCHES, CHAT_MCPS, CHAT_MODELS, useDomain, useUi, type Dispatch } from '../store/workspace'
 import type { ChatSession } from '../types'
 
 type Menu = 'model' | 'branch' | 'context' | 'add' | null
 
+// 7.7: `Chat`/`ChatPane` read only `useDomain()`/`useUi()` -- thread, tools and members never
+// subscribe to ComposerContext. Only the extracted `ChatComposer` below reads a draft, and
+// only *its own pane's* draft (`useChatDraft(session.id)`), so an edit in one pane's textarea
+// never re-renders another pane (see corte 7.7's "pane inactivo no se entere del draft del
+// pane activo").
 export function Chat() {
-  const { chats, splitChatIds, activeChatId } = useWorkspace()
+  const { chats } = useDomain()
+  const { splitChatIds, activeChatId } = useUi()
   const panes = splitChatIds
     .map((id) => chats.find((c) => c.id === id))
     .filter((c): c is ChatSession => Boolean(c))
@@ -23,17 +30,11 @@ export function Chat() {
 }
 
 function ChatPane({ session, active }: { session: ChatSession; active: boolean }) {
-  const { workspace, dispatch, composerFocus, currentUser } = useWorkspace()
+  const { workspace, dispatch, currentUser } = useDomain()
   const agent = workspace.members.find((m) => m.id === session.agentId)
   const empty = session.messages.length === 0
-  const ref = useRef<HTMLTextAreaElement>(null)
   const endRef = useRef<HTMLDivElement>(null)
-  const [menu, setMenu] = useState<Menu>(null)
   const files = walkFiles(workspace.files)
-
-  useEffect(() => {
-    if (active) ref.current?.focus()
-  }, [active, composerFocus, session.id])
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' })
@@ -61,142 +62,184 @@ function ChatPane({ session, active }: { session: ChatSession; active: boolean }
         <div ref={endRef} />
       </div>
 
-      <form
-        className="chat-composer"
-        onSubmit={(e) => {
-          e.preventDefault()
-          const text = session.draft.trim()
-          if (!text) return
-          dispatch({ type: 'ask-agent', body: text, agentId: session.agentId, sessionId: session.id })
-        }}
-      >
-        <p className="chat-label">{agent ? displayName(agent) : 'Agent'}</p>
-        <textarea
-          ref={ref}
-          value={session.draft}
-          placeholder="Ask about this project…"
-          onFocus={() => dispatch({ type: 'select-chat-tab', id: session.id })}
-          onChange={(e) => dispatch({ type: 'set-chat-draft', sessionId: session.id, text: e.target.value })}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault()
-              e.currentTarget.form?.requestSubmit()
-            }
-          }}
-        />
-        <div className="chat-bar">
-          <div className="chat-tools">
-            <Tool
-              open={menu === 'model'}
-              onToggle={() => setMenu(menu === 'model' ? null : 'model')}
-              label={session.model}
-            >
-              {CHAT_MODELS.map((model) => (
-                <button
-                  key={model}
-                  type="button"
-                  onClick={() => {
-                    dispatch({ type: 'set-chat-model', sessionId: session.id, model })
-                    setMenu(null)
-                  }}
-                >
-                  {model}
-                </button>
-              ))}
-            </Tool>
-            <Tool
-              open={menu === 'branch'}
-              onToggle={() => setMenu(menu === 'branch' ? null : 'branch')}
-              label={session.branch}
-            >
-              {CHAT_BRANCHES.map((branch) => (
-                <button
-                  key={branch}
-                  type="button"
-                  onClick={() => {
-                    dispatch({ type: 'set-chat-branch', sessionId: session.id, branch })
-                    setMenu(null)
-                  }}
-                >
-                  {branch}
-                </button>
-              ))}
-            </Tool>
-            <Tool
-              open={menu === 'context'}
-              onToggle={() => setMenu(menu === 'context' ? null : 'context')}
-              label={<ContextWheel used={used} />}
-            >
-              <div className="group-label">Context {used}%</div>
-              <button type="button" onClick={() => setMenu(null)}>
-                {workspace.name}
-              </button>
-              {session.files.map((path) => (
-                <button
-                  key={path}
-                  type="button"
-                  onClick={() => dispatch({ type: 'detach-chat', sessionId: session.id, kind: 'file', value: path })}
-                >
-                  {path.split('/').pop()}
-                </button>
-              ))}
-              {session.mcps.map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  onClick={() => dispatch({ type: 'detach-chat', sessionId: session.id, kind: 'mcp', value: name })}
-                >
-                  {name}
-                </button>
-              ))}
-              {session.files.length === 0 && session.mcps.length === 0 && (
-                <div className="empty">Project only. Use + to add files or MCPs.</div>
-              )}
-            </Tool>
-            <span className="git-mark" title="Git">
-              <GitIcon />
-              {session.branch}
-            </span>
-            <Tool
-              open={menu === 'add'}
-              onToggle={() => setMenu(menu === 'add' ? null : 'add')}
-              label="+"
-              compact
-            >
-              <div className="group-label">Files</div>
-              {files.map((file) => (
-                <button
-                  key={file.path}
-                  type="button"
-                  onClick={() => {
-                    dispatch({ type: 'attach-chat', sessionId: session.id, kind: 'file', value: file.path })
-                    setMenu(null)
-                  }}
-                >
-                  {file.name}
-                </button>
-              ))}
-              <div className="group-label">MCPs</div>
-              {CHAT_MCPS.map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  onClick={() => {
-                    dispatch({ type: 'attach-chat', sessionId: session.id, kind: 'mcp', value: name })
-                    setMenu(null)
-                  }}
-                >
-                  {name}
-                </button>
-              ))}
-            </Tool>
-          </div>
-          <button className="btn primary" type="submit">
-            Send
-          </button>
-        </div>
-      </form>
+      <ChatComposer
+        session={session}
+        active={active}
+        agentLabel={agent ? displayName(agent) : 'Agent'}
+        workspaceName={workspace.name}
+        attachableFiles={files.map((f) => ({ path: f.path, name: f.name }))}
+        used={used}
+        dispatch={dispatch}
+      />
     </section>
+  )
+}
+
+/** The only piece of `Chat`/`ChatPane` that reads ComposerContext. `useChatDraft(session.id)`
+ * subscribes to exactly this pane's draft (never another pane's, never presence) and
+ * `useComposerFocus()` drives the same "steal focus" effect the old inline textarea had. */
+function ChatComposer({
+  session,
+  active,
+  agentLabel,
+  workspaceName,
+  attachableFiles,
+  used,
+  dispatch,
+}: {
+  session: ChatSession
+  active: boolean
+  agentLabel: string
+  workspaceName: string
+  attachableFiles: { path: string; name: string }[]
+  used: number
+  dispatch: Dispatch
+}) {
+  const draft = useChatDraft(session.id)
+  const composerFocus = useComposerFocus()
+  const ref = useRef<HTMLTextAreaElement>(null)
+  const [menu, setMenu] = useState<Menu>(null)
+
+  useEffect(() => {
+    if (active) ref.current?.focus()
+  }, [active, composerFocus, session.id])
+
+  return (
+    <form
+      className="chat-composer"
+      onSubmit={(e) => {
+        e.preventDefault()
+        const text = draft.trim()
+        if (!text) return
+        dispatch({ type: 'ask-agent', body: text, agentId: session.agentId, sessionId: session.id })
+      }}
+    >
+      <p className="chat-label">{agentLabel}</p>
+      <textarea
+        ref={ref}
+        value={draft}
+        placeholder="Ask about this project…"
+        onFocus={() => dispatch({ type: 'select-chat-tab', id: session.id })}
+        onChange={(e) => dispatch({ type: 'set-chat-draft', sessionId: session.id, text: e.target.value })}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault()
+            e.currentTarget.form?.requestSubmit()
+          }
+        }}
+      />
+      <div className="chat-bar">
+        <div className="chat-tools">
+          <Tool
+            open={menu === 'model'}
+            onToggle={() => setMenu(menu === 'model' ? null : 'model')}
+            label={session.model}
+          >
+            {CHAT_MODELS.map((model) => (
+              <button
+                key={model}
+                type="button"
+                onClick={() => {
+                  dispatch({ type: 'set-chat-model', sessionId: session.id, model })
+                  setMenu(null)
+                }}
+              >
+                {model}
+              </button>
+            ))}
+          </Tool>
+          <Tool
+            open={menu === 'branch'}
+            onToggle={() => setMenu(menu === 'branch' ? null : 'branch')}
+            label={session.branch}
+          >
+            {CHAT_BRANCHES.map((branch) => (
+              <button
+                key={branch}
+                type="button"
+                onClick={() => {
+                  dispatch({ type: 'set-chat-branch', sessionId: session.id, branch })
+                  setMenu(null)
+                }}
+              >
+                {branch}
+              </button>
+            ))}
+          </Tool>
+          <Tool
+            open={menu === 'context'}
+            onToggle={() => setMenu(menu === 'context' ? null : 'context')}
+            label={<ContextWheel used={used} />}
+          >
+            <div className="group-label">Context {used}%</div>
+            <button type="button" onClick={() => setMenu(null)}>
+              {workspaceName}
+            </button>
+            {session.files.map((path) => (
+              <button
+                key={path}
+                type="button"
+                onClick={() => dispatch({ type: 'detach-chat', sessionId: session.id, kind: 'file', value: path })}
+              >
+                {path.split('/').pop()}
+              </button>
+            ))}
+            {session.mcps.map((name) => (
+              <button
+                key={name}
+                type="button"
+                onClick={() => dispatch({ type: 'detach-chat', sessionId: session.id, kind: 'mcp', value: name })}
+              >
+                {name}
+              </button>
+            ))}
+            {session.files.length === 0 && session.mcps.length === 0 && (
+              <div className="empty">Project only. Use + to add files or MCPs.</div>
+            )}
+          </Tool>
+          <span className="git-mark" title="Git">
+            <GitIcon />
+            {session.branch}
+          </span>
+          <Tool
+            open={menu === 'add'}
+            onToggle={() => setMenu(menu === 'add' ? null : 'add')}
+            label="+"
+            compact
+          >
+            <div className="group-label">Files</div>
+            {attachableFiles.map((file) => (
+              <button
+                key={file.path}
+                type="button"
+                onClick={() => {
+                  dispatch({ type: 'attach-chat', sessionId: session.id, kind: 'file', value: file.path })
+                  setMenu(null)
+                }}
+              >
+                {file.name}
+              </button>
+            ))}
+            <div className="group-label">MCPs</div>
+            {CHAT_MCPS.map((name) => (
+              <button
+                key={name}
+                type="button"
+                onClick={() => {
+                  dispatch({ type: 'attach-chat', sessionId: session.id, kind: 'mcp', value: name })
+                  setMenu(null)
+                }}
+              >
+                {name}
+              </button>
+            ))}
+          </Tool>
+        </div>
+        <button className="btn primary" type="submit">
+          Send
+        </button>
+      </div>
+    </form>
   )
 }
 

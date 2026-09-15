@@ -1,10 +1,10 @@
 import { isWorkEvent } from '../lib/privacy'
 import { displayName, relativeTime } from '../lib/names'
-import { useWorkspace } from '../store/workspace'
+import { useDomain } from '../store/workspace'
 import { Presence } from '../components/ui'
 
 export function Activity() {
-  const { workspace, openTask, openFile, openMember } = useWorkspace()
+  const { workspace, openTask, openFile, openMember } = useDomain()
   const events = workspace.events.filter(isWorkEvent)
 
   return (

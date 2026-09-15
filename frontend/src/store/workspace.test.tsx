@@ -409,4 +409,155 @@ describe('WorkspaceProvider', () => {
     expect(sidebarRenders).toBe(sidebarRendersAfterBoot)
     expect(overviewRenders).toBe(overviewRendersAfterBoot)
   })
+
+  // 7.7: chatDrafts/askDraft/composerFocus move off UiContext into ComposerContext.
+  // Activity (useDomain() only) and Tasks (useDomain()+useUi()) must not carry that
+  // dependency at all -- same probe shape as the 7.6 Sidebar/Overview test above.
+  it('does not re-render Activity or Tasks when set-chat-draft fires', async () => {
+    vi.resetModules()
+    window.localStorage.clear()
+    const { WorkspaceProvider, useWorkspace } = await import('./workspace')
+    const { Activity } = await import('../views/Activity')
+    const { Tasks } = await import('../views/Tasks')
+    let latest: Store | null = null
+    let activityRenders = 0
+    let tasksRenders = 0
+    function CountedActivity() {
+      activityRenders += 1
+      return Activity()
+    }
+    function CountedTasks() {
+      tasksRenders += 1
+      return Tasks()
+    }
+    render(
+      <WorkspaceProvider>
+        <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
+        <CountedActivity />
+        <CountedTasks />
+      </WorkspaceProvider>,
+    )
+
+    await waitFor(() => expect(latest).not.toBeNull())
+    // Same boot-presence flush as the 7.6 test above -- see that test's comment.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    })
+    const activityRendersAfterBoot = activityRenders
+    const tasksRendersAfterBoot = tasksRenders
+    expect(activityRendersAfterBoot).toBeGreaterThan(0)
+    expect(tasksRendersAfterBoot).toBeGreaterThan(0)
+
+    const sessionId = latest!.activeChatId || 'baseline-chat'
+    await act(() => {
+      latest!.dispatch({
+        type: 'set-chat-draft',
+        sessionId,
+        text: 'draft should not re-render Activity or Tasks',
+      })
+    })
+
+    expect(activityRenders).toBe(activityRendersAfterBoot)
+    expect(tasksRenders).toBe(tasksRendersAfterBoot)
+  })
+
+  // 7.7: a composer consumer (per-pane draft + composer-focus) must not be affected by
+  // presence, because it never reads DomainContext/UiContext -- only ComposerContext.
+  // Rendered as a sibling of `Probe` (not nested under it) for the same reason the 7.6
+  // Sidebar/Overview probes are: a child created fresh by a re-rendering parent would be
+  // re-invoked regardless of its own subscriptions (that cascade is 7.8's job, not 7.7's).
+  it('does not re-render the composer when presence publishes (7.7)', async () => {
+    vi.resetModules()
+    window.localStorage.clear()
+    const { WorkspaceProvider, useWorkspace } = await import('./workspace')
+    const { useChatDraft, useAskDraft, useComposerFocus } = await import('./composer')
+    const { client } = await import('../client')
+    let latest: Store | null = null
+    let composerRenders = 0
+    function CountedComposer() {
+      composerRenders += 1
+      useChatDraft('composer-probe-session')
+      useAskDraft()
+      useComposerFocus()
+      return null
+    }
+    render(
+      <WorkspaceProvider>
+        <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
+        <CountedComposer />
+      </WorkspaceProvider>,
+    )
+
+    await waitFor(() => expect(latest).not.toBeNull())
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    })
+    const composerRendersAfterBoot = composerRenders
+    expect(composerRendersAfterBoot).toBeGreaterThan(0)
+
+    // Ruling 10: trigger via `client.publishPresence` directly (MockClient defers
+    // `onPresence` with a 0ms timeout); do not rely on the slower peer-simulation interval.
+    await act(async () => {
+      client.publishPresence(latest!.workspace.id, { state: 'active', activity: 'Testing' })
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    })
+
+    expect(composerRenders).toBe(composerRendersAfterBoot)
+  })
+
+  // 7.7: two sessions' composers must be mutually isolated -- a single ComposerContext
+  // value holding the whole `chatDrafts` map would not be enough (ruling 7), so this
+  // exercises the per-session subscription (`useChatDraft`) directly. `CountedSessionB` is
+  // mounted (via `rerender`) only once real session A/B ids exist, so its own render count
+  // is never polluted by not-yet-knowing-the-id renders.
+  it('does not re-render session B composer when session A draft changes (7.7)', async () => {
+    vi.resetModules()
+    window.localStorage.clear()
+    const { WorkspaceProvider, useWorkspace } = await import('./workspace')
+    const { useChatDraft } = await import('./composer')
+    let latest: Store | null = null
+    let sessionBRenders = 0
+    function CountedSessionB({ sessionId }: { sessionId: string }) {
+      sessionBRenders += 1
+      useChatDraft(sessionId)
+      return null
+    }
+    const { rerender } = render(
+      <WorkspaceProvider>
+        <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
+      </WorkspaceProvider>,
+    )
+
+    await waitFor(() => expect(latest).not.toBeNull())
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    })
+
+    // Open a second chat tab so there really are two distinct session ids to isolate.
+    await act(() => {
+      latest!.dispatch({ type: 'new-chat-tab' })
+    })
+    const sessionA = latest!.activeChatId
+    const sessionB = latest!.chats.find((c) => c.id !== sessionA)!.id
+    expect(sessionA).not.toBe(sessionB)
+
+    rerender(
+      <WorkspaceProvider>
+        <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
+        <CountedSessionB sessionId={sessionB} />
+      </WorkspaceProvider>,
+    )
+    const sessionBRendersAfterMount = sessionBRenders
+    expect(sessionBRendersAfterMount).toBeGreaterThan(0)
+
+    await act(() => {
+      latest!.dispatch({
+        type: 'set-chat-draft',
+        sessionId: sessionA,
+        text: 'session A draft should not reach session B',
+      })
+    })
+
+    expect(sessionBRenders).toBe(sessionBRendersAfterMount)
+  })
 })

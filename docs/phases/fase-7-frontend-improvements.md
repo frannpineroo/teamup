@@ -230,8 +230,8 @@ migración de `Chat.tsx` y `ContextPanel.tsx` para que el pane inactivo no se en
 draft del pane activo.
 
 **Hecho cuando:**
-- [ ] Presencia (`onPresence`) no re-renderiza el composer.
-- [ ] Un draft no re-renderiza Activity ni Tasks.
+- [x] Presencia (`onPresence`) no re-renderiza el composer.
+- [x] Un draft no re-renderiza Activity ni Tasks.
 
 ### Corte 7.8 — Acciones estables y memo de hojas
 

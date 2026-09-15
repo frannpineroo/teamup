@@ -1,18 +1,28 @@
 import { useEffect, useRef } from 'react'
 import { displayName, memberCaption, relativeTime } from '../lib/names'
-import { focusTitle, messagesFor, useWorkspace } from '../store/workspace'
+import { useAskDraft, useComposerFocus } from '../store/composer'
+import { focusTitle, messagesFor, useDomain, useUi, type Dispatch } from '../store/workspace'
+import type { Focus, PromptKind } from '../types'
 
+// 7.7: the panel's own render (thread, header, file/member side blocks) uses only
+// `useDomain()`/`useUi()`, so it re-renders on presence (it needs `workspace` for member
+// names) but never on a draft edit. Only the extracted `AskComposer` below reads
+// ComposerContext, and it never subscribes to Domain/Ui -- so presence updates never
+// re-render it either.
 export function ContextPanel() {
-  const store = useWorkspace()
-  const { focus, workspace, askDraft, dispatch, send, ask, composerFocus, openFile, openTask, openMember } =
-    store
-  const messages = messagesFor(store)
-  const title = focusTitle(store)
-  const ref = useRef<HTMLTextAreaElement>(null)
-
-  useEffect(() => {
-    if (composerFocus > 0) ref.current?.focus()
-  }, [composerFocus])
+  const domain = useDomain()
+  const ui = useUi()
+  const activeChatId = ui.activeChatId ?? domain.chats[0]?.id ?? ''
+  const messages = messagesFor({
+    focus: ui.focus,
+    workspace: domain.workspace,
+    view: domain.view,
+    chats: domain.chats,
+    activeChatId,
+  })
+  const title = focusTitle({ focus: ui.focus, workspace: domain.workspace })
+  const { workspace, openFile, openTask, openMember, openPr, dispatch, send, ask } = domain
+  const { focus, prompt } = ui
 
   const contextLine =
     focus.type === 'task'
@@ -57,7 +67,7 @@ export function ContextPanel() {
             </button>
           )}
           {file.pr && (
-            <button className="side-link" type="button" onClick={() => store.openPr(file.pr!)}>
+            <button className="side-link" type="button" onClick={() => openPr(file.pr!)}>
               <b>PR #{file.pr}</b>
             </button>
           )}
@@ -100,54 +110,85 @@ export function ContextPanel() {
         })}
       </div>
 
-      <form
-        className="composer"
-        onSubmit={(e) => {
-          e.preventDefault()
-          const text = askDraft.trim()
-          if (!text) return
-          if (store.prompt === 'ask-agent' || text.startsWith('/ask')) {
-            ask(text.replace(/^\/ask\s*/, ''))
-          } else {
-            send(text)
+      <AskComposer focus={focus} prompt={prompt} dispatch={dispatch} send={send} ask={ask} />
+    </aside>
+  )
+}
+
+/** The only piece of `ContextPanel` that reads ComposerContext (`useAskDraft`,
+ * `useComposerFocus`). It never calls `useDomain()`/`useUi()`/`useWorkspace()`, so a
+ * presence update -- which only changes `DomainContext`'s `workspace` -- never re-renders
+ * it. `focus`/`prompt`/`dispatch`/`send`/`ask` come in as props from `ContextPanel`, which
+ * does re-render on presence (it needs `workspace` for the thread/side blocks). */
+function AskComposer({
+  focus,
+  prompt,
+  dispatch,
+  send,
+  ask,
+}: {
+  focus: Focus
+  prompt: PromptKind | null
+  dispatch: Dispatch
+  send: (body: string) => void
+  ask: (body: string, agentId?: string) => void
+}) {
+  const askDraft = useAskDraft()
+  const composerFocus = useComposerFocus()
+  const ref = useRef<HTMLTextAreaElement>(null)
+
+  useEffect(() => {
+    if (composerFocus > 0) ref.current?.focus()
+  }, [composerFocus])
+
+  return (
+    <form
+      className="composer"
+      onSubmit={(e) => {
+        e.preventDefault()
+        const text = askDraft.trim()
+        if (!text) return
+        if (prompt === 'ask-agent' || text.startsWith('/ask')) {
+          ask(text.replace(/^\/ask\s*/, ''))
+        } else {
+          send(text)
+        }
+      }}
+    >
+      <textarea
+        ref={ref}
+        value={askDraft}
+        placeholder={
+          focus.type === 'file'
+            ? 'Ask about this file…'
+            : focus.type === 'task'
+              ? 'Reply…'
+              : 'Reply in this context…'
+        }
+        onChange={(e) => dispatch({ type: 'set-ask', text: e.target.value })}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault()
+            e.currentTarget.form?.requestSubmit()
           }
         }}
-      >
-        <textarea
-          ref={ref}
-          value={askDraft}
-          placeholder={
-            focus.type === 'file'
-              ? 'Ask about this file…'
-              : focus.type === 'task'
-                ? 'Reply…'
-                : 'Reply in this context…'
-          }
-          onChange={(e) => dispatch({ type: 'set-ask', text: e.target.value })}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault()
-              e.currentTarget.form?.requestSubmit()
-            }
+      />
+      <div className="composer-row">
+        <button
+          className="btn"
+          type="button"
+          onClick={() => {
+            const text = askDraft.trim()
+            if (text) ask(text)
+            else dispatch({ type: 'set-prompt', prompt: 'ask-agent' })
           }}
-        />
-        <div className="composer-row">
-          <button
-            className="btn"
-            type="button"
-            onClick={() => {
-              const text = askDraft.trim()
-              if (text) ask(text)
-              else dispatch({ type: 'set-prompt', prompt: 'ask-agent' })
-            }}
-          >
-            Ask agent
-          </button>
-          <button className="btn primary" type="submit">
-            Send
-          </button>
-        </div>
-      </form>
-    </aside>
+        >
+          Ask agent
+        </button>
+        <button className="btn primary" type="submit">
+          Send
+        </button>
+      </div>
+    </form>
   )
 }
