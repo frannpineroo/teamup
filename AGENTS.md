@@ -4,8 +4,13 @@ Guidance for coding agents (Claude Code, Codex, Cursor, Grok, etc.) working in t
 
 ## Methodology
 
-Implementation plans in this repo are executed with Subagent-Driven Development.
-Follow [`.superpowers/AGENTS.md`](.superpowers/AGENTS.md) on every branch.
+Implementation plans in this repo are executed **inline** with
+`superpowers:executing-plans`. Follow [`.superpowers/AGENTS.md`](.superpowers/AGENTS.md)
+on every branch.
+
+Do not implement a phase with event-driven or parallel subagents. Close a
+feature with `superpowers:finishing-a-development-branch` when asked. SDD,
+gstack, caveman and the rest of Superpowers stay available as listed there.
 
 ## Specs are normative
 
