@@ -66,7 +66,10 @@ export function createComposerApi(): ComposerApi {
         perSessionListeners.set(sessionId, listeners)
       }
       listeners.add(listener)
-      return () => listeners!.delete(listener)
+      return () => {
+        listeners!.delete(listener)
+        if (listeners!.size === 0) perSessionListeners.delete(sessionId)
+      }
     },
     setChatDraft: (sessionId, text) => {
       chatDrafts = { ...chatDrafts, [sessionId]: text }

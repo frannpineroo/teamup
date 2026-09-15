@@ -208,6 +208,9 @@ type Ui = Pick<
   | 'prompt'
   | 'toasts'
   | 'splitChatIds'
+  | 'dispatch'
+  | 'send'
+  | 'ask'
 > & {
   // `Store.activeChatId` is resolved with a fallback to the first visible chat; the raw UI
   // selection can still be null right after boot, before that fallback applies.
@@ -501,7 +504,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   // drafts change -- that is exactly what keeps `DomainContext` (and `useDomain()` callers
   // like Sidebar/Overview) from re-rendering on every keystroke in a composer.
   // `useWorkspace()` reattaches real drafts from ComposerContext for consumers that need
-  // them (Chat, ChatTabs, ContextPanel).
+  // them (ChatTabs and other `useWorkspace()` callers). `Chat` and `ContextPanel` read
+  // drafts via `useChatDraft` / `useAskDraft` instead.
   const chatsForDomain = useMemo(
     () => visibleIds.map((id) => buildChat(entities, id, EMPTY_DRAFTS)).filter((c): c is ChatSession => Boolean(c)),
     [visibleIds, entities],
@@ -868,6 +872,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   ])
 
   const uiValue = useMemo<Ui | null>(() => {
+    // Gate on `currentUserId` (stable) rather than the `currentUser` object -- that object
+    // is rebuilt whenever `workspace.members` changes, including every presence tick.
+    // Composer hosts (`Chat`, `ContextPanel`) subscribe only to UiContext, so this memo
+    // must stay referentially stable across presence or those hosts would recreate the
+    // slotted composer elements.
     if (boot.status !== 'ready' || !currentUserId || !currentUser) return null
     return {
       taskId: ui.taskId,
@@ -880,8 +889,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       toasts: ui.toasts,
       activeChatId: ui.activeChatId,
       splitChatIds: ui.splitChatIds,
+      dispatch: stableDispatch,
+      send: stableSend,
+      ask: stableAsk,
     }
-  }, [boot.status, currentUserId, currentUser, ui])
+  }, [boot.status, currentUserId, Boolean(currentUser), ui, stableDispatch, stableSend, stableAsk])
 
   if (!domainValue || !uiValue) {
     const screen: Exclude<LoadState, { status: 'ready' }> =
@@ -922,10 +934,10 @@ export function useUi(): Ui {
 }
 
 /** Domain + UI merged: the full `Store` shape every other view still reads. Reattaches real
- * chat drafts from `UiContext` onto `Domain.chats` (which is built with an empty draft map,
- * see `chatsForDomain`) so `Chat`/`ChatTabs`/`ContextPanel` keep seeing live drafts. A
- * `useWorkspace()` consumer still re-renders on every draft edit this cut -- narrowing that
- * further is 7.7, not 7.6. */
+ * chat drafts from ComposerContext onto `Domain.chats` (which is built with an empty draft
+ * map, see `chatsForDomain`) so `ChatTabs` and other `useWorkspace()` callers keep seeing
+ * live drafts. A `useWorkspace()` consumer still re-renders on every draft edit this cut --
+ * `Chat` / `ContextPanel` no longer go through this merge for drafts. */
 export function useWorkspace(): Store {
   const domain = useDomain()
   const ui = useUi()

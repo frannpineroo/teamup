@@ -1,15 +1,21 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { displayName, memberCaption, relativeTime } from '../lib/names'
 import { useAskDraft, useComposerFocus } from '../store/composer'
-import { focusTitle, messagesFor, useDomain, useUi, type Dispatch } from '../store/workspace'
-import type { Focus, PromptKind } from '../types'
+import { focusTitle, messagesFor, useDomain, useUi } from '../store/workspace'
 
-// 7.7: the panel's own render (thread, header, file/member side blocks) uses only
-// `useDomain()`/`useUi()`, so it re-renders on presence (it needs `workspace` for member
-// names) but never on a draft edit. Only the extracted `AskComposer` below reads
-// ComposerContext, and it never subscribes to Domain/Ui -- so presence updates never
-// re-render it either.
+/** Nested-tree probe for corte 7.7 presence isolation (see workspace.test.tsx). */
+export const askComposerRenderCount = { current: 0 }
+
+// 7.7: `ContextPanel` creates `<AskComposer />` without subscribing to DomainContext,
+// then slots it into an inner frame that uses `useDomain()`/`useUi()`. Presence
+// re-renders the frame, not this wrapper, so the composer element identity stays
+// stable (no `React.memo` -- that is corte 7.8).
 export function ContextPanel() {
+  const composer = <AskComposer />
+  return <ContextPanelFrame>{composer}</ContextPanelFrame>
+}
+
+function ContextPanelFrame({ children }: { children: ReactNode }) {
   const domain = useDomain()
   const ui = useUi()
   const activeChatId = ui.activeChatId ?? domain.chats[0]?.id ?? ''
@@ -21,8 +27,8 @@ export function ContextPanel() {
     activeChatId,
   })
   const title = focusTitle({ focus: ui.focus, workspace: domain.workspace })
-  const { workspace, openFile, openTask, openMember, openPr, dispatch, send, ask } = domain
-  const { focus, prompt } = ui
+  const { workspace, openFile, openTask, openMember, openPr } = domain
+  const { focus } = ui
 
   const contextLine =
     focus.type === 'task'
@@ -110,29 +116,18 @@ export function ContextPanel() {
         })}
       </div>
 
-      <AskComposer focus={focus} prompt={prompt} dispatch={dispatch} send={send} ask={ask} />
+      {children}
     </aside>
   )
 }
 
-/** The only piece of `ContextPanel` that reads ComposerContext (`useAskDraft`,
- * `useComposerFocus`). It never calls `useDomain()`/`useUi()`/`useWorkspace()`, so a
- * presence update -- which only changes `DomainContext`'s `workspace` -- never re-renders
- * it. `focus`/`prompt`/`dispatch`/`send`/`ask` come in as props from `ContextPanel`, which
- * does re-render on presence (it needs `workspace` for the thread/side blocks). */
-function AskComposer({
-  focus,
-  prompt,
-  dispatch,
-  send,
-  ask,
-}: {
-  focus: Focus
-  prompt: PromptKind | null
-  dispatch: Dispatch
-  send: (body: string) => void
-  ask: (body: string, agentId?: string) => void
-}) {
+/** Textarea composer: ComposerContext (`useAskDraft` / `useComposerFocus`) plus `useUi()`
+ * for `focus`/`prompt`/`dispatch`/`send`/`ask`. Never `useDomain()`, so a presence-driven
+ * DomainContext rebuild cannot re-invoke this function when `ContextPanel` holds the
+ * element identity stable via the children slot. */
+function AskComposer() {
+  askComposerRenderCount.current += 1
+  const { focus, prompt, dispatch, send, ask } = useUi()
   const askDraft = useAskDraft()
   const composerFocus = useComposerFocus()
   const ref = useRef<HTMLTextAreaElement>(null)

@@ -461,30 +461,36 @@ describe('WorkspaceProvider', () => {
     expect(tasksRenders).toBe(tasksRendersAfterBoot)
   })
 
-  // 7.7: a composer consumer (per-pane draft + composer-focus) must not be affected by
-  // presence, because it never reads DomainContext/UiContext -- only ComposerContext.
-  // Rendered as a sibling of `Probe` (not nested under it) for the same reason the 7.6
-  // Sidebar/Overview probes are: a child created fresh by a re-rendering parent would be
-  // re-invoked regardless of its own subscriptions (that cascade is 7.8's job, not 7.7's).
+  // 7.7: the composer must sit nested under a `useDomain()` consumer (ChatPane /
+  // ContextPanel inner frames), matching the real tree -- not as a sibling of `Probe`.
+  // A sibling hook probe only proves ComposerContext isolation; it misses the parent
+  // re-creating `<ChatComposer>` / `<AskComposer>` on every presence tick.
+  // Function-call wrappers keep the 7.6 probe shape on the *hosts*; the exported
+  // counters increment inside the nested composer function bodies themselves.
   it('does not re-render the composer when presence publishes (7.7)', async () => {
     vi.resetModules()
     window.localStorage.clear()
+    Element.prototype.scrollIntoView = vi.fn()
     const { WorkspaceProvider, useWorkspace } = await import('./workspace')
-    const { useChatDraft, useAskDraft, useComposerFocus } = await import('./composer')
+    const { Chat, chatComposerRenderCount } = await import('../views/Chat')
+    const { ContextPanel, askComposerRenderCount } = await import('../components/ContextPanel')
     const { client } = await import('../client')
     let latest: Store | null = null
-    let composerRenders = 0
-    function CountedComposer() {
-      composerRenders += 1
-      useChatDraft('composer-probe-session')
-      useAskDraft()
-      useComposerFocus()
-      return null
+    let chatHostRenders = 0
+    let panelHostRenders = 0
+    function CountedChat() {
+      chatHostRenders += 1
+      return Chat()
+    }
+    function CountedContextPanel() {
+      panelHostRenders += 1
+      return ContextPanel()
     }
     render(
       <WorkspaceProvider>
         <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
-        <CountedComposer />
+        <CountedChat />
+        <CountedContextPanel />
       </WorkspaceProvider>,
     )
 
@@ -492,8 +498,14 @@ describe('WorkspaceProvider', () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 10))
     })
-    const composerRendersAfterBoot = composerRenders
-    expect(composerRendersAfterBoot).toBeGreaterThan(0)
+    const chatHostAfterBoot = chatHostRenders
+    const panelHostAfterBoot = panelHostRenders
+    const chatComposerAfterBoot = chatComposerRenderCount.current
+    const askComposerAfterBoot = askComposerRenderCount.current
+    expect(chatHostAfterBoot).toBeGreaterThan(0)
+    expect(panelHostAfterBoot).toBeGreaterThan(0)
+    expect(chatComposerAfterBoot).toBeGreaterThan(0)
+    expect(askComposerAfterBoot).toBeGreaterThan(0)
 
     // Ruling 10: trigger via `client.publishPresence` directly (MockClient defers
     // `onPresence` with a 0ms timeout); do not rely on the slower peer-simulation interval.
@@ -502,7 +514,10 @@ describe('WorkspaceProvider', () => {
       await new Promise((resolve) => setTimeout(resolve, 10))
     })
 
-    expect(composerRenders).toBe(composerRendersAfterBoot)
+    expect(chatHostRenders).toBe(chatHostAfterBoot)
+    expect(panelHostRenders).toBe(panelHostAfterBoot)
+    expect(chatComposerRenderCount.current).toBe(chatComposerAfterBoot)
+    expect(askComposerRenderCount.current).toBe(askComposerAfterBoot)
   })
 
   // 7.7: two sessions' composers must be mutually isolated -- a single ComposerContext
