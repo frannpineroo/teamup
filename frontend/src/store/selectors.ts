@@ -35,7 +35,12 @@ export type PresenceOverride = { state?: MemberState; activity?: string }
 export type PresenceOverrides = Record<Id, PresenceOverride>
 
 /** Loaded on demand through `GitPort`, keyed by path. Empty until a file is opened. */
-export type GitFileCache = Record<string, { content: string; diff?: ProjectFile['diff'] }>
+export type GitFileEntry =
+  | { status: 'loading' }
+  | { status: 'ready'; content: string; diff?: ProjectFile['diff'] }
+  | { status: 'error'; message: string }
+
+export type GitFileCache = Record<string, GitFileEntry>
 
 export type GitCache = {
   tree: GitFileNode | null
@@ -192,7 +197,7 @@ export function buildProjectFile(
   entities: Entities,
   presence: Record<Id, Presence>,
   path: string,
-  git: { content: string; diff?: ProjectFile['diff'] } | undefined,
+  git: Extract<GitFileEntry, { status: 'ready' }>,
 ): ProjectFile {
   const usedByTaskIds = Object.entries(entities.filesByTask)
     .filter(([, paths]) => paths.includes(path))
@@ -218,12 +223,12 @@ export function buildProjectFile(
 
   return {
     path,
-    content: git?.content ?? '',
+    content: git.content,
     usedByTaskIds,
     modifierId: modifier?.actorId,
     pr: pr?.number,
     activity,
-    diff: git?.diff,
+    diff: git.diff,
     agentNote: lastAgentNote ? { agentId: lastAgentNote.message.authorId, text: lastAgentNote.message.body } : undefined,
   }
 }
@@ -234,7 +239,9 @@ function buildFileContents(
   cache: GitFileCache,
 ): Record<string, ProjectFile> {
   return Object.fromEntries(
-    Object.entries(cache).map(([path, git]) => [path, buildProjectFile(entities, presence, path, git)]),
+    Object.entries(cache)
+      .filter((entry): entry is [string, Extract<GitFileEntry, { status: 'ready' }>] => entry[1].status === 'ready')
+      .map(([path, git]) => [path, buildProjectFile(entities, presence, path, git)]),
   )
 }
 

@@ -694,6 +694,37 @@ button:focus-visible {
 .tree-skeleton i:nth-child(3) { width: 63%; }
 .tree-skeleton i:nth-child(4) { width: 40%; }
 
+.code-state {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 8px 0;
+  color: var(--text-3);
+}
+
+.code-state p {
+  margin: 0;
+}
+
+.code-skeleton {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+
+.code-skeleton i {
+  display: block;
+  height: 10px;
+  border-radius: 4px;
+  background: var(--bg-2);
+}
+
+.code-skeleton i:nth-child(1) { width: 88%; }
+.code-skeleton i:nth-child(2) { width: 72%; }
+.code-skeleton i:nth-child(3) { width: 94%; }
+.code-skeleton i:nth-child(4) { width: 61%; }
+.code-skeleton i:nth-child(5) { width: 80%; }
+
 .code-view {
   padding: 16px 18px 28px;
   min-width: 0;

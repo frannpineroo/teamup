@@ -4,8 +4,9 @@ import { useWorkspace } from '../store/workspace'
 import type { FileNode } from '../types'
 
 export function Project() {
-  const { workspace, filePath, openFile, dispatch, toast, gitTree, reloadGitTree } = useWorkspace()
-  const file = filePath ? workspace.fileContents[filePath] : undefined
+  const { workspace, filePath, openFile, dispatch, toast, gitTree, reloadGitTree, gitFiles, reloadGitFile } = useWorkspace()
+  const fileEntry = filePath ? gitFiles[filePath] : undefined
+  const file = filePath && fileEntry?.status === 'ready' ? workspace.fileContents[filePath] : undefined
   const agent = file?.agentNote
     ? workspace.members.find((m) => m.id === file.agentNote!.agentId)
     : undefined
@@ -39,8 +40,29 @@ export function Project() {
         )}
       </div>
       <div className="code-view">
-        {!file && (
+        {!filePath && (
           <div className="empty">Select a file to inspect it in context. This is not an editor.</div>
+        )}
+        {filePath && (fileEntry?.status === 'loading' || !fileEntry) && (
+          <div className="code-state" role="status">
+            Loading file…
+            <div className="code-skeleton" aria-hidden>
+              <i />
+              <i />
+              <i />
+              <i />
+              <i />
+            </div>
+          </div>
+        )}
+        {filePath && fileEntry?.status === 'error' && (
+          <div className="code-state" role="alert">
+            <p>Could not load file</p>
+            <p>{fileEntry.message}</p>
+            <button className="btn primary" type="button" onClick={() => reloadGitFile(filePath)}>
+              Retry
+            </button>
+          </div>
         )}
         {file && (
           <>

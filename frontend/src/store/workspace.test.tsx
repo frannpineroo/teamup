@@ -200,4 +200,84 @@ describe('WorkspaceProvider', () => {
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.getByRole('button', { name: /src/ })).toBeTruthy()
   })
+
+  it('does not treat a loading or failed git file as empty content', async () => {
+    vi.resetModules()
+    window.localStorage.clear()
+    const { client } = await import('../client')
+    vi.spyOn(client.git, 'file').mockImplementation(() => new Promise(() => {}))
+    vi.spyOn(client.git, 'diff').mockImplementation(() => new Promise(() => {}))
+    const { WorkspaceProvider, useWorkspace } = await import('./workspace')
+    const { Project } = await import('../views/Project')
+    let latest: Store | null = null
+    render(
+      <WorkspaceProvider>
+        <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
+        <Project />
+      </WorkspaceProvider>,
+    )
+
+    await waitFor(() => expect(latest).not.toBeNull())
+    await waitFor(() => expect(latest!.gitTree.status).toBe('ready'))
+    expect(screen.getByText('Select a file to inspect it in context. This is not an editor.')).toBeTruthy()
+
+    const path = 'src/payments/payment.service.ts'
+    await act(async () => {
+      latest!.openFile(path)
+    })
+    await waitFor(() => expect(latest!.gitFiles[path]?.status).toBe('loading'))
+    expect(latest!.workspace.fileContents[path]).toBeUndefined()
+    expect((await screen.findByRole('status')).textContent).toContain('Loading file…')
+    expect(screen.queryByText('Select a file to inspect it in context. This is not an editor.')).toBeNull()
+  })
+
+  it('retries git.file without clobbering other cached paths', async () => {
+    vi.resetModules()
+    window.localStorage.clear()
+    const { client } = await import('../client')
+    const fileSpy = vi.spyOn(client.git, 'file')
+    const diffSpy = vi.spyOn(client.git, 'diff')
+    fileSpy.mockRejectedValueOnce(new Error('file unavailable'))
+    const { WorkspaceProvider, useWorkspace } = await import('./workspace')
+    const { Project } = await import('../views/Project')
+    let latest: Store | null = null
+    render(
+      <WorkspaceProvider>
+        <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
+        <Project />
+      </WorkspaceProvider>,
+    )
+
+    await waitFor(() => expect(latest).not.toBeNull())
+    await waitFor(() => expect(latest!.gitTree.status).toBe('ready'))
+
+    const broken = 'src/payments/payment.service.ts'
+    const other = 'src/auth/auth.service.ts'
+    await act(async () => {
+      latest!.openFile(broken)
+    })
+    await waitFor(() => expect(latest!.gitFiles[broken]?.status).toBe('error'))
+    expect(latest!.workspace.fileContents[broken]).toBeUndefined()
+    expect(screen.getByRole('alert').textContent).toContain('file unavailable')
+
+    await act(async () => {
+      latest!.openFile(other)
+    })
+    await waitFor(() => expect(latest!.gitFiles[other]?.status).toBe('ready'))
+    expect(latest!.gitFiles[broken]?.status).toBe('error')
+    expect(latest!.workspace.fileContents[other]?.content).not.toBe('')
+    expect(latest!.workspace.fileContents[broken]).toBeUndefined()
+
+    const fileCalls = fileSpy.mock.calls.length
+    const diffCalls = diffSpy.mock.calls.length
+    await act(async () => {
+      latest!.reloadGitFile(broken)
+    })
+    await waitFor(() => expect(latest!.gitFiles[broken]?.status).toBe('ready'))
+    expect(fileSpy.mock.calls.length).toBe(fileCalls + 1)
+    expect(diffSpy.mock.calls.length).toBe(diffCalls + 1)
+    expect(latest!.gitFiles[other]?.status).toBe('ready')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(latest!.workspace.fileContents[broken]?.content).not.toBe('')
+  })
 })

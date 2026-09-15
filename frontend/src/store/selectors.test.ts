@@ -94,14 +94,22 @@ describe('buildProjectFile', () => {
   it('flags which tasks reference a file', () => {
     const { entities, presence } = setup()
     const [taskId, paths] = Object.entries(entities.filesByTask).find(([, p]) => p.length > 0)!
-    const file = buildProjectFile(entities, presence, paths[0], { content: 'x' })
+    const file = buildProjectFile(entities, presence, paths[0], { status: 'ready', content: 'x' })
     expect(file.usedByTaskIds).toContain(taskId)
   })
 
-  it('falls back to empty content when git has nothing cached yet', () => {
+  it('omits loading and error git entries from fileContents', () => {
     const { entities, presence } = setup()
-    const file = buildProjectFile(entities, presence, 'src/does/not/exist.ts', undefined)
-    expect(file.content).toBe('')
-    expect(file.usedByTaskIds).toEqual([])
+    const ws = buildWorkspace(entities, presence, {}, {
+      tree: null,
+      files: {
+        'src/loading.ts': { status: 'loading' },
+        'src/broken.ts': { status: 'error', message: 'file unavailable' },
+        'src/ready.ts': { status: 'ready', content: 'hello' },
+      },
+    })
+    expect(ws.fileContents['src/loading.ts']).toBeUndefined()
+    expect(ws.fileContents['src/broken.ts']).toBeUndefined()
+    expect(ws.fileContents['src/ready.ts']?.content).toBe('hello')
   })
 })

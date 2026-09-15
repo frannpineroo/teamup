@@ -153,6 +153,8 @@ type Store = {
   ask: (body: string, agentId?: string) => void
   gitTree: LoadState
   reloadGitTree: () => void
+  gitFiles: GitFileCache
+  reloadGitFile: (path: string) => void
 }
 
 const Ctx = createContext<Store | null>(null)
@@ -240,6 +242,30 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const unsubscribeRef = useRef<(() => void) | null>(null)
   const bootGenRef = useRef(0)
   const treeGenRef = useRef(0)
+
+  const reloadGitFile = useCallback((path: string) => {
+    setGitFiles((prev) => ({ ...prev, [path]: { status: 'loading' } }))
+    Promise.all([client.git.file(path), client.git.diff(path)])
+      .then(([file, diff]) => {
+        setGitFiles((prev) => ({
+          ...prev,
+          [path]: {
+            status: 'ready',
+            content: file.content,
+            diff: diff.length ? diff.map((d) => ({ type: d.type, text: d.text })) : undefined,
+          },
+        }))
+      })
+      .catch((err) => {
+        setGitFiles((prev) => ({
+          ...prev,
+          [path]: {
+            status: 'error',
+            message: err instanceof Error && err.message ? err.message : 'Could not load file',
+          },
+        }))
+      })
+  }, [])
 
   const reloadGitTree = useCallback(() => {
     const gen = ++treeGenRef.current
@@ -431,18 +457,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   function openFile(path: string) {
     setUi((prev) => ({ ...prev, view: 'project', filePath: path, focus: { type: 'file', path }, paletteOpen: false, prompt: null }))
-    if (!gitFiles[path]) {
-      Promise.all([client.git.file(path), client.git.diff(path)])
-        .then(([file, diff]) => {
-          setGitFiles((prev) => ({
-            ...prev,
-            [path]: { content: file.content, diff: diff.length ? diff.map((d) => ({ type: d.type, text: d.text })) : undefined },
-          }))
-        })
-        .catch(() => {
-          setGitFiles((prev) => ({ ...prev, [path]: { content: '' } }))
-        })
-    }
+    if (!gitFiles[path]) reloadGitFile(path)
   }
 
   function openMember(id: string) {
@@ -746,12 +761,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       ask,
       gitTree: gitTreeState,
       reloadGitTree,
+      gitFiles,
+      reloadGitFile,
     }
     // The functions above close over `ui`/`entities`/`presence` freshly on every render, so
     // they are intentionally omitted from the dependency list -- including them would just
     // recompute `value` on every render anyway, which the state fields already do.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [boot.status, currentUserId, currentUser, workspace, chats, ui, entities.org.licenseKind, gitTreeState, reloadGitTree])
+  }, [boot.status, currentUserId, currentUser, workspace, chats, ui, entities.org.licenseKind, gitTreeState, reloadGitTree, gitFiles, reloadGitFile])
 
   if (!value) {
     const screen: Exclude<LoadState, { status: 'ready' }> =

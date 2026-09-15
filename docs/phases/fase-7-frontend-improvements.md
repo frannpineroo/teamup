@@ -144,9 +144,9 @@ error + Reintentar en el visor; el empty state de “Select a file…” solo si
   error no es content `''`.
 
 **Hecho cuando:**
-- [ ] Archivo seleccionado es carga, contenido o error — nunca los tres ambiguos.
-- [ ] Reintentar vuelve a pedir `git.file` + `git.diff` de ese path.
-- [ ] Un archivo que falla no pisa el cache de otros paths.
+- [x] Archivo seleccionado es carga, contenido o error — nunca los tres ambiguos.
+- [x] Reintentar vuelve a pedir `git.file` + `git.diff` de ese path.
+- [x] Un archivo que falla no pisa el cache de otros paths.
 
 **No hacer acá:** cancelación/dedup de requests (eso es P2, corte 7.15), highlight bajo
 demanda.
