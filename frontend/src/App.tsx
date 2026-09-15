@@ -1,3 +1,4 @@
+import type { ConnectionStatus } from './client/types'
 import { ChatTabs } from './components/ChatTabs'
 import { ContextPanel } from './components/ContextPanel'
 import { Overlays } from './components/Overlays'
@@ -11,8 +12,16 @@ import { Project } from './views/Project'
 import { Tasks } from './views/Tasks'
 import { Team } from './views/Team'
 
+const CONNECTION_LABEL: Record<ConnectionStatus, string> = {
+  live: 'Live',
+  offline: 'Offline',
+  connecting: 'Reconnecting',
+  error: 'Error',
+  syncing: 'Syncing',
+}
+
 export default function App() {
-  const { view, workspace, focus, openView, currentUser, dispatch, taskId, filePath } = useWorkspace()
+  const { view, workspace, focus, openView, currentUser, dispatch, taskId, filePath, connection } = useWorkspace()
   const task = taskId ? workspace.tasks.find((t) => t.id === taskId) : undefined
   const focusedMember = focus.type === 'member' ? workspace.members.find((m) => m.id === focus.id) : undefined
   const crumb =
@@ -61,6 +70,14 @@ export default function App() {
           </nav>
         )}
         <div className="title-actions">
+          <span
+            className={`connection-chip connection-chip-${connection}`}
+            data-testid="connection"
+            data-status={connection}
+          >
+            <i className="connection-dot" aria-hidden />
+            {CONNECTION_LABEL[connection]}
+          </span>
           {view === 'chat' && (
             <button
               className="kbd-btn"

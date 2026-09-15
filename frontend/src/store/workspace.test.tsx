@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ConnectionStatus, SubscriptionHandlers } from '../client/types'
 import type { useWorkspace as UseWorkspace } from './workspace'
 
 /**
@@ -279,5 +280,70 @@ describe('WorkspaceProvider', () => {
     expect(latest!.gitFiles[other]?.status).toBe('ready')
     expect(screen.queryByRole('alert')).toBeNull()
     expect(latest!.workspace.fileContents[broken]?.content).not.toBe('')
+  })
+
+  it('exposes connection live after subscribe and shows the titlebar chip', async () => {
+    vi.resetModules()
+    window.localStorage.clear()
+    const { WorkspaceProvider, useWorkspace } = await import('./workspace')
+    const { default: App } = await import('../App')
+    let latest: Store | null = null
+    render(
+      <WorkspaceProvider>
+        <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
+        <App />
+      </WorkspaceProvider>,
+    )
+
+    await waitFor(() => expect(latest).not.toBeNull())
+    expect(latest!.connection).toBe('live')
+    expect(screen.getByTestId('connection').textContent).toBe('Live')
+  })
+
+  it('updates the titlebar chip on onStatus without unmounting the workspace', async () => {
+    vi.resetModules()
+    window.localStorage.clear()
+    const { client } = await import('../client')
+    const origSubscribe = client.subscribe.bind(client)
+    let handlers: SubscriptionHandlers | undefined
+    vi.spyOn(client, 'subscribe').mockImplementation((workspaceId, next) => {
+      handlers = next
+      return origSubscribe(workspaceId, next)
+    })
+    const { WorkspaceProvider, useWorkspace } = await import('./workspace')
+    const { default: App } = await import('../App')
+    let latest: Store | null = null
+    render(
+      <WorkspaceProvider>
+        <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
+        <App />
+      </WorkspaceProvider>,
+    )
+
+    await waitFor(() => expect(latest).not.toBeNull())
+    expect(handlers).toBeDefined()
+    const name = latest!.workspace.name
+    const taskCount = latest!.workspace.tasks.length
+    expect(latest!.connection).toBe('live')
+
+    const labels: [ConnectionStatus, string][] = [
+      ['offline', 'Offline'],
+      ['connecting', 'Reconnecting'],
+      ['error', 'Error'],
+      ['syncing', 'Syncing'],
+      ['live', 'Live'],
+    ]
+    for (const [status, label] of labels) {
+      await act(async () => {
+        handlers!.onStatus(status)
+      })
+      expect(latest!.connection).toBe(status)
+      expect(screen.getByTestId('connection').textContent).toBe(label)
+      expect(screen.getByTestId('workspace-name').textContent).toBe(name)
+      expect(latest!.workspace.name).toBe(name)
+      expect(latest!.workspace.tasks.length).toBe(taskCount)
+      expect(screen.queryByText('Loading workspace…')).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+    }
   })
 })

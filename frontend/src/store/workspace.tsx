@@ -10,7 +10,7 @@ import {
 } from 'react'
 import { BootScreen } from '../components/BootScreen'
 import { client } from '../client'
-import type { GitFileNode } from '../client/types'
+import type { ConnectionStatus, GitFileNode } from '../client/types'
 import { applyOps } from '../domain/apply'
 import { localId, makeOp, type AnyOp, type OpAuthor } from '../domain/ops'
 import { fromSnapshot } from '../domain/snapshot'
@@ -155,6 +155,7 @@ type Store = {
   reloadGitTree: () => void
   gitFiles: GitFileCache
   reloadGitFile: (path: string) => void
+  connection: ConnectionStatus
 }
 
 const Ctx = createContext<Store | null>(null)
@@ -232,6 +233,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [gitTree, setGitTree] = useState<GitFileNode | null>(null)
   const [gitTreeState, setGitTreeState] = useState<LoadState>({ status: 'loading' })
   const [gitFiles, setGitFiles] = useState<GitFileCache>({})
+  const [connection, setConnection] = useState<ConnectionStatus>('connecting')
   const [ui, setUi] = useState<UiState>(initialUi)
 
   const workspaceIdRef = useRef<Id | null>(null)
@@ -327,7 +329,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           // No UI surfaces typing yet (that is phase 5); the handler still has to exist to
           // satisfy the port.
           onTyping: () => {},
-          onStatus: () => {},
+          onStatus: (status) => {
+            setConnection(status)
+          },
           onResync: () => {
             client.snapshot(workspaceId).then((fresh) => {
               lastSeqRef.current = fresh.seq
@@ -763,12 +767,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       reloadGitTree,
       gitFiles,
       reloadGitFile,
+      connection,
     }
     // The functions above close over `ui`/`entities`/`presence` freshly on every render, so
     // they are intentionally omitted from the dependency list -- including them would just
     // recompute `value` on every render anyway, which the state fields already do.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [boot.status, currentUserId, currentUser, workspace, chats, ui, entities.org.licenseKind, gitTreeState, reloadGitTree, gitFiles, reloadGitFile])
+  }, [boot.status, currentUserId, currentUser, workspace, chats, ui, entities.org.licenseKind, gitTreeState, reloadGitTree, gitFiles, reloadGitFile, connection])
 
   if (!value) {
     const screen: Exclude<LoadState, { status: 'ready' }> =
