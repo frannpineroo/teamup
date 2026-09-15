@@ -196,10 +196,12 @@ usando hooks; lo que cambia es *qué* hook. Migrar vista por vista, no un big-ba
 `Sidebar` al despachar `set-chat-draft`.
 
 **Hecho cuando:**
-- [ ] Hay un test rojo (o un probe documentado) que demuestra: draft → Sidebar render.
-- [ ] Ningún cambio de comportamiento de producto.
+- [x] Hay un test rojo (o un probe documentado) que demuestra: draft → Sidebar render.
+- [x] Ningún cambio de comportamiento de producto.
 
-Este corte es el baseline. Sin él no se sabe si 7.6 sirvió.
+Este corte es el baseline. Sin él no se sabe si 7.6 sirvió. Probe: test
+`re-renders Sidebar when set-chat-draft fires (7.5 baseline; 7.6 inverts this)`
+en `frontend/src/store/workspace.test.tsx` (green: el recuento sube; 7.6 lo invierte).
 
 ### Corte 7.6 — Contexto de dominio vs contexto de UI
 

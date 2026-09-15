@@ -346,4 +346,48 @@ describe('WorkspaceProvider', () => {
       expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
     }
   })
+
+  // useWorkspace consumers (product): App, Sidebar, ChatTabs, ContextPanel, Overlays,
+  // Overview, Chat (+ ChatPane), Tasks, Project, Team, Activity, TaskDetail.
+  // Store stays in workspace.tsx — extracting it to types.ts would not help this
+  // baseline (no context split yet; that is corte 7.6).
+  it('re-renders Sidebar when set-chat-draft fires (7.5 baseline; 7.6 inverts this)', async () => {
+    vi.resetModules()
+    window.localStorage.clear()
+    const { WorkspaceProvider, useWorkspace } = await import('./workspace')
+    const { Sidebar } = await import('../components/Sidebar')
+    let latest: Store | null = null
+    let sidebarRenders = 0
+    // Invoke Sidebar as a function so its useWorkspace subscription lives on this
+    // probe. A <Sidebar /> child would re-render on context changes without the
+    // wrapper noticing; Profiler onRender also misses that update in this tree.
+    function CountedSidebar() {
+      sidebarRenders += 1
+      return Sidebar()
+    }
+    render(
+      <WorkspaceProvider>
+        <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
+        <CountedSidebar />
+      </WorkspaceProvider>,
+    )
+
+    await waitFor(() => expect(latest).not.toBeNull())
+    expect(screen.getByRole('navigation')).toBeTruthy()
+    const rendersAfterBoot = sidebarRenders
+    expect(rendersAfterBoot).toBeGreaterThan(0)
+
+    const sessionId = latest!.activeChatId || 'baseline-chat'
+    await act(() => {
+      latest!.dispatch({
+        type: 'set-chat-draft',
+        sessionId,
+        text: 'draft should re-render Sidebar',
+      })
+    })
+
+    // Today chatDrafts live on the same context value Sidebar reads. 7.6 should
+    // change this to `toBe(rendersAfterBoot)` once Sidebar is off that value.
+    expect(sidebarRenders).toBeGreaterThan(rendersAfterBoot)
+  })
 })
