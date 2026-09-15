@@ -25,7 +25,7 @@ are normative. Every implementation follows them; see `AGENTS.md`.
 ```bash
 cd frontend
 npm install
-npm run dev          # http://localhost:3000, proxies /v1 to the server on :8787
+npm run dev          # http://localhost:5173, proxies /v1 to the server on :8787
 npm test -- --run
 npm run lint
 npm run build
