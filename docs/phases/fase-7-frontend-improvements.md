@@ -167,10 +167,10 @@ en pantalla (no volver a BootScreen).
   comprobar que el workspace sigue mounted y el chip cambia.
 
 **Hecho cuando:**
-- [ ] Titlebar muestra conexión (texto, no solo color): p.ej. En vivo / Sin conexión /
+- [x] Titlebar muestra conexión (texto, no solo color): p.ej. En vivo / Sin conexión /
       Reconectando / Error.
-- [ ] Offline no desmonta `App` ni borra `entities`.
-- [ ] `onResync` existente sigue funcionando; no mezclar resync con BootScreen.
+- [x] Offline no desmonta `App` ni borra `entities`.
+- [x] `onResync` existente sigue funcionando; no mezclar resync con BootScreen.
 
 **No hacer acá:** reconexión real de WebSocket (fase 4). El mock puede exponer un helper
 de test para disparar `onStatus` si hace falta; no simular red de verdad.
