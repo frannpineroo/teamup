@@ -114,9 +114,9 @@ error + Reintentar en el panel del árbol, no un árbol vacío.
   y tree en error (el más chico que falle de verdad).
 
 **Hecho cuando:**
-- [ ] Tree en vuelo ≠ tree vacío ≠ tree con error.
-- [ ] Reintentar pide `git.tree()` de nuevo sin rehacer el snapshot.
-- [ ] El resto de la app (tareas, chat) sigue usable si el tree falló.
+- [x] Tree en vuelo ≠ tree vacío ≠ tree con error.
+- [x] Reintentar pide `git.tree()` de nuevo sin rehacer el snapshot.
+- [x] El resto de la app (tareas, chat) sigue usable si el tree falló.
 
 **No hacer acá:** carga de archivo puntual, virtualización del árbol.
 

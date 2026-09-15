@@ -151,6 +151,8 @@ type Store = {
   toast: (text: string) => void
   send: (body: string) => void
   ask: (body: string, agentId?: string) => void
+  gitTree: LoadState
+  reloadGitTree: () => void
 }
 
 const Ctx = createContext<Store | null>(null)
@@ -226,6 +228,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [currentUserId, setCurrentUserId] = useState<Id | null>(null)
   const [boot, setBoot] = useState<LoadState>({ status: 'loading' })
   const [gitTree, setGitTree] = useState<GitFileNode | null>(null)
+  const [gitTreeState, setGitTreeState] = useState<LoadState>({ status: 'loading' })
   const [gitFiles, setGitFiles] = useState<GitFileCache>({})
   const [ui, setUi] = useState<UiState>(initialUi)
 
@@ -236,6 +239,26 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const cancelledRef = useRef(false)
   const unsubscribeRef = useRef<(() => void) | null>(null)
   const bootGenRef = useRef(0)
+  const treeGenRef = useRef(0)
+
+  const reloadGitTree = useCallback(() => {
+    const gen = ++treeGenRef.current
+    setGitTreeState({ status: 'loading' })
+    client.git
+      .tree()
+      .then((tree) => {
+        if (cancelledRef.current || gen !== treeGenRef.current) return
+        setGitTree(tree)
+        setGitTreeState({ status: 'ready' })
+      })
+      .catch((err) => {
+        if (cancelledRef.current || gen !== treeGenRef.current) return
+        setGitTreeState({
+          status: 'error',
+          message: err instanceof Error && err.message ? err.message : 'Could not load files',
+        })
+      })
+  }, [])
 
   // --- bootstrap: sign in, load the snapshot, subscribe, load the git tree --------------
   const startBoot = useCallback(() => {
@@ -287,9 +310,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           },
         })
 
-        client.git.tree().then((tree) => {
-          if (!cancelledRef.current && gen === bootGenRef.current) setGitTree(tree)
-        })
+        reloadGitTree()
         client.git.head().then((sha) => {
           if (!cancelledRef.current && gen === bootGenRef.current) headShaRef.current = sha
         })
@@ -302,7 +323,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         })
       }
     })()
-  }, [])
+  }, [reloadGitTree])
 
   useEffect(() => {
     cancelledRef.current = false
@@ -723,12 +744,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       toast,
       send,
       ask,
+      gitTree: gitTreeState,
+      reloadGitTree,
     }
     // The functions above close over `ui`/`entities`/`presence` freshly on every render, so
     // they are intentionally omitted from the dependency list -- including them would just
     // recompute `value` on every render anyway, which the state fields already do.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [boot.status, currentUserId, currentUser, workspace, chats, ui, entities.org.licenseKind])
+  }, [boot.status, currentUserId, currentUser, workspace, chats, ui, entities.org.licenseKind, gitTreeState, reloadGitTree])
 
   if (!value) {
     const screen: Exclude<LoadState, { status: 'ready' }> =

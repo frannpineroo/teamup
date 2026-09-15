@@ -664,6 +664,36 @@ button:focus-visible {
 .tree .pad-2 { padding-left: 28px; }
 .tree .pad-3 { padding-left: 40px; }
 
+.tree-state {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 8px 6px;
+  color: var(--text-3);
+}
+
+.tree-state p {
+  margin: 0;
+}
+
+.tree-skeleton {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+
+.tree-skeleton i {
+  display: block;
+  height: 10px;
+  border-radius: 4px;
+  background: var(--bg-2);
+}
+
+.tree-skeleton i:nth-child(1) { width: 72%; }
+.tree-skeleton i:nth-child(2) { width: 54%; }
+.tree-skeleton i:nth-child(3) { width: 63%; }
+.tree-skeleton i:nth-child(4) { width: 40%; }
+
 .code-view {
   padding: 16px 18px 28px;
   min-width: 0;

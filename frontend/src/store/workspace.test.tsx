@@ -132,4 +132,72 @@ describe('WorkspaceProvider', () => {
     await waitFor(() => expect(ctx.store.workspace.projectThread.length).toBe(before + 1))
     expect(ctx.store.workspace.projectThread.at(-1)?.body).toBe('hello from a test')
   })
+
+  it('distinguishes a loading git tree from an empty git tree', async () => {
+    vi.resetModules()
+    window.localStorage.clear()
+    const { client } = await import('../client')
+    let resolveTree!: (node: { name: string; path: string; kind: 'dir'; children: [] }) => void
+    vi.spyOn(client.git, 'tree').mockImplementation(
+      () => new Promise((resolve) => {
+        resolveTree = resolve
+      }),
+    )
+    const { WorkspaceProvider, useWorkspace } = await import('./workspace')
+    const { Project } = await import('../views/Project')
+    let latest: Store | null = null
+    render(
+      <WorkspaceProvider>
+        <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
+        <Project />
+      </WorkspaceProvider>,
+    )
+
+    await waitFor(() => expect(latest).not.toBeNull())
+    expect(latest!.gitTree.status).toBe('loading')
+    expect(latest!.workspace.tasks.length).toBeGreaterThan(0)
+    expect((await screen.findByRole('status')).textContent).toContain('Loading files…')
+    expect(screen.queryByRole('button', { name: /src/ })).toBeNull()
+
+    await act(async () => {
+      resolveTree({ name: '', path: '', kind: 'dir', children: [] })
+    })
+    await waitFor(() => expect(latest!.gitTree.status).toBe('ready'))
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByRole('button', { name: /src/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+  })
+
+  it('retries git.tree without snapshot when the tree fails', async () => {
+    vi.resetModules()
+    window.localStorage.clear()
+    const { client } = await import('../client')
+    const snapshot = vi.spyOn(client, 'snapshot')
+    vi.spyOn(client.git, 'tree').mockRejectedValueOnce(new Error('tree unavailable'))
+    const { WorkspaceProvider, useWorkspace } = await import('./workspace')
+    const { Project } = await import('../views/Project')
+    let latest: Store | null = null
+    render(
+      <WorkspaceProvider>
+        <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
+        <Project />
+      </WorkspaceProvider>,
+    )
+
+    await waitFor(() => expect(latest).not.toBeNull())
+    expect(latest!.workspace.tasks.length).toBeGreaterThan(0)
+    await waitFor(() => expect(latest!.gitTree.status).toBe('error'))
+    expect(screen.getByRole('alert').textContent).toContain('tree unavailable')
+    expect(screen.queryByRole('button', { name: /src/ })).toBeNull()
+
+    const snapshotCalls = snapshot.mock.calls.length
+    await act(async () => {
+      screen.getByRole('button', { name: 'Retry' }).click()
+    })
+    await waitFor(() => expect(latest!.gitTree.status).toBe('ready'))
+    expect(snapshot.mock.calls.length).toBe(snapshotCalls)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('button', { name: /src/ })).toBeTruthy()
+  })
 })

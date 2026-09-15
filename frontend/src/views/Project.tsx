@@ -4,7 +4,7 @@ import { useWorkspace } from '../store/workspace'
 import type { FileNode } from '../types'
 
 export function Project() {
-  const { workspace, filePath, openFile, dispatch, toast } = useWorkspace()
+  const { workspace, filePath, openFile, dispatch, toast, gitTree, reloadGitTree } = useWorkspace()
   const file = filePath ? workspace.fileContents[filePath] : undefined
   const agent = file?.agentNote
     ? workspace.members.find((m) => m.id === file.agentNote!.agentId)
@@ -14,7 +14,29 @@ export function Project() {
     <div className="tree-wrap">
       <div className="tree">
         <h2>Project</h2>
-        <Tree node={workspace.files} depth={0} selected={filePath} onOpen={openFile} />
+        {gitTree.status === 'loading' && (
+          <div className="tree-state" role="status">
+            Loading files…
+            <div className="tree-skeleton" aria-hidden>
+              <i />
+              <i />
+              <i />
+              <i />
+            </div>
+          </div>
+        )}
+        {gitTree.status === 'error' && (
+          <div className="tree-state" role="alert">
+            <p>Could not load files</p>
+            <p>{gitTree.message}</p>
+            <button className="btn primary" type="button" onClick={reloadGitTree}>
+              Retry
+            </button>
+          </div>
+        )}
+        {gitTree.status === 'ready' && (
+          <Tree node={workspace.files} depth={0} selected={filePath} onOpen={openFile} />
+        )}
       </div>
       <div className="code-view">
         {!file && (
