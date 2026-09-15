@@ -351,43 +351,62 @@ describe('WorkspaceProvider', () => {
   // Overview, Chat (+ ChatPane), Tasks, Project, Team, Activity, TaskDetail.
   // Store stays in workspace.tsx — extracting it to types.ts would not help this
   // baseline (no context split yet; that is corte 7.6).
-  it('re-renders Sidebar when set-chat-draft fires (7.5 baseline; 7.6 inverts this)', async () => {
+  it('does not re-render Sidebar or Overview when set-chat-draft fires (7.6 inverts the 7.5 baseline)', async () => {
     vi.resetModules()
     window.localStorage.clear()
     const { WorkspaceProvider, useWorkspace } = await import('./workspace')
     const { Sidebar } = await import('../components/Sidebar')
+    const { Overview } = await import('../views/Overview')
     let latest: Store | null = null
     let sidebarRenders = 0
-    // Invoke Sidebar as a function so its useWorkspace subscription lives on this
-    // probe. A <Sidebar /> child would re-render on context changes without the
-    // wrapper noticing; Profiler onRender also misses that update in this tree.
+    let overviewRenders = 0
+    // Invoke Sidebar/Overview as functions so their useDomain/useWorkspace subscription
+    // lives on this probe. A <Sidebar /> child would re-render on context changes without
+    // the wrapper noticing; Profiler onRender also misses that update in this tree. See
+    // task-5-review.md for why `Sidebar()` (not `<Sidebar />` + parent counter) is the
+    // correct probe shape.
     function CountedSidebar() {
       sidebarRenders += 1
       return Sidebar()
+    }
+    function CountedOverview() {
+      overviewRenders += 1
+      return Overview()
     }
     render(
       <WorkspaceProvider>
         <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
         <CountedSidebar />
+        <CountedOverview />
       </WorkspaceProvider>,
     )
 
     await waitFor(() => expect(latest).not.toBeNull())
     expect(screen.getByRole('navigation')).toBeTruthy()
-    const rendersAfterBoot = sidebarRenders
-    expect(rendersAfterBoot).toBeGreaterThan(0)
+    // Boot publishes the local viewer's presence once (`ui.focus` effect), and MockClient
+    // echoes it back through its own 0ms-deferred `emit` (see other tests in this file).
+    // Flush that before taking the baseline so it does not land mid-assertion below and
+    // get mistaken for a re-render caused by `set-chat-draft`.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    })
+    const sidebarRendersAfterBoot = sidebarRenders
+    const overviewRendersAfterBoot = overviewRenders
+    expect(sidebarRendersAfterBoot).toBeGreaterThan(0)
+    expect(overviewRendersAfterBoot).toBeGreaterThan(0)
 
     const sessionId = latest!.activeChatId || 'baseline-chat'
     await act(() => {
       latest!.dispatch({
         type: 'set-chat-draft',
         sessionId,
-        text: 'draft should re-render Sidebar',
+        text: 'draft should not re-render Sidebar or Overview',
       })
     })
 
-    // Today chatDrafts live on the same context value Sidebar reads. 7.6 should
-    // change this to `toBe(rendersAfterBoot)` once Sidebar is off that value.
-    expect(sidebarRenders).toBeGreaterThan(rendersAfterBoot)
+    // 7.6: Sidebar/Overview read `useDomain()`, which does not carry chatDrafts. The
+    // domain context value must not change when only a chat draft changes.
+    expect(sidebarRenders).toBe(sidebarRendersAfterBoot)
+    expect(overviewRenders).toBe(overviewRendersAfterBoot)
   })
 })

@@ -219,8 +219,8 @@ Migrar primero `Sidebar` y `Overview` a un `useDomain()` que **no** se suscribe 
 7.5 que ahora tiene que pasar.
 
 **Hecho cuando:**
-- [ ] El test de 7.5: escribir en chat no re-renderiza `Sidebar` ni `Overview`.
-- [ ] El resto de vistas puede seguir en `useWorkspace()` unificado un corte más.
+- [x] El test de 7.5: escribir en chat no re-renderiza `Sidebar` ni `Overview`.
+- [x] El resto de vistas puede seguir en `useWorkspace()` unificado un corte más.
 
 ### Corte 7.7 — Drafts fuera del valor de dominio
 

@@ -1,10 +1,10 @@
 import { isOnline, isWorkEvent } from '../lib/privacy'
 import { displayName, relativeTime } from '../lib/names'
-import { useWorkspace } from '../store/workspace'
+import { useDomain } from '../store/workspace'
 import { Bar, Presence } from '../components/ui'
 
 export function Overview() {
-  const { workspace, openTask, openMember } = useWorkspace()
+  const { workspace, openTask, openMember } = useDomain()
   const moving = workspace.tasks.filter((t) => t.status === 'in_progress' || t.status === 'review')
   const people = workspace.members.filter((m) => m.kind === 'human')
   const agents = workspace.members.filter((m) => m.kind === 'agent')

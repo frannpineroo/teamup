@@ -80,6 +80,8 @@ export const CHAT_BRANCHES = ['feat/mp-webhooks', 'refactor/payment-service', 'r
 export const CHAT_MCPS = ['GitHub', 'Linear', 'Slack', 'Mercado Pago']
 const MAX_SPLITS = 5
 const DEFAULT_AGENT_FALLBACK = 'payments'
+// Stable reference so `chatsForDomain` never depends on real drafts (see its definition).
+const EMPTY_DRAFTS: Record<string, string> = {}
 
 /** UI-only state: navigation, drafts, ephemeral chrome. None of this is in `entities.md` —
  * it lives on this device only and is never synced. Everything that IS shared data (tasks,
@@ -158,7 +160,66 @@ type Store = {
   connection: ConnectionStatus
 }
 
-const Ctx = createContext<Store | null>(null)
+/** Domain data + domain actions: workspace/chat state sourced from `entities`, plus the
+ * actions that mutate it or navigate between views. Consumers that only need these
+ * (`Sidebar`, `Overview`) do not re-render when a chat draft changes, because none of this
+ * is derived from `ui.chatDrafts` / `ui.askDraft` / `ui.composerFocus`.
+ *
+ * `view` lives here rather than on `UiContext` (plan puts it on UiContext) so `Sidebar` can
+ * highlight the active nav item without subscribing to drafts. 7.7 may peel `view` into a
+ * dedicated nav context if that stops being good enough. */
+type Domain = Pick<
+  Store,
+  | 'workspace'
+  | 'view'
+  | 'currentUserId'
+  | 'currentUser'
+  | 'canViewAllChats'
+  | 'chats'
+  | 'connection'
+  | 'dispatch'
+  | 'openView'
+  | 'openTask'
+  | 'openFile'
+  | 'openMember'
+  | 'openPr'
+  | 'toast'
+  | 'send'
+  | 'ask'
+  | 'gitTree'
+  | 'reloadGitTree'
+  | 'gitFiles'
+  | 'reloadGitFile'
+>
+
+/** UI-only chrome: navigation target details, drafts, ephemeral toasts. Everything here is
+ * expected to change on every keystroke in a composer, so consumers that read it (via
+ * `useWorkspace()`) re-render on every draft edit -- that is unavoidable in this cut and is
+ * the subject of 7.7, not 7.6. */
+type Ui = Pick<
+  Store,
+  | 'taskId'
+  | 'filePath'
+  | 'memberId'
+  | 'focus'
+  | 'taskFilter'
+  | 'paletteOpen'
+  | 'prompt'
+  | 'askDraft'
+  | 'toasts'
+  | 'composerFocus'
+  | 'splitChatIds'
+> & {
+  // `Store.activeChatId` is resolved with a fallback to the first visible chat; the raw UI
+  // selection can still be null right after boot, before that fallback applies.
+  activeChatId: string | null
+  // Reattached onto `Domain.chats` by `useWorkspace()` below. Not exposed on `Domain`, so
+  // `useDomain()` callers (Sidebar, Overview) never see draft edits.
+  chatDrafts: Record<Id, string>
+}
+
+const DomainCtx = createContext<Domain | null>(null)
+const UiCtx = createContext<Ui | null>(null)
 
 // --- thread / agent resolution ------------------------------------------------------------
 // Mirrors the old prototype's `threadOf` + `replyFor`: which conversation does a message in
@@ -223,6 +284,20 @@ function resolveAgentId(
 
 function isParticipant(entities: Entities, threadId: Id, actorId: Id): boolean {
   return (entities.participantsByThread[threadId] ?? []).some((p) => p.actorId === actorId)
+}
+
+/** A stable function identity that always calls the *latest* `fn` passed in on the most
+ * recent render. `dispatch`/`send`/`ask` read `ui`/`entities` directly (not only through
+ * `setUi`'s functional updater) and, between them, touch nearly every field of `ui` -- there
+ * is no small, correct dependency list for `DomainContext`'s memo that would keep them fresh
+ * without re-including `ui` wholesale (defeating the point of splitting `DomainContext` from
+ * `UiContext`). Routing calls through a ref sidesteps that: the identity handed to consumers
+ * never changes, but it always invokes whichever closure was created on the most recent
+ * render, so it is never actually stale. */
+function useStableCallback<Args extends unknown[]>(fn: (...args: Args) => void): (...args: Args) => void {
+  const ref = useRef(fn)
+  ref.current = fn
+  return useCallback((...args: Args) => ref.current(...args), [])
 }
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
@@ -425,9 +500,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     () => buildWorkspace(entities, presence, ui.presenceOverrides, { tree: gitTree, files: gitFiles }),
     [entities, presence, ui.presenceOverrides, gitTree, gitFiles],
   )
-  const chats = useMemo(
-    () => visibleIds.map((id) => buildChat(entities, id, ui.chatDrafts)).filter((c): c is ChatSession => Boolean(c)),
-    [visibleIds, entities, ui.chatDrafts],
+  // Built with a stable, empty draft map so this does not change when `ui.chatDrafts`
+  // changes -- that is exactly what keeps `DomainContext` (and `useDomain()` callers like
+  // Sidebar/Overview) from re-rendering on every keystroke in a composer. `useWorkspace()`
+  // reattaches real drafts from `UiContext` for consumers that need them (Chat, ChatTabs,
+  // ContextPanel).
+  const chatsForDomain = useMemo(
+    () => visibleIds.map((id) => buildChat(entities, id, EMPTY_DRAFTS)).filter((c): c is ChatSession => Boolean(c)),
+    [visibleIds, entities],
   )
   const currentUser = useMemo(
     () => workspace.members.find((m) => m.id === currentUserId) ?? workspace.members[0],
@@ -733,11 +813,64 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  const value = useMemo<Store | null>(() => {
+  // `dispatch`/`send`/`ask` read `ui`/`entities` directly and, between the three of them,
+  // touch nearly every field of `ui` -- see `useStableCallback`'s docstring for why they are
+  // routed through a ref instead of being listed in `domainValue`'s dependency array.
+  const stableDispatch = useStableCallback(dispatch)
+  const stableSend = useStableCallback(send)
+  const stableAsk = useStableCallback(ask)
+
+  const domainValue = useMemo<Domain | null>(() => {
     if (boot.status !== 'ready' || !currentUserId || !currentUser) return null
     return {
       workspace,
       view: ui.view,
+      currentUserId,
+      currentUser,
+      canViewAllChats: entities.org.licenseKind === 'enterprise',
+      chats: chatsForDomain,
+      connection,
+      dispatch: stableDispatch,
+      openView,
+      openTask,
+      openFile,
+      openMember,
+      openPr,
+      toast,
+      send: stableSend,
+      ask: stableAsk,
+      gitTree: gitTreeState,
+      reloadGitTree,
+      gitFiles,
+      reloadGitFile,
+    }
+    // `openView`/`openTask`/`openFile`/`openMember`/`openPr`/`toast` close over `ui`/`entities`
+    // freshly on every render, but each only reads them through `setUi`'s functional updater
+    // (or through `entities`, which is already covered by the `workspace` dependency below) --
+    // so it is safe to recompute this object only when the listed fields actually change,
+    // without also listing every field those functions touch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    boot.status,
+    currentUserId,
+    currentUser,
+    workspace,
+    ui.view,
+    entities.org.licenseKind,
+    chatsForDomain,
+    connection,
+    gitTreeState,
+    reloadGitTree,
+    gitFiles,
+    reloadGitFile,
+    stableDispatch,
+    stableSend,
+    stableAsk,
+  ])
+
+  const uiValue = useMemo<Ui | null>(() => {
+    if (boot.status !== 'ready' || !currentUserId || !currentUser) return null
+    return {
       taskId: ui.taskId,
       filePath: ui.filePath,
       memberId: ui.memberId,
@@ -748,40 +881,23 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       askDraft: ui.askDraft,
       toasts: ui.toasts,
       composerFocus: ui.composerFocus,
-      currentUserId,
-      chats,
-      activeChatId: ui.activeChatId ?? chats[0]?.id ?? '',
+      activeChatId: ui.activeChatId,
       splitChatIds: ui.splitChatIds,
-      currentUser,
-      canViewAllChats: entities.org.licenseKind === 'enterprise',
-      dispatch,
-      openView,
-      openTask,
-      openFile,
-      openMember,
-      openPr,
-      toast,
-      send,
-      ask,
-      gitTree: gitTreeState,
-      reloadGitTree,
-      gitFiles,
-      reloadGitFile,
-      connection,
+      chatDrafts: ui.chatDrafts,
     }
-    // The functions above close over `ui`/`entities`/`presence` freshly on every render, so
-    // they are intentionally omitted from the dependency list -- including them would just
-    // recompute `value` on every render anyway, which the state fields already do.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [boot.status, currentUserId, currentUser, workspace, chats, ui, entities.org.licenseKind, gitTreeState, reloadGitTree, gitFiles, reloadGitFile, connection])
+  }, [boot.status, currentUserId, currentUser, ui])
 
-  if (!value) {
+  if (!domainValue || !uiValue) {
     const screen: Exclude<LoadState, { status: 'ready' }> =
       boot.status === 'error' ? boot : { status: 'loading' }
     return <BootScreen state={screen} onRetry={startBoot} />
   }
 
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>
+  return (
+    <DomainCtx.Provider value={domainValue}>
+      <UiCtx.Provider value={uiValue}>{children}</UiCtx.Provider>
+    </DomainCtx.Provider>
+  )
 }
 
 function activityLabel(focus: Focus): string {
@@ -793,10 +909,48 @@ function activityLabel(focus: Focus): string {
   return 'Viewing the project'
 }
 
-export function useWorkspace(): Store {
-  const ctx = useContext(Ctx)
-  if (!ctx) throw new Error('useWorkspace outside provider')
+/** Domain-only subscription: does not re-render on chat draft edits. Use for components
+ * that never need `focus`/`taskId`/drafts/palette/toasts (currently `Sidebar`, `Overview`). */
+export function useDomain(): Domain {
+  const ctx = useContext(DomainCtx)
+  if (!ctx) throw new Error('useDomain outside provider')
   return ctx
+}
+
+function useUi(): Ui {
+  const ctx = useContext(UiCtx)
+  if (!ctx) throw new Error('useUi outside provider')
+  return ctx
+}
+
+/** Domain + UI merged: the full `Store` shape every other view still reads. Reattaches real
+ * chat drafts from `UiContext` onto `Domain.chats` (which is built with an empty draft map,
+ * see `chatsForDomain`) so `Chat`/`ChatTabs`/`ContextPanel` keep seeing live drafts. A
+ * `useWorkspace()` consumer still re-renders on every draft edit this cut -- narrowing that
+ * further is 7.7, not 7.6. */
+export function useWorkspace(): Store {
+  const domain = useDomain()
+  const ui = useUi()
+  const chats = useMemo(
+    () => domain.chats.map((c) => ({ ...c, draft: ui.chatDrafts[c.id] ?? c.draft })),
+    [domain.chats, ui.chatDrafts],
+  )
+  return {
+    ...domain,
+    taskId: ui.taskId,
+    filePath: ui.filePath,
+    memberId: ui.memberId,
+    focus: ui.focus,
+    taskFilter: ui.taskFilter,
+    paletteOpen: ui.paletteOpen,
+    prompt: ui.prompt,
+    askDraft: ui.askDraft,
+    toasts: ui.toasts,
+    composerFocus: ui.composerFocus,
+    splitChatIds: ui.splitChatIds,
+    chats,
+    activeChatId: ui.activeChatId ?? chats[0]?.id ?? '',
+  }
 }
 
 function taskById(ws: Workspace, id: string) {
