@@ -79,6 +79,30 @@ button:focus-visible {
   min-width: 1080px;
 }
 
+.boot-screen {
+  height: 100%;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+  color: var(--text-2);
+}
+
+.boot-screen h1 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.boot-screen p {
+  margin: 0;
+  max-width: 36ch;
+  color: var(--text-3);
+}
+
 .titlebar {
   display: grid;
   grid-template-columns: var(--sidebar) 1fr auto;

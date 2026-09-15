@@ -25,7 +25,7 @@ este documento no las reemplaza, solo secuencia el trabajo sobre ellas.
 | 1 | Dominio y store (Postgres + memoria) | ✅ Hecha | `cursor/full-stack-implementation-be09` |
 | 2 | Auth OAuth/PKCE + tenancy (orgs, agentes) | ✅ Hecha | `cursor/full-stack-implementation-be09` |
 | 0 | Cliente de frontend (`WorkspaceClient` real) | ✅ Hecha | `cursor/full-stack-implementation-be09`, ver `docs/phases/fase-0-frontend-cliente.md` |
-| 7 | Mejoras de frontend (UX, rendimiento, escalabilidad) | ⬜ No empezada | ver `docs/frontend-improvements.md` |
+| 7 | Mejoras de frontend (UX, rendimiento, escalabilidad) | 🚧 En curso (P0) | `fase-7-frontend-improvements`, ver `docs/phases/fase-7-frontend-improvements.md` |
 | 4 | Sync en tiempo real (ops, endpoints, WebSocket) | ⬜ No empezada | — |
 | 3 | Desktop local-first (Wails, SQLite, outbox) | ⬜ No empezada (solo `desktop/internal/gitsvc` suelto, sin tests) | — |
 | 5 | Colaboración en vivo (typing, no leídos, menciones) | ⬜ No empezada | — |
@@ -118,7 +118,9 @@ los view models que las vistas ya consumían. Se borraron `frontend/src/data/wor
 `frontend/src/lib/client.ts` (la interfaz inventada, sin uso real).
 
 ### Fase 7 — Mejoras de frontend (UX, rendimiento, escalabilidad)
-Detalle completo en [`docs/frontend-improvements.md`](frontend-improvements.md). No cambia
+🚧 En curso. Desglose de cortes en
+[`docs/phases/fase-7-frontend-improvements.md`](phases/fase-7-frontend-improvements.md).
+Producto y criterios en [`docs/frontend-improvements.md`](frontend-improvements.md). No cambia
 `shared/api.md` ni `shared/entities.md` — es trabajo sobre el frontend existente
 (`frontend/src/store/workspace.tsx`, vistas, overlays), independiente del backend. Prioridad
 propuesta en el doc:
@@ -131,8 +133,7 @@ propuesta en el doc:
 - **P2:** virtualización de árbol de repositorio, código, feed y chat; accesibilidad de
   controles iconográficos y overlays (foco, `Escape`, ARIA).
 
-Sin rama propia asignada todavía. Al arrancar, seguir la convención de
-`docs/phases/fase-N-slug.md`; conviene priorizar los ítems P0 (ver "Orden recomendado" arriba).
+Rama `fase-7-frontend-improvements`. Se implementa por cortes (7.1–7.16); P0 primero.
 
 ### Fase 4 — Sync en tiempo real
 Detalle partido en ocho subdocs: ver [`docs/phases/fase-4-sync.md`](phases/fase-4-sync.md).

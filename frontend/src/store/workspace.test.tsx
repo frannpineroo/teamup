@@ -1,4 +1,4 @@
-import { act, render, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { useWorkspace as UseWorkspace } from './workspace'
 
@@ -55,6 +55,45 @@ async function bootWorkspace() {
 describe('WorkspaceProvider', () => {
   afterEach(() => {
     window.localStorage.clear()
+    vi.restoreAllMocks()
+  })
+
+  it('shows a loading workspace message before the snapshot resolves', async () => {
+    vi.resetModules()
+    window.localStorage.clear()
+    const { client } = await import('../client')
+    vi.spyOn(client, 'snapshot').mockImplementation(() => new Promise(() => {}))
+    const { WorkspaceProvider, useWorkspace } = await import('./workspace')
+    render(
+      <WorkspaceProvider>
+        <Probe useWorkspace={useWorkspace} onReady={() => {}} />
+      </WorkspaceProvider>,
+    )
+    expect((await screen.findByRole('status')).textContent).toContain('Loading workspace…')
+  })
+
+  it('shows an error and recovers after Retry when snapshot fails', async () => {
+    vi.resetModules()
+    window.localStorage.clear()
+    const { client } = await import('../client')
+    vi.spyOn(client, 'snapshot').mockRejectedValueOnce(new Error('snapshot unavailable'))
+    const { WorkspaceProvider, useWorkspace } = await import('./workspace')
+    let latest: Store | null = null
+    render(
+      <WorkspaceProvider>
+        <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
+      </WorkspaceProvider>,
+    )
+
+    const retry = await screen.findByRole('button', { name: 'Retry' })
+    expect(screen.getByRole('alert').textContent).toContain('snapshot unavailable')
+    expect(latest).toBeNull()
+
+    await act(async () => {
+      retry.click()
+    })
+    await waitFor(() => expect(latest).not.toBeNull())
+    expect(latest!.workspace.name).not.toBe('')
   })
 
   it('boots from the mock client and renders real workspace data', async () => {

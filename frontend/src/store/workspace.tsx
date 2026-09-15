@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -7,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { BootScreen } from '../components/BootScreen'
 import { client } from '../client'
 import type { GitFileNode } from '../client/types'
 import { applyOps } from '../domain/apply'
@@ -24,6 +26,7 @@ import {
   type GitFileCache,
   type PresenceOverrides,
 } from './selectors'
+import type { LoadState } from './status'
 import type {
   ChatSession,
   Focus,
@@ -221,7 +224,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [entities, setEntities] = useState<Entities>(emptyEntities)
   const [presence, setPresence] = useState<Record<Id, Presence>>({})
   const [currentUserId, setCurrentUserId] = useState<Id | null>(null)
-  const [ready, setReady] = useState(false)
+  const [boot, setBoot] = useState<LoadState>({ status: 'loading' })
   const [gitTree, setGitTree] = useState<GitFileNode | null>(null)
   const [gitFiles, setGitFiles] = useState<GitFileCache>({})
   const [ui, setUi] = useState<UiState>(initialUi)
@@ -230,65 +233,85 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const lastSeqRef = useRef(0)
   const headShaRef = useRef('HEAD')
   const clientIdRef = useRef(localId('client'))
+  const cancelledRef = useRef(false)
+  const unsubscribeRef = useRef<(() => void) | null>(null)
+  const bootGenRef = useRef(0)
 
   // --- bootstrap: sign in, load the snapshot, subscribe, load the git tree --------------
-  useEffect(() => {
-    let cancelled = false
-    let unsubscribe: (() => void) | null = null
+  const startBoot = useCallback(() => {
+    const gen = ++bootGenRef.current
+    unsubscribeRef.current?.()
+    unsubscribeRef.current = null
+    setBoot({ status: 'loading' })
 
-    async function boot() {
-      const existing = await client.session()
-      const session = existing ?? (await client.signIn('github'))
-      if (cancelled) return
-      const workspaceId = session.workspaces[0]?.id
-      if (!workspaceId) return
-      workspaceIdRef.current = workspaceId
-      setCurrentUserId(session.user.id)
+    void (async () => {
+      try {
+        const existing = await client.session()
+        const session = existing ?? (await client.signIn('github'))
+        if (cancelledRef.current || gen !== bootGenRef.current) return
+        const workspaceId = session.workspaces[0]?.id
+        if (!workspaceId) {
+          setBoot({ status: 'error', message: 'No workspace available' })
+          return
+        }
+        workspaceIdRef.current = workspaceId
+        setCurrentUserId(session.user.id)
 
-      const dto = await client.snapshot(workspaceId)
-      if (cancelled) return
-      lastSeqRef.current = dto.seq
-      setEntities(fromSnapshot(dto))
-      setReady(true)
+        const dto = await client.snapshot(workspaceId)
+        if (cancelledRef.current || gen !== bootGenRef.current) return
+        lastSeqRef.current = dto.seq
+        setEntities(fromSnapshot(dto))
 
-      unsubscribe = client.subscribe(workspaceId, {
-        lastSeq: () => lastSeqRef.current,
-        onOps: (ops) => {
-          setEntities((prev) => applyOps(prev, ops))
-          for (const op of ops) if (op.seq && op.seq > lastSeqRef.current) lastSeqRef.current = op.seq
-        },
-        onPresence: (entries) => {
-          setPresence((prev) => {
-            const next = { ...prev }
-            for (const p of entries) next[p.actorId] = p
-            return next
-          })
-        },
-        // No UI surfaces typing yet (that is phase 5); the handler still has to exist to
-        // satisfy the port.
-        onTyping: () => {},
-        onStatus: () => {},
-        onResync: () => {
-          client.snapshot(workspaceId).then((fresh) => {
-            lastSeqRef.current = fresh.seq
-            setEntities(fromSnapshot(fresh))
-          })
-        },
-      })
+        unsubscribeRef.current = client.subscribe(workspaceId, {
+          lastSeq: () => lastSeqRef.current,
+          onOps: (ops) => {
+            setEntities((prev) => applyOps(prev, ops))
+            for (const op of ops) if (op.seq && op.seq > lastSeqRef.current) lastSeqRef.current = op.seq
+          },
+          onPresence: (entries) => {
+            setPresence((prev) => {
+              const next = { ...prev }
+              for (const p of entries) next[p.actorId] = p
+              return next
+            })
+          },
+          // No UI surfaces typing yet (that is phase 5); the handler still has to exist to
+          // satisfy the port.
+          onTyping: () => {},
+          onStatus: () => {},
+          onResync: () => {
+            client.snapshot(workspaceId).then((fresh) => {
+              lastSeqRef.current = fresh.seq
+              setEntities(fromSnapshot(fresh))
+            })
+          },
+        })
 
-      client.git.tree().then((tree) => { if (!cancelled) setGitTree(tree) })
-      client.git.head().then((sha) => { headShaRef.current = sha })
-    }
-
-    boot().catch((err) => {
-      console.error('workspace bootstrap failed', err)
-    })
-
-    return () => {
-      cancelled = true
-      unsubscribe?.()
-    }
+        client.git.tree().then((tree) => {
+          if (!cancelledRef.current && gen === bootGenRef.current) setGitTree(tree)
+        })
+        client.git.head().then((sha) => {
+          if (!cancelledRef.current && gen === bootGenRef.current) headShaRef.current = sha
+        })
+        setBoot({ status: 'ready' })
+      } catch (err) {
+        if (cancelledRef.current || gen !== bootGenRef.current) return
+        setBoot({
+          status: 'error',
+          message: err instanceof Error && err.message ? err.message : 'Could not load workspace',
+        })
+      }
+    })()
   }, [])
+
+  useEffect(() => {
+    cancelledRef.current = false
+    startBoot()
+    return () => {
+      cancelledRef.current = true
+      unsubscribeRef.current?.()
+    }
+  }, [startBoot])
 
   // --- publish presence when what the user is looking at changes ------------------------
   useEffect(() => {
@@ -313,7 +336,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   )
 
   useEffect(() => {
-    if (!ready || !currentUserId) return
+    if (boot.status !== 'ready' || !currentUserId) return
     if (visibleIds.length === 0) {
       newChatTab()
       return
@@ -326,7 +349,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       return { ...prev, activeChatId, splitChatIds: nextSplit }
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, currentUserId, visibleIds.join('|')])
+  }, [boot.status, currentUserId, visibleIds.join('|')])
 
   // --- op plumbing -------------------------------------------------------------------------
 
@@ -671,7 +694,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }
 
   const value = useMemo<Store | null>(() => {
-    if (!ready || !currentUserId || !currentUser) return null
+    if (boot.status !== 'ready' || !currentUserId || !currentUser) return null
     return {
       workspace,
       view: ui.view,
@@ -705,10 +728,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     // they are intentionally omitted from the dependency list -- including them would just
     // recompute `value` on every render anyway, which the state fields already do.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, currentUserId, currentUser, workspace, chats, ui, entities.org.licenseKind])
+  }, [boot.status, currentUserId, currentUser, workspace, chats, ui, entities.org.licenseKind])
 
   if (!value) {
-    return <div className="app-loading">Loading…</div>
+    const screen: Exclude<LoadState, { status: 'ready' }> =
+      boot.status === 'error' ? boot : { status: 'loading' }
+    return <BootScreen state={screen} onRetry={startBoot} />
   }
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
