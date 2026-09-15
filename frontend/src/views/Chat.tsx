@@ -13,9 +13,8 @@ export const chatComposerRenderCount = { current: 0 }
 
 // 7.7: `Chat` only reads `useUi()` (pane ids). It creates `<ChatComposer sessionId>`
 // elements and slots them into `ChatFrames` / `ChatPane`, which may `useDomain()`.
-// Presence rebuilds DomainContext and re-renders those inner frames, but does not
-// re-render `Chat`, so the composer element identities stay stable and React bails
-// out of the composer child (no `React.memo` -- that is corte 7.8).
+// 7.8: App wraps `Chat` in `memo` so a presence-driven App re-render does not re-invoke
+// this host and mint new composer elements. Inner frames still re-render from DomainContext.
 export function Chat() {
   const { splitChatIds } = useUi()
   return (

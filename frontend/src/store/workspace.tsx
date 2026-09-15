@@ -193,10 +193,8 @@ type Domain = Pick<
   | 'reloadGitFile'
 >
 
-/** UI-only chrome: navigation target details, drafts, ephemeral toasts. Everything here is
- * expected to change on every keystroke in a composer, so consumers that read it (via
- * `useWorkspace()`) re-render on every draft edit -- that is unavoidable in this cut and is
- * the subject of 7.7, not 7.6. */
+/** UI-only chrome: navigation target details and ephemeral toasts. Drafts live in
+ * ComposerContext (7.7). `App` reads this via `useUi()` and does not subscribe to drafts. */
 type Ui = Pick<
   Store,
   | 'taskId'
@@ -516,8 +514,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   )
 
   // --- navigation (UI-only) --------------------------------------------------------------
+  // Stable identities on DomainContext so `domainValue` can list them as deps without going
+  // stale (7.8). Same `useStableCallback` pattern as `dispatch`/`send`/`ask` from 7.6.
 
-  function openView(view: View) {
+  const openView = useStableCallback((view: View) => {
     setUi((prev) => {
       const memberId = view === 'team' ? prev.memberId ?? currentUserId : prev.memberId
       let focus: Focus = { type: 'project' }
@@ -534,33 +534,33 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         prompt: null,
       }
     })
-  }
+  })
 
-  function openTask(id: string) {
+  const openTask = useStableCallback((id: string) => {
     setUi((prev) => ({ ...prev, view: 'tasks', taskId: id, focus: { type: 'task', id }, paletteOpen: false, prompt: null }))
-  }
+  })
 
-  function openFile(path: string) {
+  const openFile = useStableCallback((path: string) => {
     setUi((prev) => ({ ...prev, view: 'project', filePath: path, focus: { type: 'file', path }, paletteOpen: false, prompt: null }))
     if (!gitFiles[path]) reloadGitFile(path)
-  }
+  })
 
-  function openMember(id: string) {
+  const openMember = useStableCallback((id: string) => {
     setUi((prev) => ({ ...prev, view: 'team', memberId: id, focus: { type: 'member', id }, paletteOpen: false, prompt: null }))
-  }
+  })
 
-  function openPr(number: number) {
+  const openPr = useStableCallback((number: number) => {
     const pr = Object.values(entities.pullRequests).find((p) => p.number === number)
     if (pr?.taskId) {
       setUi((prev) => ({ ...prev, view: 'tasks', taskId: pr.taskId!, focus: { type: 'pr', number }, paletteOpen: false, prompt: null }))
       return
     }
     setUi((prev) => ({ ...prev, focus: { type: 'pr', number }, paletteOpen: false }))
-  }
+  })
 
-  function toast(text: string) {
+  const toast = useStableCallback((text: string) => {
     setUi((prev) => ({ ...prev, toasts: [...prev.toasts, { id: nid(), text }].slice(-4), prompt: null, paletteOpen: false }))
-  }
+  })
 
   useEffect(() => {
     if (ui.toasts.length === 0) return
@@ -816,9 +816,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  // `dispatch`/`send`/`ask` read `ui`/`entities` directly and, between the three of them,
-  // touch nearly every field of `ui` -- see `useStableCallback`'s docstring for why they are
-  // routed through a ref instead of being listed in `domainValue`'s dependency array.
+  // `dispatch`/`send`/`ask` and the navigation helpers read `ui`/`entities` through the
+  // `useStableCallback` ref, so `domainValue` can list the identities as deps without
+  // going stale or re-including `ui` wholesale.
   const stableDispatch = useStableCallback(dispatch)
   const stableSend = useStableCallback(send)
   const stableAsk = useStableCallback(ask)
@@ -847,12 +847,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       gitFiles,
       reloadGitFile,
     }
-    // `openView`/`openTask`/`openFile`/`openMember`/`openPr`/`toast` close over `ui`/`entities`
-    // freshly on every render, but each only reads them through `setUi`'s functional updater
-    // (or through `entities`, which is already covered by the `workspace` dependency below) --
-    // so it is safe to recompute this object only when the listed fields actually change,
-    // without also listing every field those functions touch.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     boot.status,
     currentUserId,
@@ -869,6 +863,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     stableDispatch,
     stableSend,
     stableAsk,
+    openView,
+    openTask,
+    openFile,
+    openMember,
+    openPr,
+    toast,
   ])
 
   const uiValue = useMemo<Ui | null>(() => {
@@ -933,11 +933,10 @@ export function useUi(): Ui {
   return ctx
 }
 
-/** Domain + UI merged: the full `Store` shape every other view still reads. Reattaches real
- * chat drafts from ComposerContext onto `Domain.chats` (which is built with an empty draft
- * map, see `chatsForDomain`) so `ChatTabs` and other `useWorkspace()` callers keep seeing
- * live drafts. A `useWorkspace()` consumer still re-renders on every draft edit this cut --
- * `Chat` / `ContextPanel` no longer go through this merge for drafts. */
+/** Domain + UI merged: the full `Store` shape remaining `useWorkspace()` callers still read.
+ * Reattaches real chat drafts from ComposerContext onto `Domain.chats` (built with an empty
+ * draft map, see `chatsForDomain`) so `ChatTabs` and overlays keep seeing live drafts.
+ * `App` no longer uses this merge (7.8); it calls `useDomain()` + `useUi()` only. */
 export function useWorkspace(): Store {
   const domain = useDomain()
   const ui = useUi()

@@ -239,8 +239,8 @@ draft del pane activo.
 `memo` en `Sidebar`, filas de Tasks/Activity que ya reciben entidades resueltas.
 
 **Hecho cuando:**
-- [ ] Los tres criterios de `frontend-improvements.md` §3.
-- [ ] No hay copia de `entities` “para la UI”: las vistas siguen leyendo el mismo
+- [x] Los tres criterios de `frontend-improvements.md` §3.
+- [x] No hay copia de `entities` “para la UI”: las vistas siguen leyendo el mismo
       workspace proyectado.
 
 **P0-B cerrado cuando** escribir en chat y una presencia no refrescan pantallas ajenas.
@@ -303,7 +303,7 @@ afuera).
 
 - [ ] P0-A: fallo de snapshot, Git o `onStatus` deja mensaje accionable; archivo
       seleccionado no es ambiguo; reconexión no tira la vista.
-- [ ] P0-B: draft y presencia no re-renderizan Sidebar/Overview/paneles ajenos.
+- [x] P0-B: draft y presencia no re-renderizan Sidebar/Overview/paneles ajenos.
 - [ ] `cd frontend && npm test -- --run` y `npm run lint` verdes.
 - [ ] Verificado en browser el flujo de cada corte P0 (boot error, file error, chip,
       escribir en chat sin parpadeo del sidebar).

@@ -575,4 +575,98 @@ describe('WorkspaceProvider', () => {
 
     expect(sessionBRenders).toBe(sessionBRendersAfterMount)
   })
+
+  // 7.8: App must not subscribe to ComposerContext. `useWorkspace()` merges composer +
+  // domain, so a keystroke used to re-invoke App and mint new <Chat /> / <ContextPanel />
+  // hosts — the 7.7 slot cannot save that. Probe the real App default export the same way
+  // 7.6 probes Sidebar: call App() so its hooks live on this counted wrapper.
+  it('does not re-render App when set-chat-draft fires (7.8)', async () => {
+    vi.resetModules()
+    window.localStorage.clear()
+    const { WorkspaceProvider, useWorkspace } = await import('./workspace')
+    const { default: App } = await import('../App')
+    let latest: Store | null = null
+    let appRenders = 0
+    function CountedApp() {
+      appRenders += 1
+      return App()
+    }
+    render(
+      <WorkspaceProvider>
+        <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
+        <CountedApp />
+      </WorkspaceProvider>,
+    )
+
+    await waitFor(() => expect(latest).not.toBeNull())
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    })
+    const appRendersAfterBoot = appRenders
+    expect(appRendersAfterBoot).toBeGreaterThan(0)
+
+    const sessionId = latest!.activeChatId || 'baseline-chat'
+    await act(() => {
+      latest!.dispatch({
+        type: 'set-chat-draft',
+        sessionId,
+        text: 'draft should not re-render App',
+      })
+    })
+
+    expect(appRenders).toBe(appRendersAfterBoot)
+  })
+
+  // 7.8 leftover from 7.7: presence rebuilds DomainContext and re-invokes App (App reads
+  // useDomain). Without memo'd Chat/ContextPanel hosts, App mints new composer elements
+  // even though Chat/ContextPanel themselves only use useUi(). Exercise the real App
+  // tree (overview → ContextPanel, then chat → Chat), not the 7.7 Chat-only sibling tree.
+  it('does not re-render composers when presence publishes with App as parent (7.8)', async () => {
+    vi.resetModules()
+    window.localStorage.clear()
+    Element.prototype.scrollIntoView = vi.fn()
+    const { WorkspaceProvider, useWorkspace } = await import('./workspace')
+    const { default: App } = await import('../App')
+    const { chatComposerRenderCount } = await import('../views/Chat')
+    const { askComposerRenderCount } = await import('../components/ContextPanel')
+    const { client } = await import('../client')
+    let latest: Store | null = null
+    function CountedApp() {
+      return App()
+    }
+    render(
+      <WorkspaceProvider>
+        <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
+        <CountedApp />
+      </WorkspaceProvider>,
+    )
+
+    await waitFor(() => expect(latest).not.toBeNull())
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    })
+    const askComposerAfterBoot = askComposerRenderCount.current
+    expect(askComposerAfterBoot).toBeGreaterThan(0)
+
+    await act(async () => {
+      client.publishPresence(latest!.workspace.id, { state: 'active', activity: 'Testing' })
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    })
+    expect(askComposerRenderCount.current).toBe(askComposerAfterBoot)
+
+    await act(() => {
+      latest!.openView('chat')
+    })
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    })
+    const chatComposerAfterOpen = chatComposerRenderCount.current
+    expect(chatComposerAfterOpen).toBeGreaterThan(0)
+
+    await act(async () => {
+      client.publishPresence(latest!.workspace.id, { state: 'active', activity: 'Testing again' })
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    })
+    expect(chatComposerRenderCount.current).toBe(chatComposerAfterOpen)
+  })
 })

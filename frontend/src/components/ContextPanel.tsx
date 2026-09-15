@@ -7,9 +7,8 @@ import { focusTitle, messagesFor, useDomain, useUi } from '../store/workspace'
 export const askComposerRenderCount = { current: 0 }
 
 // 7.7: `ContextPanel` creates `<AskComposer />` without subscribing to DomainContext,
-// then slots it into an inner frame that uses `useDomain()`/`useUi()`. Presence
-// re-renders the frame, not this wrapper, so the composer element identity stays
-// stable (no `React.memo` -- that is corte 7.8).
+// then slots it into an inner frame that uses `useDomain()`/`useUi()`. 7.8: App wraps
+// this host in `memo` so a presence-driven App re-render does not mint a new composer.
 export function ContextPanel() {
   const composer = <AskComposer />
   return <ContextPanelFrame>{composer}</ContextPanelFrame>

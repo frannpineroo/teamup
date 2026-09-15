@@ -1,10 +1,11 @@
+import { memo } from 'react'
 import type { ConnectionStatus } from './client/types'
 import { ChatTabs } from './components/ChatTabs'
 import { ContextPanel } from './components/ContextPanel'
 import { Overlays } from './components/Overlays'
 import { Sidebar } from './components/Sidebar'
 import { displayName } from './lib/names'
-import { useWorkspace } from './store/workspace'
+import { useDomain, useUi } from './store/workspace'
 import { Activity } from './views/Activity'
 import { Chat } from './views/Chat'
 import { Overview } from './views/Overview'
@@ -20,8 +21,23 @@ const CONNECTION_LABEL: Record<ConnectionStatus, string> = {
   syncing: 'Syncing',
 }
 
+// Keep the exported functions callable for 7.6/7.7 probes (`Sidebar()`, `Overview()`,
+// `Chat()`, `ContextPanel()`). Wrap at App so a presence-driven App re-render does not
+// mint new host element identities (protects the 7.7 composer slot).
+const MemoSidebar = memo(Sidebar)
+const MemoOverview = memo(Overview)
+const MemoChat = memo(Chat)
+const MemoContextPanel = memo(ContextPanel)
+const MemoTasks = memo(Tasks)
+const MemoProject = memo(Project)
+const MemoTeam = memo(Team)
+const MemoActivity = memo(Activity)
+const MemoOverlays = memo(Overlays)
+const MemoChatTabs = memo(ChatTabs)
+
 export default function App() {
-  const { view, workspace, focus, openView, currentUser, dispatch, taskId, filePath, connection } = useWorkspace()
+  const { view, workspace, openView, currentUser, dispatch, connection } = useDomain()
+  const { focus, taskId, filePath } = useUi()
   const task = taskId ? workspace.tasks.find((t) => t.id === taskId) : undefined
   const focusedMember = focus.type === 'member' ? workspace.members.find((m) => m.id === focus.id) : undefined
   const crumb =
@@ -47,7 +63,7 @@ export default function App() {
           <strong>teamup</strong>
         </div>
         {view === 'chat' ? (
-          <ChatTabs />
+          <MemoChatTabs />
         ) : (
           <nav className="crumbs">
             <button type="button" onClick={() => openView('overview')}>
@@ -102,18 +118,18 @@ export default function App() {
         </div>
       </header>
       <div className={`body${view === 'chat' ? ' chat-wide' : ''}`}>
-        <Sidebar />
+        <MemoSidebar />
         <main className="main">
-          {view === 'overview' && <Overview />}
-          {view === 'chat' && <Chat />}
-          {view === 'tasks' && <Tasks />}
-          {view === 'project' && <Project />}
-          {view === 'team' && <Team />}
-          {view === 'activity' && <Activity />}
+          {view === 'overview' && <MemoOverview />}
+          {view === 'chat' && <MemoChat />}
+          {view === 'tasks' && <MemoTasks />}
+          {view === 'project' && <MemoProject />}
+          {view === 'team' && <MemoTeam />}
+          {view === 'activity' && <MemoActivity />}
         </main>
-        {view !== 'chat' && <ContextPanel />}
+        {view !== 'chat' && <MemoContextPanel />}
       </div>
-      <Overlays />
+      <MemoOverlays />
     </div>
   )
 }
