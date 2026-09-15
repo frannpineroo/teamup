@@ -2,6 +2,11 @@
 
 Guidance for coding agents (Claude Code, Codex, Cursor, Grok, etc.) working in this repo.
 
+## Methodology
+
+Implementation plans in this repo are executed with Subagent-Driven Development.
+Follow [`.superpowers/AGENTS.md`](.superpowers/AGENTS.md) on every branch.
+
 ## Specs are normative
 
 `shared/api.md` and `shared/entities.md` are the source of truth for the API, the sync

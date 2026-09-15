@@ -41,3 +41,6 @@ coverage.out
 .env
 .env.*
 !.env.example
+
+# SDD scratch (per-plan ledgers). Tracked methodology lives in `.superpowers/*.md`.
+.superpowers/sdd/
