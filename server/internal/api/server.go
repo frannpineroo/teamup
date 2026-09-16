@@ -27,8 +27,14 @@ type Deps struct {
 	Cipher    *crypto.Cipher
 	Providers map[domain.Provider]auth.Provider
 	Logger    *slog.Logger
+	Hub       Broadcaster
 	// Now is the clock; tests replace it to move past TTLs.
 	Now func() time.Time
+}
+
+// Broadcaster is notified after a mutation batch commits. The WebSocket hub implements it.
+type Broadcaster interface {
+	Broadcast(workspaceID string, ops []domain.Op)
 }
 
 type Server struct {
@@ -39,6 +45,7 @@ type Server struct {
 	providers map[domain.Provider]auth.Provider
 	log       *slog.Logger
 	now       func() time.Time
+	hub       Broadcaster
 }
 
 func New(d Deps) (*Server, error) {
@@ -53,6 +60,7 @@ func New(d Deps) (*Server, error) {
 		providers: d.Providers,
 		log:       d.Logger,
 		now:       d.Now,
+		hub:       d.Hub,
 	}
 	if s.providers == nil {
 		s.providers = map[domain.Provider]auth.Provider{}
@@ -116,6 +124,8 @@ func (s *Server) Handler() http.Handler {
 			r.Post("/orgs/{orgId}/agents", s.handleCreateAgent)
 			r.Post("/invitations/accept", s.handleAcceptInvitation)
 			r.Get("/workspaces/{id}/snapshot", s.handleSnapshot)
+			r.Get("/workspaces/{id}/ops", s.handleListOps)
+			r.Post("/workspaces/{id}/mutations", s.handleMutations)
 		})
 	})
 	return r
