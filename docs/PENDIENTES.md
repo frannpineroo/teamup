@@ -4,7 +4,7 @@
 > rama + doc por fase) ver **`docs/ROADMAP.md`**. Este archivo es solo lo táctico de corto
 > plazo: urgencias, decisiones sueltas sin resolver y comandos de referencia. El desglose de
 > tareas por fase vive en `docs/ROADMAP.md` y, cuando cada fase arranca, en
-> `docs/phases/fase-N-slug.md`.
+> `docs/specs/<slug>.md` y el plan en `docs/plans/`.
 
 Estado al 2026-09-14. Contexto: un agente de Cursor (Grok) implementó las "fases 0–2" en la
 rama `cursor/full-stack-implementation-be09` (PR #2) sin ver las specs reales, que no estaban

@@ -53,8 +53,9 @@ product behavior change is a feature → SDD.
 
 ## How a feature runs
 
-1. Plan exists (`docs/phases/fase-*.md`, `docs/superpowers/plans/`, or
-   equivalent). If it does not, write it first (`writing-plans`).
+1. Spec exists in `docs/specs/`. Plan exists in `docs/plans/` (or
+   `docs/superpowers/plans/`). If the plan does not, write it first
+   (`writing-plans`) from the spec.
 2. Ledger progress under `.superpowers/sdd/<plan>/` (gitignored). Do not
    re-dispatch cortes already marked complete.
 3. For each corte: write the brief from the plan → implementer → reviewer

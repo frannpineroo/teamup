@@ -10,13 +10,11 @@ este documento no las reemplaza, solo secuencia el trabajo sobre ellas.
 - **Una fase, una rama.** A partir de la fase 0 (inclusive) cada fase se implementa en su
   propia rama, creada desde `main` (una vez mergeadas las fases 1 y 2 del PR #2). Nada de
   seguir amontonando fases nuevas en `cursor/full-stack-implementation-be09`.
-- **Una fase, un doc.** Antes de escribir código de una fase se crea
-  `docs/phases/fase-N-slug.md` a partir de `docs/phases/TEMPLATE.md`, con tareas concretas,
-  alcance (qué queda afuera) y criterios de aceptación. Ese doc es el que se itera mientras se
-  implementa; este `ROADMAP.md` solo se actualiza cuando cambia el estado o el orden de una
-  fase.
-- **Al mergear una fase**, actualizar la tabla de estado de este archivo y dejar el doc de la
-  fase como referencia histórica (no hace falta borrarlo).
+- **Un feature, un spec.** Antes de escribir código se crea `docs/specs/<slug>.md` (alcance,
+  decisiones, aceptación). El protocolo sigue en `shared/api.md` / `shared/entities.md`; el
+  spec de feature no los reemplaza. El plan de cortes SDD vive en `docs/plans/`.
+  `docs/phases/` es histórico (fases 0 y 7).
+- **Al mergear**, actualizar la tabla de estado de este archivo.
 
 ## Estado actual (2026-09-14)
 
@@ -26,7 +24,7 @@ este documento no las reemplaza, solo secuencia el trabajo sobre ellas.
 | 2 | Auth OAuth/PKCE + tenancy (orgs, agentes) | ✅ Hecha | `cursor/full-stack-implementation-be09` |
 | 0 | Cliente de frontend (`WorkspaceClient` real) | ✅ Hecha | `cursor/full-stack-implementation-be09`, ver `docs/phases/fase-0-frontend-cliente.md` |
 | 7 | Mejoras de frontend (UX, rendimiento, escalabilidad) | 🚧 En curso (P0) | `fase-7-frontend-improvements`, ver `docs/phases/fase-7-frontend-improvements.md` |
-| 4 | Sync en tiempo real (ops, endpoints, WebSocket) | ⬜ No empezada | — |
+| 4 | Sync en tiempo real (ops, endpoints, WebSocket) | ⬜ Spec lista | [`docs/specs/realtime-sync.md`](specs/realtime-sync.md) |
 | 3 | Desktop local-first (Wails, SQLite, outbox) | ⬜ No empezada (solo `desktop/internal/gitsvc` suelto, sin tests) | — |
 | 5 | Colaboración en vivo (typing, no leídos, menciones) | ⬜ No empezada | — |
 | 6 | Agentes (`agent_runs`, eventos, worktrees) | ⬜ No empezada | — |
@@ -106,7 +104,7 @@ Fase 7 P1/P2 y Endurecimiento: en paralelo desde Fase 0/2, antes de producción
 ## Fases en detalle
 
 Resumen corto; el detalle de implementación (tareas, criterios de aceptación) vive en
-`docs/phases/fase-N-slug.md` una vez que la fase arranca.
+`docs/specs/<slug>.md` al arrancar el feature.
 
 ### Fase 0 — Cliente frontend
 ✅ Hecha. Detalle, decisiones y límites conocidos en
@@ -136,13 +134,9 @@ propuesta en el doc:
 Rama `fase-7-frontend-improvements`. Se implementa por cortes (7.1–7.16); P0 primero.
 
 ### Fase 4 — Sync en tiempo real
-Detalle partido en ocho subdocs: ver [`docs/phases/fase-4-sync.md`](phases/fase-4-sync.md).
-Paquete `internal/ops` (validación, autorización, derivación de eventos para todo el
-vocabulario de `api.md`); endpoints `GET /v1/workspaces/{id}/snapshot`,
-`GET .../ops?since=&limit=`, `POST .../mutations` (idempotentes por `id`); WebSocket
-`GET .../stream` (hello/welcome, ops, ack, presencia, typing, ping/pong, rate limits);
-resolver el `WriteTimeout` de 30s de `cmd/server` para conexiones largas; definir retención y
-`resync` del oplog (`OldestSeq` hoy siempre da 0).
+Spec: [`docs/specs/realtime-sync.md`](specs/realtime-sync.md). Backend only: `internal/ops`,
+snapshot / ops / mutations, hub WebSocket (presencia y typing como transporte), sin recorte
+de oplog. El frontend y el apply optimista quedan afuera.
 
 ### Fase 3 — Desktop local-first
 Wails como contenedor del frontend (`BridgeClient`); esquema SQLite espejo de
@@ -167,8 +161,8 @@ email (hoy solo devuelven el token).
 ## Convención de ramas y docs por fase
 
 - Rama: `fase-N-slug` (ej. `fase-4-sync`, `fase-3-desktop`), creada desde `main`.
-- Doc: `docs/phases/fase-N-slug.md`, copiado de `docs/phases/TEMPLATE.md` al arrancar la fase.
-- PR de la fase: título `feat(fase N): <resumen>`, descripción enlaza al doc de la fase.
+- Spec: `docs/specs/<slug>.md`. Plan de cortes: `docs/plans/`.
+- PR: título `feat(fase N): <resumen>`, descripción enlaza al spec.
 - Al mergear: actualizar la tabla de "Estado actual" de este archivo.
 
 ## Referencia
