@@ -5,7 +5,7 @@ and [`shared/entities.md`](../../shared/entities.md). Those two files stay norma
 shapes, frames and the op vocabulary. This document binds **how** the Go server implements
 them, what is in scope, and how we know it is done.
 
-Implementation plan (cortes SDD): `docs/plans/` — written after this spec, not in this file.
+Implementation plan (cortes SDD): [`docs/plans/2026-09-15-realtime-sync.md`](../plans/2026-09-15-realtime-sync.md).
 
 ## Context
 
