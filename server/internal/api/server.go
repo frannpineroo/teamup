@@ -1,5 +1,5 @@
 // Package api is the HTTP surface described by shared/api.md: the OAuth broker, identity
-// and tenancy. Workspace data and sync endpoints are added by later phases.
+// and tenancy. Workspace snapshot is served here; mutations and the stream land in later cortes.
 package api
 
 import (
@@ -115,6 +115,7 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/orgs/{orgId}/agents", s.handleListAgents)
 			r.Post("/orgs/{orgId}/agents", s.handleCreateAgent)
 			r.Post("/invitations/accept", s.handleAcceptInvitation)
+			r.Get("/workspaces/{id}/snapshot", s.handleSnapshot)
 		})
 	})
 	return r
