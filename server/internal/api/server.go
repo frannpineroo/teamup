@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -16,6 +17,7 @@ import (
 	"github.com/frannpineroo/teamup/server/internal/crypto"
 	"github.com/frannpineroo/teamup/server/internal/domain"
 	"github.com/frannpineroo/teamup/server/internal/store"
+	"github.com/frannpineroo/teamup/server/internal/ws"
 )
 
 // Deps are the collaborators the API needs. Providers is keyed by provider name; a
@@ -27,14 +29,9 @@ type Deps struct {
 	Cipher    *crypto.Cipher
 	Providers map[domain.Provider]auth.Provider
 	Logger    *slog.Logger
-	Hub       Broadcaster
+	Hub       *ws.Hub
 	// Now is the clock; tests replace it to move past TTLs.
 	Now func() time.Time
-}
-
-// Broadcaster is notified after a mutation batch commits. The WebSocket hub implements it.
-type Broadcaster interface {
-	Broadcast(workspaceID string, ops []domain.Op)
 }
 
 type Server struct {
@@ -45,7 +42,7 @@ type Server struct {
 	providers map[domain.Provider]auth.Provider
 	log       *slog.Logger
 	now       func() time.Time
-	hub       Broadcaster
+	hub       *ws.Hub
 }
 
 func New(d Deps) (*Server, error) {
@@ -70,6 +67,9 @@ func New(d Deps) (*Server, error) {
 	}
 	if s.now == nil {
 		s.now = func() time.Time { return time.Now().UTC() }
+	}
+	if s.hub == nil {
+		s.hub = ws.New(d.Store)
 	}
 	return s, nil
 }
@@ -114,6 +114,8 @@ func (s *Server) Handler() http.Handler {
 			r.Post("/auth/dev-login", s.handleDevLogin)
 		}
 
+		r.Get("/workspaces/{id}/stream", s.handleStream)
+
 		r.Group(func(r chi.Router) {
 			r.Use(s.authenticate)
 			r.Get("/me", s.handleMe)
@@ -128,5 +130,12 @@ func (s *Server) Handler() http.Handler {
 			r.Post("/workspaces/{id}/mutations", s.handleMutations)
 		})
 	})
-	return r
+
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if strings.HasSuffix(req.URL.Path, "/stream") {
+			r.ServeHTTP(w, req)
+			return
+		}
+		http.TimeoutHandler(r, 30*time.Second, `{"error":{"code":"internal","message":"timeout"}}`).ServeHTTP(w, req)
+	})
 }
