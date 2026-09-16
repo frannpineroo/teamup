@@ -22,6 +22,7 @@ import (
 	"github.com/frannpineroo/teamup/server/internal/domain"
 	"github.com/frannpineroo/teamup/server/internal/seed"
 	"github.com/frannpineroo/teamup/server/internal/store/memstore"
+	"github.com/frannpineroo/teamup/server/internal/ws"
 )
 
 const (
@@ -64,6 +65,7 @@ type harness struct {
 	now      time.Time
 	server   *httptest.Server
 	client   *http.Client
+	hub      *ws.Hub
 }
 
 func newHarness(t *testing.T, oauth bool) *harness {
@@ -87,13 +89,13 @@ func newHarness(t *testing.T, oauth bool) *harness {
 	}
 	h := &harness{t: t, store: st, tokens: auth.NewTokenIssuer(cfg.JWTSecret), cipher: cipher,
 		provider: &fakeProvider{profile: auth.Profile{ProviderUserID: "gh-1", Email: "new@example.com", Name: "New Person", Login: "newp"}},
-		now:      time.Now().UTC()}
+		now:      time.Now().UTC(), hub: ws.New(st)}
 	providers := map[domain.Provider]auth.Provider{}
 	if oauth {
 		providers[domain.ProviderGitHub] = h.provider
 	}
 	srv, err := api.New(api.Deps{Config: cfg, Store: st, Tokens: h.tokens, Cipher: cipher, Providers: providers,
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: func() time.Time { return h.now }})
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: func() time.Time { return h.now }, Hub: h.hub})
 	if err != nil {
 		t.Fatal(err)
 	}
