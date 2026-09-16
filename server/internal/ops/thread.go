@@ -1,0 +1,280 @@
+package ops
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/frannpineroo/teamup/server/internal/domain"
+	"github.com/frannpineroo/teamup/server/internal/store"
+)
+
+type threadCreatePayload struct {
+	Kind           domain.ThreadKind       `json:"kind"`
+	SubjectID      *string                 `json:"subjectId"`
+	Title          *string                 `json:"title"`
+	Visibility     domain.ThreadVisibility `json:"visibility"`
+	ParticipantIDs []string                `json:"participantIds"`
+	AgentID        *string                 `json:"agentId"`
+	Model          *string                 `json:"model"`
+	Branch         *string                 `json:"branch"`
+}
+
+type threadUpdatePayload struct {
+	Title      *string                  `json:"title"`
+	Visibility *domain.ThreadVisibility `json:"visibility"`
+}
+
+type threadParticipantPayload struct {
+	ActorID   string             `json:"actorId"`
+	ActorKind domain.ActorKind   `json:"actorKind"`
+	Role      *domain.ThreadRole `json:"role"`
+}
+
+type threadParticipantRemovePayload struct {
+	ActorID string `json:"actorId"`
+}
+
+type threadContextPayload struct {
+	Kind  domain.ContextKind `json:"kind"`
+	Value string             `json:"value"`
+}
+
+type threadConfigPayload struct {
+	AgentID *string `json:"agentId"`
+	Model   *string `json:"model"`
+	Branch  *string `json:"branch"`
+}
+
+type threadReadPayload struct {
+	LastReadAt time.Time `json:"lastReadAt"`
+}
+
+func threadViewer(ctx context.Context, tx store.Tx, userID string) (domain.ThreadViewer, error) {
+	org, err := tx.Org(ctx)
+	if err != nil {
+		return domain.ThreadViewer{}, err
+	}
+	_, member, err := tx.WorkspaceRole(ctx, userID)
+	if err != nil {
+		return domain.ThreadViewer{}, err
+	}
+	orgRole, orgMember, err := tx.OrgRole(ctx, userID)
+	if err != nil {
+		return domain.ThreadViewer{}, err
+	}
+	return domain.ThreadViewer{
+		UserID:           userID,
+		WorkspaceMember:  member,
+		OrgRole:          orgRole,
+		OrgHasMembership: orgMember,
+		LicenseKind:      org.LicenseKind,
+	}, nil
+}
+
+func requireThread(ctx context.Context, tx store.Tx, threadID, userID string) (*domain.Thread, error) {
+	th, err := tx.GetThread(ctx, threadID)
+	if err != nil {
+		if notFound(err) {
+			return nil, fmt.Errorf("%w: unknown thread", ErrInvalid)
+		}
+		return nil, err
+	}
+	v, err := threadViewer(ctx, tx, userID)
+	if err != nil {
+		return nil, err
+	}
+	_, pErr := tx.GetThreadParticipant(ctx, threadID, userID)
+	isPart := pErr == nil
+	if pErr != nil && !notFound(pErr) {
+		return nil, pErr
+	}
+	if !domain.CanSeeThread(th, v, isPart) {
+		return nil, ErrForbidden
+	}
+	return th, nil
+}
+
+func applyThreadCreate(ctx context.Context, tx store.Tx, op *domain.Op, now time.Time) error {
+	var p threadCreatePayload
+	if err := decode(*op, &p); err != nil {
+		return err
+	}
+	if !p.Kind.Valid() || !p.Visibility.Valid() {
+		return fmt.Errorf("%w: kind and visibility are required", ErrInvalid)
+	}
+	ws, err := tx.Workspace(ctx)
+	if err != nil {
+		return err
+	}
+	th := &domain.Thread{
+		ID:          op.EntityID,
+		WorkspaceID: ws.ID,
+		Kind:        p.Kind,
+		SubjectID:   p.SubjectID,
+		Title:       p.Title,
+		Visibility:  p.Visibility,
+		CreatedBy:   op.ActorID,
+		CreatedAt:   now,
+		UpdatedAt:   now,
+	}
+	if err := tx.PutThread(ctx, th); err != nil {
+		return err
+	}
+	if err := tx.PutThreadParticipant(ctx, &domain.ThreadParticipant{
+		ThreadID: op.EntityID, ActorID: op.ActorID, ActorKind: op.ActorKind,
+		Role: domain.ThreadRoleOwner, CreatedAt: now,
+	}); err != nil {
+		return err
+	}
+	for _, id := range p.ParticipantIDs {
+		if id == op.ActorID {
+			continue
+		}
+		if err := tx.PutThreadParticipant(ctx, &domain.ThreadParticipant{
+			ThreadID: op.EntityID, ActorID: id, ActorKind: domain.ActorUser,
+			Role: domain.ThreadRoleWatcher, CreatedAt: now,
+		}); err != nil {
+			return err
+		}
+	}
+	if p.AgentID != nil || p.Model != nil || p.Branch != nil {
+		if err := tx.PutChatConfig(ctx, &domain.ChatConfig{
+			ThreadID: op.EntityID, AgentID: p.AgentID, Model: p.Model, Branch: p.Branch, UpdatedAt: now,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func applyThreadUpdate(ctx context.Context, tx store.Tx, op *domain.Op, now time.Time) error {
+	th, err := requireThread(ctx, tx, op.EntityID, op.ActorID)
+	if err != nil {
+		return err
+	}
+	var p threadUpdatePayload
+	if err := decode(*op, &p); err != nil {
+		return err
+	}
+	if p.Title != nil {
+		th.Title = p.Title
+	}
+	if p.Visibility != nil {
+		if !p.Visibility.Valid() {
+			return fmt.Errorf("%w: invalid visibility", ErrInvalid)
+		}
+		th.Visibility = *p.Visibility
+	}
+	th.UpdatedAt = now
+	return tx.PutThread(ctx, th)
+}
+
+func applyThreadParticipantAdd(ctx context.Context, tx store.Tx, op *domain.Op, now time.Time) error {
+	if _, err := requireThread(ctx, tx, op.EntityID, op.ActorID); err != nil {
+		return err
+	}
+	var p threadParticipantPayload
+	if err := decode(*op, &p); err != nil {
+		return err
+	}
+	if p.ActorID == "" {
+		return fmt.Errorf("%w: actorId is required", ErrInvalid)
+	}
+	kind := p.ActorKind
+	if kind == "" {
+		kind = domain.ActorUser
+	}
+	role := domain.ThreadRoleWatcher
+	if p.Role != nil {
+		if !p.Role.Valid() {
+			return fmt.Errorf("%w: invalid role", ErrInvalid)
+		}
+		role = *p.Role
+	}
+	return tx.PutThreadParticipant(ctx, &domain.ThreadParticipant{
+		ThreadID: op.EntityID, ActorID: p.ActorID, ActorKind: kind, Role: role, CreatedAt: now,
+	})
+}
+
+func applyThreadParticipantRemove(ctx context.Context, tx store.Tx, op *domain.Op) error {
+	if _, err := requireThread(ctx, tx, op.EntityID, op.ActorID); err != nil {
+		return err
+	}
+	var p threadParticipantRemovePayload
+	if err := decode(*op, &p); err != nil {
+		return err
+	}
+	return tx.DeleteThreadParticipant(ctx, op.EntityID, p.ActorID)
+}
+
+func applyThreadContextAdd(ctx context.Context, tx store.Tx, op *domain.Op, now time.Time) error {
+	if _, err := requireThread(ctx, tx, op.EntityID, op.ActorID); err != nil {
+		return err
+	}
+	var p threadContextPayload
+	if err := decode(*op, &p); err != nil {
+		return err
+	}
+	if !p.Kind.Valid() || p.Value == "" {
+		return fmt.Errorf("%w: kind and value are required", ErrInvalid)
+	}
+	return tx.PutThreadContext(ctx, &domain.ThreadContext{
+		ThreadID: op.EntityID, Kind: p.Kind, Value: p.Value, CreatedAt: now,
+	})
+}
+
+func applyThreadContextRemove(ctx context.Context, tx store.Tx, op *domain.Op) error {
+	if _, err := requireThread(ctx, tx, op.EntityID, op.ActorID); err != nil {
+		return err
+	}
+	var p threadContextPayload
+	if err := decode(*op, &p); err != nil {
+		return err
+	}
+	return tx.DeleteThreadContext(ctx, op.EntityID, p.Kind, p.Value)
+}
+
+func applyThreadConfigUpdate(ctx context.Context, tx store.Tx, op *domain.Op, now time.Time) error {
+	if _, err := requireThread(ctx, tx, op.EntityID, op.ActorID); err != nil {
+		return err
+	}
+	var p threadConfigPayload
+	if err := decode(*op, &p); err != nil {
+		return err
+	}
+	cfg, err := tx.GetChatConfig(ctx, op.EntityID)
+	if err != nil {
+		if !notFound(err) {
+			return err
+		}
+		cfg = &domain.ChatConfig{ThreadID: op.EntityID}
+	}
+	if p.AgentID != nil {
+		cfg.AgentID = p.AgentID
+	}
+	if p.Model != nil {
+		cfg.Model = p.Model
+	}
+	if p.Branch != nil {
+		cfg.Branch = p.Branch
+	}
+	cfg.UpdatedAt = now
+	return tx.PutChatConfig(ctx, cfg)
+}
+
+func applyThreadRead(ctx context.Context, tx store.Tx, op *domain.Op) error {
+	if _, err := requireThread(ctx, tx, op.EntityID, op.ActorID); err != nil {
+		return err
+	}
+	var p threadReadPayload
+	if err := decode(*op, &p); err != nil {
+		return err
+	}
+	if p.LastReadAt.IsZero() {
+		return fmt.Errorf("%w: lastReadAt is required", ErrInvalid)
+	}
+	return tx.PutThreadRead(ctx, &domain.ThreadRead{
+		ThreadID: op.EntityID, UserID: op.ActorID, LastReadAt: p.LastReadAt,
+	})
+}

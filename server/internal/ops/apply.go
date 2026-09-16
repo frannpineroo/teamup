@@ -34,6 +34,30 @@ func applyOp(ctx context.Context, tx store.Tx, op *domain.Op, now time.Time) err
 		return applyChecklistRemove(ctx, tx, op)
 	case domain.OpReviewDecide:
 		return applyReviewDecide(ctx, tx, op, now)
+	case domain.OpThreadCreate:
+		return applyThreadCreate(ctx, tx, op, now)
+	case domain.OpThreadUpdate:
+		return applyThreadUpdate(ctx, tx, op, now)
+	case domain.OpThreadParticipantAdd:
+		return applyThreadParticipantAdd(ctx, tx, op, now)
+	case domain.OpThreadParticipantRemove:
+		return applyThreadParticipantRemove(ctx, tx, op)
+	case domain.OpThreadContextAdd:
+		return applyThreadContextAdd(ctx, tx, op, now)
+	case domain.OpThreadContextRemove:
+		return applyThreadContextRemove(ctx, tx, op)
+	case domain.OpThreadConfigUpdate:
+		return applyThreadConfigUpdate(ctx, tx, op, now)
+	case domain.OpThreadRead:
+		return applyThreadRead(ctx, tx, op)
+	case domain.OpMessageCreate:
+		return applyMessageCreate(ctx, tx, op, now)
+	case domain.OpMessageUpdate:
+		return applyMessageUpdate(ctx, tx, op, now)
+	case domain.OpAgentRunStart:
+		return applyAgentRunStart(ctx, tx, op, now)
+	case domain.OpAgentRunUpdate:
+		return applyAgentRunUpdate(ctx, tx, op, now)
 	default:
 		return fmt.Errorf("%w: op %q not implemented", ErrInvalid, op.Op)
 	}
