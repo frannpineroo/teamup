@@ -110,6 +110,7 @@ func (h *Hub) Run(ctx context.Context, c *websocket.Conn, workspaceID, userID st
 				return err
 			}
 		case "ping":
+			h.sweepPresence(conn.workspaceID)
 			if err := conn.send(ctx, map[string]string{"type": "pong"}); err != nil {
 				return err
 			}
@@ -198,14 +199,78 @@ func (h *Hub) onMutate(ctx context.Context, conn *Conn, raw map[string]any) erro
 }
 
 func (h *Hub) onPresence(conn *Conn, raw map[string]any) {
-	// Filled in the presence corte; unknown frames must not crash the socket.
-	_ = conn
-	_ = raw
+	if !conn.helloed {
+		return
+	}
+	now := h.now()
+	p := domain.Presence{
+		WorkspaceID: conn.workspaceID,
+		ActorID:     conn.userID,
+		ActorKind:   domain.ActorUser,
+		State:       domain.PresenceState(fmtString(raw["state"])),
+		Activity:    fmtString(raw["activity"]),
+		UpdatedAt:   now,
+		ExpiresAt:   now.Add(15 * time.Second),
+	}
+	if v := fmtString(raw["currentTaskId"]); v != "" {
+		p.CurrentTaskID = domain.Ptr(v)
+	}
+	if v := fmtString(raw["filePath"]); v != "" {
+		p.FilePath = domain.Ptr(v)
+	}
+	if n, ok := raw["progress"].(float64); ok {
+		i := int(n)
+		p.Progress = &i
+	}
+	h.mu.Lock()
+	if r := h.rooms[conn.workspaceID]; r != nil {
+		r.presence[conn.userID] = p
+	}
+	h.mu.Unlock()
+	h.broadcastPresence(conn.workspaceID)
 }
 
 func (h *Hub) onTyping(conn *Conn, raw map[string]any) {
-	_ = conn
-	_ = raw
+	if !conn.helloed {
+		return
+	}
+	threadID := fmtString(raw["threadId"])
+	if threadID == "" {
+		return
+	}
+	for _, c := range h.conns(conn.workspaceID) {
+		_ = c.send(context.Background(), map[string]any{
+			"type": "typing", "threadId": threadID, "actorId": conn.userID,
+		})
+	}
+}
+
+func (h *Hub) broadcastPresence(workspaceID string) {
+	h.sweepPresence(workspaceID)
+	entries := h.presenceList(workspaceID)
+	for _, conn := range h.conns(workspaceID) {
+		_ = conn.send(context.Background(), map[string]any{"type": "presence", "entries": entries})
+	}
+}
+
+func (h *Hub) sweepPresence(workspaceID string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	r := h.rooms[workspaceID]
+	if r == nil {
+		return
+	}
+	now := h.now()
+	for id, p := range r.presence {
+		if !p.ExpiresAt.After(now) {
+			delete(r.presence, id)
+		}
+	}
+}
+
+func fmtString(v any) string {
+	s, _ := v.(string)
+	return s
 }
 
 func (h *Hub) presenceList(workspaceID string) []domain.Presence {

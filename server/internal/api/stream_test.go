@@ -162,3 +162,97 @@ func TestStreamResync(t *testing.T) {
 		t.Fatalf("unexpected gap frame %v", extra)
 	}
 }
+
+func hello(t *testing.T, c *websocket.Conn, lastSeq int64) map[string]any {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := wsjson.Write(ctx, c, map[string]any{"type": "hello", "clientId": "web", "lastSeq": lastSeq}); err != nil {
+		t.Fatal(err)
+	}
+	got := readJSON(t, c)
+	if got["type"] != "welcome" {
+		t.Fatalf("welcome = %v", got)
+	}
+	return got
+}
+
+func TestPresenceFanoutAndTTL(t *testing.T) {
+	h := newHarness(t, false)
+	now := time.Now().UTC()
+	h.hub.Now = func() time.Time { return now }
+
+	aTok := h.tokenFor(seed.DefaultUserID)
+	bTok := h.tokenFor("martin")
+	a := dialStream(t, h, aTok)
+	b := dialStream(t, h, bTok)
+	hello(t, a, 0)
+	hello(t, b, 0)
+
+	before := h.expect(h.do("GET", "/v1/workspaces/"+seed.WorkspaceID+"/ops?since=0", aTok, nil), 200)
+	beforeSeq := before.body["seq"]
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := wsjson.Write(ctx, a, map[string]any{"type": "presence", "state": "working", "activity": "editing"}); err != nil {
+		t.Fatal(err)
+	}
+	_ = readJSON(t, a) // sender also receives the fan-out
+	frame := readJSON(t, b)
+	if frame["type"] != "presence" {
+		t.Fatalf("presence = %v", frame)
+	}
+	entries, _ := frame["entries"].([]any)
+	found := false
+	for _, raw := range entries {
+		m, _ := raw.(map[string]any)
+		if m["actorId"] == seed.DefaultUserID {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("missing actor in %v", frame)
+	}
+
+	after := h.expect(h.do("GET", "/v1/workspaces/"+seed.WorkspaceID+"/ops?since=0", aTok, nil), 200)
+	if after.body["seq"] != beforeSeq {
+		t.Fatalf("presence wrote oplog seq %v -> %v", beforeSeq, after.body["seq"])
+	}
+
+	now = now.Add(16 * time.Second)
+	if err := wsjson.Write(ctx, b, map[string]any{"type": "ping"}); err != nil {
+		t.Fatal(err)
+	}
+	_ = readJSON(t, b) // pong
+	if err := wsjson.Write(ctx, b, map[string]any{"type": "presence", "state": "active", "activity": "idle"}); err != nil {
+		t.Fatal(err)
+	}
+	expired := readJSON(t, a)
+	if expired["type"] != "presence" {
+		t.Fatalf("expire frame = %v", expired)
+	}
+	for _, raw := range expired["entries"].([]any) {
+		m, _ := raw.(map[string]any)
+		if m["actorId"] == seed.DefaultUserID {
+			t.Fatal("expired presence still present")
+		}
+	}
+}
+
+func TestTypingFanout(t *testing.T) {
+	h := newHarness(t, false)
+	a := dialStream(t, h, h.tokenFor(seed.DefaultUserID))
+	b := dialStream(t, h, h.tokenFor("martin"))
+	hello(t, a, 0)
+	hello(t, b, 0)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := wsjson.Write(ctx, a, map[string]any{"type": "typing", "threadId": "thread-x"}); err != nil {
+		t.Fatal(err)
+	}
+	_ = readJSON(t, a)
+	frame := readJSON(t, b)
+	if frame["type"] != "typing" || frame["threadId"] != "thread-x" || frame["actorId"] != seed.DefaultUserID {
+		t.Fatalf("typing = %v", frame)
+	}
+}
