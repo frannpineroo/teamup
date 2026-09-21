@@ -34,6 +34,9 @@ type Conn struct {
 	workspaceID string
 	helloed     bool
 	writeMu     sync.Mutex
+	// opsBucket and presenceBucket are only touched by the Run goroutine.
+	opsBucket      *bucket
+	presenceBucket *bucket
 }
 
 func New(st store.Store) *Hub {
@@ -88,7 +91,9 @@ func (c *Conn) send(ctx context.Context, v any) error {
 }
 
 func (h *Hub) Run(ctx context.Context, c *websocket.Conn, workspaceID, userID string) error {
-	conn := &Conn{c: c, userID: userID, workspaceID: workspaceID}
+	now := h.now()
+	conn := &Conn{c: c, userID: userID, workspaceID: workspaceID,
+		opsBucket: newBucket(OpsPerSecond, now), presenceBucket: newBucket(PresencePerSecond, now)}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	defer h.remove(conn)
@@ -114,10 +119,18 @@ func (h *Hub) Run(ctx context.Context, c *websocket.Conn, workspaceID, userID st
 			if err := conn.send(ctx, map[string]string{"type": "pong"}); err != nil {
 				return err
 			}
-		case "presence":
-			h.onPresence(conn, raw)
-		case "typing":
-			h.onTyping(conn, raw)
+		case "presence", "typing":
+			if !conn.presenceBucket.take(1, h.now()) {
+				if err := conn.send(ctx, rateLimited("too many presence frames")); err != nil {
+					return err
+				}
+				continue
+			}
+			if typ == "presence" {
+				h.onPresence(conn, raw)
+			} else {
+				h.onTyping(conn, raw)
+			}
 		default:
 			_ = conn.send(ctx, map[string]any{"type": "error", "code": "bad_request", "message": "unknown frame type"})
 		}
@@ -183,19 +196,32 @@ func (h *Hub) onMutate(ctx context.Context, conn *Conn, raw map[string]any) erro
 	if err := json.Unmarshal(encoded, &batch); err != nil {
 		return conn.send(ctx, map[string]any{"type": "error", "code": "bad_request", "message": "ops required"})
 	}
+	if !conn.opsBucket.take(len(batch), h.now()) {
+		frame := rateLimited("too many ops")
+		frame["opIds"] = opIDs(batch)
+		return conn.send(ctx, frame)
+	}
 	applied, seq, err := ops.ApplyBatch(ctx, h.store, conn.workspaceID, conn.userID, domain.ActorUser, conn.clientID, batch)
 	if err != nil {
 		return conn.send(ctx, map[string]any{"type": "error", "code": "bad_request", "message": err.Error()})
 	}
-	ids := make([]string, len(applied))
-	for i, op := range applied {
-		ids[i] = op.ID
-	}
-	if err := conn.send(ctx, map[string]any{"type": "ack", "opIds": ids, "seq": seq}); err != nil {
+	if err := conn.send(ctx, map[string]any{"type": "ack", "opIds": opIDs(applied), "seq": seq}); err != nil {
 		return err
 	}
 	h.Broadcast(conn.workspaceID, applied)
 	return nil
+}
+
+func opIDs(batch []domain.Op) []string {
+	ids := make([]string, len(batch))
+	for i, op := range batch {
+		ids[i] = op.ID
+	}
+	return ids
+}
+
+func rateLimited(message string) map[string]any {
+	return map[string]any{"type": "error", "code": "rate_limited", "message": message}
 }
 
 func (h *Hub) onPresence(conn *Conn, raw map[string]any) {

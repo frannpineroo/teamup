@@ -90,6 +90,10 @@ func (s *Server) handleMutations(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, CodeBadRequest, "clientId is required")
 		return
 	}
+	if !s.mutationLimit.Allow(viewerID+"/"+id, len(req.Ops), s.now()) {
+		writeError(w, http.StatusTooManyRequests, CodeRateLimited, "too many ops")
+		return
+	}
 	applied, seq, err := ops.ApplyBatch(r.Context(), s.store, id, viewerID, domain.ActorUser, req.ClientID, req.Ops)
 	if err != nil {
 		s.opsError(w, r, err)

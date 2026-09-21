@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -254,5 +255,126 @@ func TestTypingFanout(t *testing.T) {
 	frame := readJSON(t, b)
 	if frame["type"] != "typing" || frame["threadId"] != "thread-x" || frame["actorId"] != seed.DefaultUserID {
 		t.Fatalf("typing = %v", frame)
+	}
+}
+
+func mutateFrame(id string) map[string]any {
+	return map[string]any{"type": "mutate", "ops": []any{map[string]any{
+		"id": id, "op": "task.create", "entityId": "task-" + id,
+		"payload": map[string]any{"title": id},
+	}}}
+}
+
+func TestRateLimitStreamOps(t *testing.T) {
+	h := newHarness(t, false)
+	now := time.Now().UTC()
+	h.hub.Now = func() time.Time { return now }
+	tok := h.tokenFor(seed.DefaultUserID)
+	before := h.expect(h.do("GET", "/v1/workspaces/"+seed.WorkspaceID+"/ops?since=0", tok, nil), 200)
+	beforeSeq, _ := before.body["seq"].(float64)
+
+	c := dialStream(t, h, tok)
+	hello(t, c, int64(beforeSeq))
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	const sent = 101
+	for i := 0; i < sent; i++ {
+		if err := wsjson.Write(ctx, c, mutateFrame("op-rl-"+strconv.Itoa(i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	acks, limited := 0, 0
+	for acks+limited < sent {
+		frame := readJSON(t, c)
+		switch frame["type"] {
+		case "ack":
+			acks++
+		case "error":
+			if frame["code"] != "rate_limited" {
+				t.Fatalf("error = %v", frame)
+			}
+			if ids, _ := frame["opIds"].([]any); len(ids) != 1 {
+				t.Fatalf("rate_limited without opIds: %v", frame)
+			}
+			limited++
+		}
+	}
+	if limited == 0 {
+		t.Fatalf("no rate_limited error after %d mutate frames", sent)
+	}
+
+	after := h.expect(h.do("GET", "/v1/workspaces/"+seed.WorkspaceID+"/ops?since=0", tok, nil), 200)
+	afterSeq, _ := after.body["seq"].(float64)
+	if afterSeq-beforeSeq > 100 {
+		t.Fatalf("head seq grew by %v, want <= 100", afterSeq-beforeSeq)
+	}
+}
+
+func TestRateLimitStreamPresence(t *testing.T) {
+	h := newHarness(t, false)
+	now := time.Now().UTC()
+	h.hub.Now = func() time.Time { return now }
+	c := dialStream(t, h, h.tokenFor(seed.DefaultUserID))
+	hello(t, c, 0)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	const sent = 21
+	for i := 0; i < sent; i++ {
+		if err := wsjson.Write(ctx, c, map[string]any{"type": "presence", "state": "active", "activity": "idle"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fanouts, limited := 0, 0
+	for fanouts+limited < sent {
+		frame := readJSON(t, c)
+		switch frame["type"] {
+		case "presence":
+			fanouts++
+		case "error":
+			if frame["code"] != "rate_limited" {
+				t.Fatalf("error = %v", frame)
+			}
+			limited++
+		}
+	}
+	if fanouts != 20 || limited != 1 {
+		t.Fatalf("fanouts=%d limited=%d, want 20 and 1", fanouts, limited)
+	}
+}
+
+func TestStreamVisibility(t *testing.T) {
+	h := newHarness(t, false)
+	owner := dialStream(t, h, h.tokenFor(seed.DefaultUserID))
+	other := dialStream(t, h, h.tokenFor("martin"))
+	hello(t, owner, 0)
+	hello(t, other, 0)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := wsjson.Write(ctx, owner, map[string]any{"type": "mutate", "ops": []any{
+		map[string]any{"id": "op-leak-th", "op": "thread.create", "entityId": "thread-leak",
+			"payload": map[string]any{"kind": "chat", "visibility": "private", "title": "P"}},
+		map[string]any{"id": "op-leak-msg", "op": "message.create", "entityId": "msg-leak",
+			"payload": map[string]any{"threadId": "thread-leak", "body": "secret"}},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readJSON(t, owner); got["type"] != "ack" {
+		t.Fatalf("ack = %v", got)
+	}
+	mine := readJSON(t, owner)
+	if mine["type"] != "ops" || !containsOpID(mine, "op-leak-msg") {
+		t.Fatalf("owner missing private op: %v", mine)
+	}
+
+	if err := wsjson.Write(ctx, owner, mutateFrame("op-leak-public")); err != nil {
+		t.Fatal(err)
+	}
+	theirs := readJSON(t, other)
+	if theirs["type"] != "ops" || !containsOpID(theirs, "op-leak-public") {
+		t.Fatalf("member frame = %v", theirs)
+	}
+	if containsOpID(theirs, "op-leak-th") || containsOpID(theirs, "op-leak-msg") {
+		t.Fatalf("leaked private ops: %v", theirs)
 	}
 }

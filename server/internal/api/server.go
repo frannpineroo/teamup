@@ -43,6 +43,9 @@ type Server struct {
 	log       *slog.Logger
 	now       func() time.Time
 	hub       *ws.Hub
+	// mutationLimit applies the per-connection ops limit to POST /mutations, keyed by
+	// user and workspace.
+	mutationLimit *ws.Limiter
 }
 
 func New(d Deps) (*Server, error) {
@@ -58,6 +61,8 @@ func New(d Deps) (*Server, error) {
 		log:       d.Logger,
 		now:       d.Now,
 		hub:       d.Hub,
+
+		mutationLimit: ws.NewLimiter(ws.OpsPerSecond),
 	}
 	if s.providers == nil {
 		s.providers = map[domain.Provider]auth.Provider{}

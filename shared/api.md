@@ -144,12 +144,14 @@ and then requests `ops?since=seq` misses nothing and double-applies nothing.
 ### `GET /v1/workspaces/{id}/ops?since={seq}&limit={n}`
 
 `{ "ops": [ Op... ], "seq": 1042, "hasMore": false }`. Catch-up path for a client that
-was offline. `limit` defaults to 500, max 2000.
+was offline. `limit` defaults to 500, max 2000. Ops are filtered per viewer with the same
+thread visibility rule as snapshot; `limit` counts visible ops.
 
 ### `POST /v1/workspaces/{id}/mutations`
 
 The single write endpoint. Same op vocabulary as the WS channel, so an offline client can
-drain its outbox over plain HTTP.
+drain its outbox over plain HTTP. It shares the WebSocket ops limit (100 ops/s, counted per
+user and workspace); a batch over the limit is rejected whole with `429 rate_limited`.
 
 ```json
 { "clientId": "device-abc",
@@ -249,7 +251,12 @@ Rules:
 - The server echoes ops to every subscriber including the originator; clients skip their
   own by matching `clientId`, and use the `seq` to replace the optimistic entry.
 - Ping/pong every 20 s. A connection with no pong for 60 s is closed.
-- Rate limit: 100 ops/s and 20 presence frames/s per connection.
+- Catch-up and live `ops` frames are filtered with the same thread visibility rule as
+  snapshot: thread and message ops reach only viewers who can see the thread. Task,
+  checklist, review and `agent.run` ops are visible to every workspace member.
+- Rate limit: 100 ops/s and 20 presence frames/s per connection (`typing` counts as a
+  presence frame). A `mutate` over the limit is rejected whole, nothing applied, with an
+  `error` frame of code `rate_limited`.
 
 ## Local-first client contract
 

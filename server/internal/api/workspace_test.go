@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/frannpineroo/teamup/server/internal/seed"
@@ -130,4 +131,24 @@ func containsOpID(body map[string]any, id string) bool {
 		}
 	}
 	return false
+}
+
+func TestRateLimitMutationsHTTP(t *testing.T) {
+	h := newHarness(t, false)
+	tok := h.tokenFor(seed.DefaultUserID)
+	path := "/v1/workspaces/" + seed.WorkspaceID + "/mutations"
+	for i := 0; i < 100; i++ {
+		id := "op-http-rl-" + strconv.Itoa(i)
+		h.expect(h.do("POST", path, tok, map[string]any{"clientId": "web", "ops": []any{
+			map[string]any{"id": id, "op": "task.create", "entityId": "task-" + id,
+				"payload": map[string]any{"title": id}},
+		}}), 200)
+	}
+	res := h.expect(h.do("POST", path, tok, map[string]any{"clientId": "web", "ops": []any{
+		map[string]any{"id": "op-http-rl-over", "op": "task.create", "entityId": "task-http-rl-over",
+			"payload": map[string]any{"title": "over"}},
+	}}), 429)
+	if errorCode(res) != "rate_limited" {
+		t.Fatalf("body = %v", res.body)
+	}
 }

@@ -24,7 +24,7 @@ este documento no las reemplaza, solo secuencia el trabajo sobre ellas.
 | 2 | Auth OAuth/PKCE + tenancy (orgs, agentes) | ✅ Hecha | `cursor/full-stack-implementation-be09` |
 | 0 | Cliente de frontend (`WorkspaceClient` real) | ✅ Hecha | `cursor/full-stack-implementation-be09`, ver `docs/phases/fase-0-frontend-cliente.md` |
 | 7 | Mejoras de frontend (UX, rendimiento, escalabilidad) | 🚧 En curso (P0) | `fase-7-frontend-improvements`, ver `docs/phases/fase-7-frontend-improvements.md` |
-| 4 | Sync en tiempo real (ops, endpoints, WebSocket) | ⬜ Spec lista | [`docs/specs/realtime-sync.md`](specs/realtime-sync.md) |
+| 4 | Sync en tiempo real (ops, endpoints, WebSocket) | ✅ Hecha | `fase-4-sync`, ver [`docs/specs/realtime-sync.md`](specs/realtime-sync.md) |
 | 3 | Desktop local-first (Wails, SQLite, outbox) | ⬜ No empezada (solo `desktop/internal/gitsvc` suelto, sin tests) | — |
 | 5 | Colaboración en vivo (typing, no leídos, menciones) | ⬜ No empezada | — |
 | 6 | Agentes (`agent_runs`, eventos, worktrees) | ⬜ No empezada | — |
