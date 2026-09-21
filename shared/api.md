@@ -215,7 +215,9 @@ is append-only and therefore conflict-free.
 
 `GET /v1/workspaces/{id}/stream?accessToken=<jwt>` upgraded to WebSocket. The token goes
 in the query string because browsers cannot set headers on WS handshakes; it is short
-lived and the connection is TLS in production.
+lived and the connection is TLS in production. A handshake that carries an `Origin` header
+must come from the server's own origin or one listed in `TEAMUP_CORS_ORIGINS`; any other is
+refused with 403. Native clients send no `Origin` and are unaffected.
 
 Client to server:
 

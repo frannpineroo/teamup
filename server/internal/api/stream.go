@@ -25,7 +25,9 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	c, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
+	// Browsers attach an Origin header; only the configured CORS origins (and same-origin)
+	// may open the stream. Native clients send no Origin and are not affected.
+	c, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: s.cfg.CORSOrigins})
 	if err != nil {
 		return
 	}

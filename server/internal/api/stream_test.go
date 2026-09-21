@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -377,4 +378,37 @@ func TestStreamVisibility(t *testing.T) {
 	if containsOpID(theirs, "op-leak-th") || containsOpID(theirs, "op-leak-msg") {
 		t.Fatalf("leaked private ops: %v", theirs)
 	}
+}
+
+func dialWithOrigin(t *testing.T, h *harness, origin string) (*websocket.Conn, *http.Response, error) {
+	t.Helper()
+	wsURL := "ws" + strings.TrimPrefix(h.server.URL, "http") + "/v1/workspaces/" + seed.WorkspaceID +
+		"/stream?accessToken=" + url.QueryEscape(h.tokenFor(seed.DefaultUserID))
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	c, resp, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{HTTPHeader: http.Header{"Origin": {origin}}})
+	if c != nil {
+		t.Cleanup(func() { _ = c.CloseNow() })
+	}
+	return c, resp, err
+}
+
+func TestStreamRejectsForeignOrigin(t *testing.T) {
+	h := newHarness(t, false)
+	_, resp, err := dialWithOrigin(t, h, "https://evil.example")
+	if err == nil {
+		t.Fatal("foreign origin was accepted")
+	}
+	if resp == nil || resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("resp = %v, want 403", resp)
+	}
+}
+
+func TestStreamAcceptsConfiguredOrigin(t *testing.T) {
+	h := newHarness(t, false)
+	c, _, err := dialWithOrigin(t, h, "http://localhost:3000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hello(t, c, 0)
 }
