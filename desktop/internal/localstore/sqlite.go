@@ -22,6 +22,9 @@ var migrations = [][]string{
 		`create table ops (workspace_id text not null, seq integer not null, body text not null, primary key (workspace_id, seq))`,
 		`create table outbox (workspace_id text not null, position integer primary key autoincrement, op_id text not null, body text not null, created_at text not null, unique (workspace_id, op_id))`,
 	},
+	{
+		`create table me (id integer primary key check (id = 1), body text not null, fetched_at text not null)`,
+	},
 }
 
 type SQLite struct {
@@ -295,6 +298,32 @@ func (s *SQLite) Dequeue(ctx context.Context, workspaceID string, ids []string) 
 		`delete from outbox where workspace_id = ? and op_id in (`+placeholders.String()+`)`,
 		args...,
 	)
+	return err
+}
+
+func (s *SQLite) SaveMe(ctx context.Context, body json.RawMessage) error {
+	_, err := s.db.ExecContext(ctx, `
+		insert into me (id, body, fetched_at) values (1, ?, ?)
+		on conflict (id) do update set body = excluded.body, fetched_at = excluded.fetched_at`,
+		string(body), time.Now().UTC().Format(time.RFC3339),
+	)
+	return err
+}
+
+func (s *SQLite) Me(ctx context.Context) (json.RawMessage, bool, error) {
+	var body string
+	err := s.db.QueryRowContext(ctx, `select body from me where id = 1`).Scan(&body)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	return json.RawMessage(body), true, nil
+}
+
+func (s *SQLite) ClearMe(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, `delete from me`)
 	return err
 }
 

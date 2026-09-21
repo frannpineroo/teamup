@@ -1,0 +1,211 @@
+// Package bridge is the Go side of frontend/src/client/bridgeClient.ts: every exported
+// method of Bridge is one BridgeApi method, bound by Wails as window.teamup.<Method>.
+// It decodes arguments, maps errors onto api.md codes and hands the work to auth,
+// localstore and syncsvc. It holds no sync logic of its own.
+package bridge
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"sync"
+	"time"
+
+	"github.com/frannpineroo/teamup/desktop/internal/auth"
+	"github.com/frannpineroo/teamup/desktop/internal/localstore"
+	"github.com/frannpineroo/teamup/desktop/internal/syncsvc"
+)
+
+const callTimeout = 30 * time.Second
+
+// errFase3b answers the Git and workspace-folder methods until fase 3b lands.
+var errFase3b = &Error{Code: "not_found", Message: "available in fase 3b"}
+
+type Bridge struct {
+	auth      *auth.Client
+	store     localstore.Store
+	serverURL string
+	emit      syncsvc.Emitter
+
+	mu         sync.Mutex
+	workspaces map[string]*syncsvc.Workspace
+}
+
+func New(a *auth.Client, st localstore.Store, serverURL string, emit syncsvc.Emitter) *Bridge {
+	return &Bridge{auth: a, store: st, serverURL: serverURL, emit: emit, workspaces: map[string]*syncsvc.Workspace{}}
+}
+
+// Session restores the session from the keychain and returns GET /v1/me, or null when
+// signed out. When the server is unreachable but a session is stored, it returns the
+// last /me so the app can open on the local snapshot.
+func (b *Bridge) Session() (json.RawMessage, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	ok, err := b.auth.Restore(ctx)
+	if err == nil && !ok {
+		_ = b.store.ClearMe(ctx)
+		return json.RawMessage("null"), nil
+	}
+	var me json.RawMessage
+	if err == nil {
+		me, err = b.auth.Me(ctx)
+	}
+	if err == nil {
+		if err := b.store.SaveMe(ctx, me); err != nil {
+			return nil, toError(err)
+		}
+		return me, nil
+	}
+	if unreachable(err) && b.hasStoredSession() {
+		if cached, found, cerr := b.store.Me(ctx); cerr == nil && found {
+			return cached, nil
+		}
+	}
+	return nil, toError(err)
+}
+
+// SignIn runs the browser sign-in and returns GET /v1/me.
+func (b *Bridge) SignIn(provider string) (json.RawMessage, error) {
+	timeout := b.auth.LoginTimeout
+	if timeout <= 0 {
+		timeout = 5 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout+callTimeout)
+	defer cancel()
+	if err := b.auth.SignIn(ctx, provider); err != nil {
+		return nil, toError(err)
+	}
+	me, err := b.auth.Me(ctx)
+	if err != nil {
+		return nil, toError(err)
+	}
+	if err := b.store.SaveMe(ctx, me); err != nil {
+		return nil, toError(err)
+	}
+	return me, nil
+}
+
+// SignOut stops every sync loop, revokes the session and forgets the cached /me.
+func (b *Bridge) SignOut() error {
+	b.mu.Lock()
+	running := b.workspaces
+	b.workspaces = map[string]*syncsvc.Workspace{}
+	b.mu.Unlock()
+	for _, w := range running {
+		w.Stop()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	err := b.auth.SignOut(ctx)
+	if cerr := b.store.ClearMe(ctx); err == nil {
+		err = cerr
+	}
+	return toError(err)
+}
+
+func (b *Bridge) Snapshot(workspaceID string) (json.RawMessage, error) {
+	w, err := b.workspace(workspaceID)
+	if err != nil {
+		return nil, toError(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	snap, err := w.Snapshot(ctx)
+	return snap, toError(err)
+}
+
+func (b *Bridge) Mutate(workspaceID, opsJSON string) error {
+	var ops []json.RawMessage
+	if err := json.Unmarshal([]byte(opsJSON), &ops); err != nil {
+		return &Error{Code: "bad_request", Message: "ops must be a JSON array"}
+	}
+	w, err := b.workspace(workspaceID)
+	if err != nil {
+		return toError(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	return toError(w.Mutate(ctx, ops))
+}
+
+func (b *Bridge) PublishPresence(workspaceID, presenceJSON string) error {
+	var fields map[string]any
+	if err := json.Unmarshal([]byte(presenceJSON), &fields); err != nil || fields == nil {
+		return &Error{Code: "bad_request", Message: "presence must be a JSON object"}
+	}
+	w, err := b.workspace(workspaceID)
+	if err != nil {
+		return toError(err)
+	}
+	w.PublishPresence(json.RawMessage(presenceJSON))
+	return nil
+}
+
+func (b *Bridge) Typing(workspaceID, threadID string) error {
+	w, err := b.workspace(workspaceID)
+	if err != nil {
+		return toError(err)
+	}
+	w.Typing(threadID)
+	return nil
+}
+
+// Resume replays what the frontend is missing after lastSeq and starts syncing.
+func (b *Bridge) Resume(workspaceID string, lastSeq int64) error {
+	w, err := b.workspace(workspaceID)
+	if err != nil {
+		return toError(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	return toError(w.Resume(ctx, lastSeq))
+}
+
+func (b *Bridge) GitTree(ref string) (json.RawMessage, error)            { return nil, errFase3b }
+func (b *Bridge) GitFile(path, ref string) (json.RawMessage, error)      { return nil, errFase3b }
+func (b *Bridge) GitDiff(path, from, to string) (json.RawMessage, error) { return nil, errFase3b }
+func (b *Bridge) GitStatus() (json.RawMessage, error)                    { return nil, errFase3b }
+func (b *Bridge) GitBranches() ([]string, error)                         { return nil, errFase3b }
+func (b *Bridge) GitHead() (string, error)                               { return "", errFase3b }
+func (b *Bridge) OpenWorkspace(path string) error                        { return errFase3b }
+func (b *Bridge) PickWorkspaceFolder() (string, error)                   { return "", errFase3b }
+
+// workspace returns the sync service for id, creating it on first use.
+func (b *Bridge) workspace(id string) (*syncsvc.Workspace, error) {
+	if id == "" {
+		return nil, &Error{Code: "bad_request", Message: "workspace id is required"}
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if w, ok := b.workspaces[id]; ok {
+		return w, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	device, err := b.store.Device(ctx)
+	if err != nil {
+		return nil, err
+	}
+	w := syncsvc.New(syncsvc.Config{
+		WorkspaceID: id,
+		ServerURL:   b.serverURL,
+		ClientID:    device.ID,
+		Store:       b.store,
+		API:         b.auth,
+		Emit:        b.emit,
+	})
+	b.workspaces[id] = w
+	return w, nil
+}
+
+// unreachable reports a failure to talk to the server at all, as opposed to an answer
+// from it (HTTP error) or a session it refused.
+func unreachable(err error) bool {
+	var he *auth.HTTPError
+	return !errors.As(err, &he) && !errors.Is(err, auth.ErrSignedOut)
+}
+
+func (b *Bridge) hasStoredSession() bool {
+	_, err := b.auth.Keychain.Get()
+	return err == nil
+}

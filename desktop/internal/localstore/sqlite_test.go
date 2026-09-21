@@ -105,3 +105,24 @@ func ids(ops []localstore.OutboxOp) string {
 	}
 	return strings.Join(ids, ",")
 }
+
+func TestMeCacheRoundTrip(t *testing.T) {
+	path := tempDB(t)
+	s := open(t, path)
+	if _, ok, err := s.Me(ctx); ok || err != nil {
+		t.Fatalf("empty me = %v, %v", ok, err)
+	}
+	must(t, s.SaveMe(ctx, raw(`{"user":{"id":"a"}}`)))
+	must(t, s.SaveMe(ctx, raw(`{"user":{"id":"b"}}`)))
+	must(t, s.Close())
+
+	s = open(t, path)
+	got, ok, err := s.Me(ctx)
+	if err != nil || !ok || string(got) != `{"user":{"id":"b"}}` {
+		t.Fatalf("me after reopen = %s, %v, %v", got, ok, err)
+	}
+	must(t, s.ClearMe(ctx))
+	if _, ok, _ := s.Me(ctx); ok {
+		t.Fatal("me survived ClearMe")
+	}
+}

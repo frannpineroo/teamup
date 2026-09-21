@@ -41,5 +41,12 @@ type Store interface {
 	// Outbox returns up to limit queued ops in submission order; limit <= 0 means all.
 	Outbox(ctx context.Context, workspaceID string, limit int) ([]OutboxOp, error)
 	Dequeue(ctx context.Context, workspaceID string, ids []string) error
+	// SaveMe stores the last GET /v1/me answer; Me returns it (false when none).
+	// The frontend asks for the session before anything else, so an offline launch
+	// needs this copy to reach the local snapshot.
+	SaveMe(ctx context.Context, body json.RawMessage) error
+	Me(ctx context.Context) (json.RawMessage, bool, error)
+	// ClearMe forgets it (sign-out).
+	ClearMe(ctx context.Context) error
 	Close() error
 }
