@@ -690,10 +690,22 @@ git commit -m "feat(desktop): replay al reanudar, compactación y heartbeat de p
 
 **Files:**
 - Create: `desktop/internal/bridge/bridge.go`, `errors.go`
-- Test: `desktop/internal/bridge/bridge_test.go`
+- Modify: `desktop/internal/localstore/store.go`, `sqlite.go` (cached `/me`, migration 2)
+- Test: `desktop/internal/bridge/bridge_test.go`, `desktop/internal/localstore/sqlite_test.go`
 
 **Interfaces:**
 - Consumes: `auth.Client`, `localstore.Store`, `syncsvc.New/Config/Emitter`.
+- Adds to `localstore.Store` (spec amendment "cached /me"):
+
+```go
+// SaveMe stores the last GET /v1/me answer; Me returns it (false when none).
+SaveMe(ctx context.Context, body json.RawMessage) error
+Me(ctx context.Context) (json.RawMessage, bool, error)
+// ClearMe forgets it (sign-out).
+ClearMe(ctx context.Context) error
+```
+
+Migration 2: `create table me (id integer primary key check (id = 1), body text not null, fetched_at text not null)`.
 - Produces (method names and argument order are the `BridgeApi` contract):
 
 ```go
@@ -749,6 +761,21 @@ func TestMethodSetMatchesBridgeApi(t *testing.T) {
 	}
 }
 
+func TestSessionOfflineUsesCachedMe(t *testing.T) {
+	srv := fakeserver.New(t)
+	kc := &auth.MemKeychain{}
+	b := signedInBridge(t, srv, kc) // Session() once online: /me is cached
+	srv.Close()                      // server down, refresh token still in the keychain
+	got, err := b.Session()
+	if err != nil || !strings.Contains(string(got), `"workspaces"`) {
+		t.Fatalf("offline session = %s, %v", got, err)
+	}
+}
+
+func TestMeCacheRoundTrip(t *testing.T) { // localstore_test
+	// SaveMe twice keeps only the last body; ClearMe makes Me return false.
+}
+
 func TestSessionNullWhenSignedOut(t *testing.T) {
 	b := newBridge(t, fakeserver.New(t), &auth.MemKeychain{})
 	got, err := b.Session()
@@ -783,7 +810,7 @@ Expected: FAIL.
 
 - [ ] **Step 3: Implement**
 
-- `Session`: `auth.Restore`; false → `json.RawMessage("null")`; true → `auth.Me`. `SignIn`: `auth.SignIn` then `auth.Me`.
+- `Session`: `auth.Restore`; false, nil → `json.RawMessage("null")` (and `ClearMe`); true → `auth.Me`, then `SaveMe`. When `Restore` or `Me` fails with anything other than `*auth.HTTPError` or `auth.ErrSignedOut` (the server is unreachable) and the keychain still holds a token, return the cached `Me`; with no cache, return the error. `SignIn`: `auth.SignIn` then `auth.Me` + `SaveMe`. `SignOut` also calls `ClearMe`.
 - `workspace(id)`: lazily `syncsvc.New` per workspace id under the mutex (`ClientID` from `Store.Device`).
 - `Mutate`: `json.Unmarshal(opsJSON, &[]json.RawMessage)`; failure → `&Error{"bad_request", "ops must be a JSON array"}`.
 - `SignOut`: `Stop` every workspace, clear the map, `auth.SignOut`.

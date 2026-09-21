@@ -120,7 +120,7 @@ Exactly the `BridgeApi` type in `bridgeClient.ts`. Methods:
 
 | Method | 3a behaviour |
 | --- | --- |
-| `Session()` | refresh from keychain, then `GET /v1/me`; `null` if no token or refresh fails |
+| `Session()` | refresh from keychain, then `GET /v1/me` and cache it; if the server is unreachable and a refresh token is stored, the cached `/me`; `null` if no token or the refresh is rejected |
 | `SignIn(provider)` | PKCE flow, then same as `Session()` |
 | `SignOut()` | `POST /v1/auth/logout`, delete keychain entry, stop sync loops |
 | `Snapshot(ws)` | local snapshot if present, else `GET snapshot`, store, return |
@@ -153,6 +153,10 @@ Per workspace:
 
 Global: `device(id, name)`. The device id is generated once and sent as `deviceId` on
 `POST /v1/auth/token` and as `clientId` on mutations and `hello`.
+
+Global: `me(id pk = 1, body json, fetched_at)`: the last `GET /v1/me` answer. The frontend
+calls `session()` before anything else, so without this copy an offline launch never
+reaches the local snapshot. `SignOut` deletes it.
 
 The local head is `max(snapshot.seq, max(ops.seq))`.
 
@@ -219,7 +223,8 @@ The local head is `max(snapshot.seq, max(ops.seq))`.
 - [ ] `SignIn('github')` and `SignIn('google')` complete against the real server with
       OAuth credentials; a mismatched `state` is rejected; the refresh token is in the
       keychain and rotates on refresh.
-- [ ] With a local snapshot and the server down, `Snapshot` returns it and the UI paints.
+- [ ] With a stored session, a local snapshot and the server down, `Session` returns the
+      cached `/me`, `Snapshot` returns the local snapshot and the UI paints.
 - [ ] Ops mutated offline survive an app restart (replayed by `Resume`) and reach the
       server on reconnect; a browser client sees them.
 - [ ] Ops written in the browser appear in the desktop live.
@@ -247,7 +252,8 @@ The local head is `max(snapshot.seq, max(ops.seq))`.
   2. the workspace renders; quit and relaunch with the server stopped: it still renders
   3. edit a task offline; start the server; the edit appears in the browser client
   4. edit in the browser; it appears in the desktop without reload
-  5. sign out; relaunch shows the sign-in screen
+  5. sign out; relaunch opens the system browser for GitHub sign-in (the frontend has no
+     sign-in screen: it calls `signIn('github')` when `session()` is `null`)
 
 ## Files (expected)
 
