@@ -266,33 +266,29 @@ func (c *Client) SignOut(ctx context.Context) error
 `fakeserver` (package `fakeserver`, imported only from tests):
 
 ```go
-type Server struct {
-	*httptest.Server
-	mu sync.Mutex
-	// Auth
-	RefreshTokens map[string]bool   // valid refresh tokens
-	Rotations     int
-	// Data
-	Seq       int64
-	Snapshot  func(seq int64) json.RawMessage
-	Ops       []json.RawMessage     // server oplog, each with "seq"
-	Accepted  []string              // op ids accepted by POST /mutations
-	Reject    map[string]int        // op id -> HTTP status for any batch containing it
-	FailNext  []int                 // statuses returned by the next POST /mutations calls
-	Resync    bool                  // welcome with resync: true
-	Conns     chan *websocket.Conn  // server side of each accepted stream
-}
-func New(t *testing.T) *Server
-func (s *Server) Push(ops ...json.RawMessage) // appends to the log and sends an ops frame to open streams
+type Server struct{ *httptest.Server /* unexported state behind a mutex */ }
 
-// Test knobs and inspection, all mutex-guarded.
-TamperState bool                           // start redirects with a state that does not match
-func (s *Server) IssueRefreshToken() string  // mints a valid refresh token for "francisco"
-func (s *Server) ExpireAccessTokens()        // every access token issued so far answers 401 once
+func New(t *testing.T) *Server // closed on test cleanup
+func (s *Server) Close()       // drops open streams, then stops
+
+// Knobs. Setters rather than exported fields so tests can change them while
+// server goroutines run without tripping -race.
+func (s *Server) SetTamperState(v bool)                          // start redirects with a non-matching state
+func (s *Server) SetReject(reject map[string]int)                // op id -> HTTP status for any batch containing it
+func (s *Server) SetFailNext(statuses ...int)                    // next POST /mutations calls answer these statuses
+func (s *Server) SetResync(v bool)                               // welcome carries resync: true
+func (s *Server) SetSnapshot(fn func(seq int64) json.RawMessage) // default body {"seq":N}
+func (s *Server) IssueRefreshToken() string                      // mints a valid refresh token
+func (s *Server) ExpireAccessTokens()                            // every access token issued so far answers 401
+func (s *Server) DropStreams()                                   // closes every open stream server-side
+func (s *Server) Push(ops ...json.RawMessage)                    // appends to the log (ops carry "seq") and sends an ops frame
+
+// Inspection.
+func (s *Server) Rotations() int
 func (s *Server) LastChallengeMethod() string
-func (s *Server) LoggedOut() []string        // refresh tokens seen by POST /v1/auth/logout
-func (s *Server) BatchSizes() []int          // op count of each POST /mutations call that reached ApplyBatch
-func (s *Server) AcceptedIDs() []string      // accepted op ids in order
+func (s *Server) LoggedOut() []string   // refresh tokens seen by POST /v1/auth/logout
+func (s *Server) BatchSizes() []int     // op count of each POST /mutations that was not an injected failure
+func (s *Server) AcceptedIDs() []string // accepted op ids in order
 func (s *Server) SnapshotCalls() int
 func (s *Server) Presence() <-chan json.RawMessage // presence frames received on streams
 func (s *Server) Typing() <-chan json.RawMessage   // typing frames received on streams
@@ -321,7 +317,7 @@ func TestSignInPKCE(t *testing.T) {
 
 func TestSignInRejectsStateMismatch(t *testing.T) {
 	srv := fakeserver.New(t)
-	srv.TamperState = true // start redirects with a different state
+	srv.SetTamperState(true)
 	c := newClient(srv, &auth.MemKeychain{})
 	c.OpenBrowser = func(u string) error { go followRedirect(t, u); return nil }
 	if err := c.SignIn(ctx, "github"); err == nil {
@@ -505,12 +501,12 @@ func TestMissedGapArrivesAsOps(t *testing.T) {
 }
 
 func TestResyncReplacesSnapshot(t *testing.T) {
-	// srv.Resync = true, server snapshot seq 50: after Resume the store snapshot seq is 50,
+	// srv.SetResync(true), server snapshot seq 50: after Resume the store snapshot seq is 50,
 	// local ops <= 50 are gone, and a teamup:status with resync: true was emitted.
 }
 
 func TestReconnectAfterDrop(t *testing.T) {
-	// close the server-side conn: status offline, then connecting, then live again;
+	// srv.DropStreams(): status offline, then connecting, then live again;
 	// Sleep was called with Backoff durations; the second hello carries the stored head.
 }
 ```
@@ -571,12 +567,12 @@ func TestOfflineMutateDrainsOnReconnect(t *testing.T) {
 }
 
 func TestDrainBacksOffOn5xxAnd429(t *testing.T) {
-	// srv.FailNext = []int{503, 429}: the batch is retried; Sleep saw two backoff durations; ops accepted once each.
+	// srv.SetFailNext(503, 429): the batch is retried; Sleep saw two backoff durations; ops accepted once each.
 }
 
 func TestRejectedOpIsIsolated(t *testing.T) {
 	srv, w, rec, st := setup(t)
-	srv.Reject = map[string]int{"bad": 403}
+	srv.SetReject(map[string]int{"bad": 403})
 	w.Resume(ctx, 0)
 	rec.waitStatus(t, "live")
 	w.Mutate(ctx, []json.RawMessage{taskOp("good-1"), taskOp("bad"), taskOp("good-2")})
@@ -590,7 +586,7 @@ func TestRejectedOpIsIsolated(t *testing.T) {
 }
 
 func TestDrain401RefreshesOnce(t *testing.T) {
-	// srv.ExpireAccessTokens(): the batch succeeds after one refresh; srv.Rotations == 1.
+	// srv.ExpireAccessTokens(): the batch succeeds after one refresh; srv.Rotations() == 1.
 }
 ```
 
