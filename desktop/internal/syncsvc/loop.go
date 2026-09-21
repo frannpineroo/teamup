@@ -90,11 +90,16 @@ func (w *Workspace) connectAndStream(ctx context.Context) error {
 		return err
 	}
 
+	// Goroutines tied to this connection finish before it returns (cancel runs first).
+	var wg sync.WaitGroup
+	defer wg.Wait()
 	connCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	frames := make(chan frame)
 	readErr := make(chan error, 1)
+	wg.Add(1)
 	go func() {
+		defer wg.Done()
 		for {
 			var f frame
 			if err := wsjson.Read(connCtx, c.ws, &f); err != nil {
@@ -110,6 +115,7 @@ func (w *Workspace) connectAndStream(ctx context.Context) error {
 	}()
 
 	var gapTimer <-chan time.Time
+	draining := false
 	for {
 		select {
 		case <-ctx.Done():
@@ -138,6 +144,15 @@ func (w *Workspace) connectAndStream(ctx context.Context) error {
 					gapTimer = time.After(gapWait)
 				default:
 					w.status(Status{Status: "live"})
+				}
+				// The outbox drains only while connected: from the first welcome on.
+				if !draining {
+					draining = true
+					wg.Add(1)
+					go func() {
+						defer wg.Done()
+						w.drainLoop(connCtx)
+					}()
 				}
 			case "ops":
 				if err := w.storeAndEmit(ctx, f.Ops); err != nil {

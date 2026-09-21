@@ -60,6 +60,7 @@ type Workspace struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	done   chan struct{}
+	kick   chan struct{} // Mutate wakes the drainer
 
 	mu      sync.Mutex
 	started bool
@@ -80,7 +81,7 @@ func New(cfg Config) *Workspace {
 		cfg.CompactAt = 1000
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Workspace{cfg: cfg, ctx: ctx, cancel: cancel, done: make(chan struct{})}
+	return &Workspace{cfg: cfg, ctx: ctx, cancel: cancel, done: make(chan struct{}), kick: make(chan struct{}, 1)}
 }
 
 // Snapshot returns the local snapshot when there is one, even a stale one: Resume brings
