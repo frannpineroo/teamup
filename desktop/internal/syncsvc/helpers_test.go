@@ -165,9 +165,9 @@ func signedIn(t *testing.T, srv *fakeserver.Server) *auth.Client {
 	return c
 }
 
-func newWorkspace(t *testing.T, srv *fakeserver.Server, st localstore.Store, rec *recorder) *syncsvc.Workspace {
+func newWorkspace(t *testing.T, srv *fakeserver.Server, st localstore.Store, rec *recorder, opts ...func(*syncsvc.Config)) *syncsvc.Workspace {
 	t.Helper()
-	w := syncsvc.New(syncsvc.Config{
+	cfg := syncsvc.Config{
 		WorkspaceID: "ws",
 		ServerURL:   srv.URL,
 		ClientID:    "dev-test",
@@ -176,18 +176,22 @@ func newWorkspace(t *testing.T, srv *fakeserver.Server, st localstore.Store, rec
 		Emit:        rec,
 		Backoff:     &syncsvc.Backoff{Min: time.Second, Max: 30 * time.Second, Rand: func() float64 { return 1 }},
 		Sleep:       rec.sleep,
-	})
+	}
+	for _, opt := range opts {
+		opt(&cfg)
+	}
+	w := syncsvc.New(cfg)
 	t.Cleanup(w.Stop)
 	return w
 }
 
 // setup wires a fake server, a real SQLite store, a signed-in client and a Workspace.
-func setup(t *testing.T) (*fakeserver.Server, *syncsvc.Workspace, *recorder, *localstore.SQLite) {
+func setup(t *testing.T, opts ...func(*syncsvc.Config)) (*fakeserver.Server, *syncsvc.Workspace, *recorder, *localstore.SQLite) {
 	t.Helper()
 	srv := fakeserver.New(t)
 	st := openStore(t)
 	rec := newRecorder()
-	return srv, newWorkspace(t, srv, st, rec), rec, st
+	return srv, newWorkspace(t, srv, st, rec, opts...), rec, st
 }
 
 func must(t *testing.T, err error) {

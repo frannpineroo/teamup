@@ -62,9 +62,11 @@ type Workspace struct {
 	done   chan struct{}
 	kick   chan struct{} // Mutate wakes the drainer
 
-	mu      sync.Mutex
-	started bool
-	stopped bool
+	mu       sync.Mutex
+	started  bool
+	stopped  bool
+	live     *conn          // the stream after welcome, nil otherwise
+	presence map[string]any // last published presence frame, resent as a heartbeat
 }
 
 func New(cfg Config) *Workspace {
@@ -97,8 +99,19 @@ func (w *Workspace) Snapshot(ctx context.Context) (json.RawMessage, error) {
 	return w.fetchSnapshot(ctx)
 }
 
-// Resume starts the sync loop; calling it again, or after Stop, is a no-op.
+// Resume replays what the frontend is missing, then starts the sync loop once:
+// first the stored server ops after lastSeq, then the outbox, so optimistic ops
+// survive a restart. After Stop it does nothing.
 func (w *Workspace) Resume(ctx context.Context, lastSeq int64) error {
+	w.mu.Lock()
+	stopped := w.stopped
+	w.mu.Unlock()
+	if stopped {
+		return nil
+	}
+	if err := w.replay(ctx, lastSeq); err != nil {
+		return err
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.started || w.stopped {
@@ -126,6 +139,87 @@ func (w *Workspace) Stop() {
 	if started {
 		<-w.done
 	}
+}
+
+func (w *Workspace) replay(ctx context.Context, lastSeq int64) error {
+	stored, err := w.cfg.Store.OpsSince(ctx, w.cfg.WorkspaceID, lastSeq)
+	if err != nil {
+		return err
+	}
+	if len(stored) > 0 {
+		ops := make([]json.RawMessage, len(stored))
+		for i, op := range stored {
+			ops[i] = op.Body
+		}
+		w.cfg.Emit.Emit(EventOps, ops)
+	}
+	pending, err := w.cfg.Store.Outbox(ctx, w.cfg.WorkspaceID, 0)
+	if err != nil {
+		return err
+	}
+	if len(pending) > 0 {
+		ops := make([]json.RawMessage, len(pending))
+		for i, op := range pending {
+			ops[i] = op.Body
+		}
+		w.cfg.Emit.Emit(EventOps, ops)
+	}
+	return nil
+}
+
+// PublishPresence remembers p as this device's presence and sends it now if connected;
+// the loop resends it every Heartbeat. Offline it is only remembered.
+func (w *Workspace) PublishPresence(p json.RawMessage) {
+	var frame map[string]any
+	if err := json.Unmarshal(p, &frame); err != nil || frame == nil {
+		return
+	}
+	frame["type"] = "presence"
+	w.mu.Lock()
+	w.presence = frame
+	c := w.live
+	w.mu.Unlock()
+	if c != nil {
+		w.sendNow(c, frame)
+	}
+}
+
+// Typing tells the server this device is typing in threadID. Offline it is dropped:
+// a typing indicator is only worth anything right now.
+func (w *Workspace) Typing(threadID string) {
+	w.mu.Lock()
+	c := w.live
+	w.mu.Unlock()
+	if c != nil {
+		w.sendNow(c, map[string]any{"type": "typing", "threadId": threadID})
+	}
+}
+
+// sendNow writes an ephemeral frame without making the caller wait on a slow socket.
+func (w *Workspace) sendNow(c *conn, v any) {
+	ctx, cancel := context.WithTimeout(w.ctx, ephemeralTimeout)
+	defer cancel()
+	_ = c.write(ctx, v)
+}
+
+func (w *Workspace) setLive(c *conn) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.live = c
+}
+
+func (w *Workspace) clearLive(c *conn) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.live == c {
+		w.live = nil
+	}
+}
+
+func (w *Workspace) lastPresence() map[string]any {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.presence
 }
 
 // fetchSnapshot replaces the local snapshot with the server's and returns it.

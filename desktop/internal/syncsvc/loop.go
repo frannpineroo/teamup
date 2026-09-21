@@ -25,6 +25,8 @@ const (
 	// gapWait bounds the syncing state after welcome.missed: the server sends the gap
 	// right after welcome, but sends nothing when every missed op is invisible to us.
 	gapWait = time.Second
+	// ephemeralTimeout caps presence and typing writes, which are worthless when late.
+	ephemeralTimeout = time.Second
 )
 
 // conn is one open stream. Writes from any goroutine go through writeMu.
@@ -81,6 +83,7 @@ func (w *Workspace) connectAndStream(ctx context.Context) error {
 		return err
 	}
 	defer c.ws.CloseNow()
+	defer w.clearLive(c)
 
 	head, err := w.cfg.Store.Head(ctx, w.cfg.WorkspaceID)
 	if err != nil {
@@ -116,6 +119,8 @@ func (w *Workspace) connectAndStream(ctx context.Context) error {
 
 	var gapTimer <-chan time.Time
 	draining := false
+	heartbeat := time.NewTicker(w.cfg.Heartbeat)
+	defer heartbeat.Stop()
 	for {
 		select {
 		case <-ctx.Done():
@@ -125,6 +130,10 @@ func (w *Workspace) connectAndStream(ctx context.Context) error {
 		case <-gapTimer:
 			gapTimer = nil
 			w.status(Status{Status: "live"})
+		case <-heartbeat.C:
+			if p := w.lastPresence(); p != nil && draining {
+				w.sendNow(c, p)
+			}
 		case f := <-frames:
 			switch f.Type {
 			case "welcome":
@@ -145,9 +154,13 @@ func (w *Workspace) connectAndStream(ctx context.Context) error {
 				default:
 					w.status(Status{Status: "live"})
 				}
-				// The outbox drains only while connected: from the first welcome on.
+				// The outbox drains, and presence flows, only after the first welcome.
 				if !draining {
 					draining = true
+					w.setLive(c)
+					if p := w.lastPresence(); p != nil {
+						w.sendNow(c, p)
+					}
 					wg.Add(1)
 					go func() {
 						defer wg.Done()
@@ -217,7 +230,19 @@ func (w *Workspace) storeAndEmit(ctx context.Context, ops []json.RawMessage) err
 		return err
 	}
 	w.cfg.Emit.Emit(EventOps, ops)
+	w.compact(ctx)
 	return nil
+}
+
+// compact trades the local ops for a fresh server snapshot once there are more than
+// CompactAt of them. The frontend already has those ops, so nothing is emitted. A failed
+// fetch is retried after the next op; it must not drop the stream.
+func (w *Workspace) compact(ctx context.Context) {
+	n, err := w.cfg.Store.OpCount(ctx, w.cfg.WorkspaceID)
+	if err != nil || n <= w.cfg.CompactAt {
+		return
+	}
+	_, _ = w.fetchSnapshot(ctx)
 }
 
 // tokenParam matches the access token in a stream URL.
