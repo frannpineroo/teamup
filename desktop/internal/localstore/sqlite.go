@@ -1,0 +1,305 @@
+package localstore
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+var migrations = [][]string{
+	{
+		`create table device (id text primary key, name text not null, created_at text not null)`,
+		`create table snapshots (workspace_id text primary key, seq integer not null, body text not null, fetched_at text not null)`,
+		`create table ops (workspace_id text not null, seq integer not null, body text not null, primary key (workspace_id, seq))`,
+		`create table outbox (workspace_id text not null, position integer primary key autoincrement, op_id text not null, body text not null, created_at text not null, unique (workspace_id, op_id))`,
+	},
+}
+
+type SQLite struct {
+	db *sql.DB
+}
+
+func OpenSQLite(path string) (*SQLite, error) {
+	db, err := sql.Open("sqlite", path+"?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)")
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+
+	store := &SQLite{db: db}
+	if err := store.migrate(context.Background()); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	return store, nil
+}
+
+func (s *SQLite) migrate(ctx context.Context) error {
+	if _, err := s.db.ExecContext(ctx, `create table if not exists schema_version (version integer primary key)`); err != nil {
+		return err
+	}
+
+	var version int
+	if err := s.db.QueryRowContext(ctx, `select coalesce(max(version), 0) from schema_version`).Scan(&version); err != nil {
+		return err
+	}
+	if version > len(migrations) {
+		return fmt.Errorf("localstore schema version %d is newer than supported version %d", version, len(migrations))
+	}
+
+	for version < len(migrations) {
+		tx, err := s.db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		for _, statement := range migrations[version] {
+			if _, err := tx.ExecContext(ctx, statement); err != nil {
+				_ = tx.Rollback()
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `insert into schema_version (version) values (?)`, version+1); err != nil {
+			_ = tx.Rollback()
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+		version++
+	}
+	return nil
+}
+
+func (s *SQLite) Device(ctx context.Context) (Device, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Device{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var device Device
+	err = tx.QueryRowContext(ctx, `select id, name from device limit 1`).Scan(&device.ID, &device.Name)
+	if err == nil {
+		return device, tx.Commit()
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return Device{}, err
+	}
+
+	random := make([]byte, 16)
+	if _, err := rand.Read(random); err != nil {
+		return Device{}, err
+	}
+	device.ID = "dev-" + hex.EncodeToString(random)
+	device.Name, err = os.Hostname()
+	if err != nil || device.Name == "" {
+		device.Name = "teamup desktop"
+	}
+	if _, err := tx.ExecContext(ctx,
+		`insert into device (id, name, created_at) values (?, ?, ?)`,
+		device.ID, device.Name, time.Now().UTC().Format(time.RFC3339),
+	); err != nil {
+		return Device{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Device{}, err
+	}
+	return device, nil
+}
+
+func (s *SQLite) Snapshot(ctx context.Context, workspaceID string) (Snapshot, bool, error) {
+	var snapshot Snapshot
+	var body, fetchedAt string
+	err := s.db.QueryRowContext(ctx,
+		`select seq, body, fetched_at from snapshots where workspace_id = ?`,
+		workspaceID,
+	).Scan(&snapshot.Seq, &body, &fetchedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Snapshot{}, false, nil
+	}
+	if err != nil {
+		return Snapshot{}, false, err
+	}
+	snapshot.Body = json.RawMessage(body)
+	snapshot.FetchedAt, err = time.Parse(time.RFC3339, fetchedAt)
+	if err != nil {
+		return Snapshot{}, false, err
+	}
+	return snapshot, true, nil
+}
+
+func (s *SQLite) ReplaceSnapshot(ctx context.Context, workspaceID string, snapshot Snapshot) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if _, err := tx.ExecContext(ctx, `
+		insert into snapshots (workspace_id, seq, body, fetched_at) values (?, ?, ?, ?)
+		on conflict (workspace_id) do update set
+			seq = excluded.seq,
+			body = excluded.body,
+			fetched_at = excluded.fetched_at`,
+		workspaceID, snapshot.Seq, string(snapshot.Body), snapshot.FetchedAt.UTC().Format(time.RFC3339),
+	); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`delete from ops where workspace_id = ? and seq <= ?`,
+		workspaceID, snapshot.Seq,
+	); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *SQLite) AppendOps(ctx context.Context, workspaceID string, ops []Op) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	for _, op := range ops {
+		if _, err := tx.ExecContext(ctx,
+			`insert or ignore into ops (workspace_id, seq, body) values (?, ?, ?)`,
+			workspaceID, op.Seq, string(op.Body),
+		); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func (s *SQLite) OpsSince(ctx context.Context, workspaceID string, since int64) ([]Op, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`select seq, body from ops where workspace_id = ? and seq > ? order by seq`,
+		workspaceID, since,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var ops []Op
+	for rows.Next() {
+		var op Op
+		var body string
+		if err := rows.Scan(&op.Seq, &body); err != nil {
+			return nil, err
+		}
+		op.Body = json.RawMessage(body)
+		ops = append(ops, op)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return ops, nil
+}
+
+func (s *SQLite) OpCount(ctx context.Context, workspaceID string) (int, error) {
+	var count int
+	err := s.db.QueryRowContext(ctx,
+		`select count(*) from ops where workspace_id = ?`,
+		workspaceID,
+	).Scan(&count)
+	return count, err
+}
+
+func (s *SQLite) Head(ctx context.Context, workspaceID string) (int64, error) {
+	var head int64
+	err := s.db.QueryRowContext(ctx, `
+		select coalesce(max(s), 0) from (
+			select seq s from snapshots where workspace_id = ?
+			union all
+			select max(seq) from ops where workspace_id = ?
+		)`, workspaceID, workspaceID).Scan(&head)
+	return head, err
+}
+
+func (s *SQLite) Enqueue(ctx context.Context, workspaceID string, ops []OutboxOp) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	createdAt := time.Now().UTC().Format(time.RFC3339)
+	for _, op := range ops {
+		if _, err := tx.ExecContext(ctx, `
+			insert or ignore into outbox (workspace_id, op_id, body, created_at)
+			values (?, ?, ?, ?)`,
+			workspaceID, op.ID, string(op.Body), createdAt,
+		); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func (s *SQLite) Outbox(ctx context.Context, workspaceID string, limit int) ([]OutboxOp, error) {
+	query := `select op_id, body from outbox where workspace_id = ? order by position`
+	args := []any{workspaceID}
+	if limit > 0 {
+		query += ` limit ?`
+		args = append(args, limit)
+	}
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var ops []OutboxOp
+	for rows.Next() {
+		var op OutboxOp
+		var body string
+		if err := rows.Scan(&op.ID, &body); err != nil {
+			return nil, err
+		}
+		op.Body = json.RawMessage(body)
+		ops = append(ops, op)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return ops, nil
+}
+
+func (s *SQLite) Dequeue(ctx context.Context, workspaceID string, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+
+	var placeholders strings.Builder
+	args := make([]any, 0, len(ids)+1)
+	args = append(args, workspaceID)
+	for i, id := range ids {
+		if i > 0 {
+			placeholders.WriteByte(',')
+		}
+		placeholders.WriteByte('?')
+		args = append(args, id)
+	}
+	_, err := s.db.ExecContext(ctx,
+		`delete from outbox where workspace_id = ? and op_id in (`+placeholders.String()+`)`,
+		args...,
+	)
+	return err
+}
+
+func (s *SQLite) Close() error {
+	return s.db.Close()
+}
+
+var _ Store = (*SQLite)(nil)
