@@ -45,7 +45,7 @@
 | `desktop/internal/bridge/bridge.go` | `Bridge` methods (Wails service) |
 | `desktop/internal/bridge/errors.go` | `Error` with `MarshalJSON`, mapping |
 | `desktop/internal/shell/shell.go` | asset handler that injects `/teamup-bridge.js` into `index.html` |
-| `desktop/internal/shell/bridge_js.go` | the JS shim defining `window.teamup` and `window.wails.Events` |
+| `desktop/internal/shell/bridgeshim.go` | the JS shim defining `window.teamup` and `window.wails.Events` |
 | `desktop/cmd/teamup/main.go` | Wails app, window, service registration, event emitter |
 | `desktop/cmd/teamup/dist/.gitkeep` | embed target; filled by `desktop/scripts/build-frontend.sh` |
 | `desktop/scripts/build-frontend.sh` | builds `frontend/` and copies `dist` into the embed target |
@@ -834,7 +834,7 @@ git commit -m "feat(desktop): bridge con el contrato de BridgeClient"
 ### Task 7: Wails shell
 
 **Files:**
-- Create: `desktop/internal/shell/shell.go`, `bridge_js.go`, `desktop/cmd/teamup/main.go`, `desktop/cmd/teamup/dist/.gitkeep`, `desktop/scripts/build-frontend.sh`
+- Create: `desktop/internal/shell/shell.go`, `bridgeshim.go`, `desktop/cmd/teamup/main.go`, `desktop/cmd/teamup/dist/.gitkeep`, `desktop/scripts/build-frontend.sh`
 - Modify: `.gitignore` (`desktop/cmd/teamup/dist/*` except `.gitkeep`)
 - Test: `desktop/internal/shell/shell_test.go`
 
