@@ -1,0 +1,160 @@
+// Package syncsvc keeps one workspace of the local store in sync with the server: it
+// serves the snapshot from disk, streams live ops over the WebSocket into the store and
+// out as bridge events, and recovers from drops with backoff. It never applies ops;
+// the frontend does (shared/api.md, docs/specs/desktop-local-first.md).
+package syncsvc
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/frannpineroo/teamup/desktop/internal/localstore"
+)
+
+// Bridge event names, as frontend/src/client/bridgeClient.ts listens for them.
+const (
+	EventOps      = "teamup:ops"
+	EventPresence = "teamup:presence"
+	EventTyping   = "teamup:typing"
+	EventStatus   = "teamup:status"
+)
+
+// API is the slice of auth.Client the sync loop uses.
+type API interface {
+	AccessToken(ctx context.Context) (string, error)
+	Invalidate()
+	Do(ctx context.Context, method, path string, body, out any) error
+}
+
+// Emitter delivers bridge events (teamup:ops, teamup:presence, teamup:typing, teamup:status).
+type Emitter interface{ Emit(name string, data any) }
+
+// Status is the teamup:status payload.
+type Status struct {
+	Status string `json:"status"` // offline | connecting | syncing | live | error
+	Detail string `json:"detail,omitempty"`
+	Resync bool   `json:"resync,omitempty"`
+}
+
+type Config struct {
+	WorkspaceID string
+	ServerURL   string // http(s) base; the stream uses the ws(s) equivalent
+	ClientID    string // device id
+	Store       localstore.Store
+	API         API
+	Emit        Emitter
+	Backoff     *Backoff
+	Sleep       func(ctx context.Context, d time.Duration) error // nil: time-based
+	Heartbeat   time.Duration                                   // 0: 5 s
+	CompactAt   int                                             // 0: 1000
+}
+
+// Workspace syncs one workspace. Its zero value is not usable; call New.
+type Workspace struct {
+	cfg Config
+
+	ctx    context.Context
+	cancel context.CancelFunc
+	done   chan struct{}
+
+	mu      sync.Mutex
+	started bool
+	stopped bool
+}
+
+func New(cfg Config) *Workspace {
+	if cfg.Backoff == nil {
+		cfg.Backoff = &Backoff{Min: time.Second, Max: 30 * time.Second}
+	}
+	if cfg.Sleep == nil {
+		cfg.Sleep = sleep
+	}
+	if cfg.Heartbeat <= 0 {
+		cfg.Heartbeat = 5 * time.Second
+	}
+	if cfg.CompactAt <= 0 {
+		cfg.CompactAt = 1000
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	return &Workspace{cfg: cfg, ctx: ctx, cancel: cancel, done: make(chan struct{})}
+}
+
+// Snapshot returns the local snapshot when there is one, even a stale one: Resume brings
+// it up to date. With nothing on disk it fetches, stores and returns the server's.
+func (w *Workspace) Snapshot(ctx context.Context) (json.RawMessage, error) {
+	local, ok, err := w.cfg.Store.Snapshot(ctx, w.cfg.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	if ok {
+		return local.Body, nil
+	}
+	return w.fetchSnapshot(ctx)
+}
+
+// Resume starts the sync loop; calling it again, or after Stop, is a no-op.
+func (w *Workspace) Resume(ctx context.Context, lastSeq int64) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.started || w.stopped {
+		return nil
+	}
+	w.started = true
+	go func() {
+		defer close(w.done)
+		w.run(w.ctx)
+	}()
+	return nil
+}
+
+// Stop ends the sync loop and waits for it to exit.
+func (w *Workspace) Stop() {
+	w.mu.Lock()
+	if w.stopped {
+		w.mu.Unlock()
+		return
+	}
+	w.stopped = true
+	started := w.started
+	w.mu.Unlock()
+	w.cancel()
+	if started {
+		<-w.done
+	}
+}
+
+// fetchSnapshot replaces the local snapshot with the server's and returns it.
+func (w *Workspace) fetchSnapshot(ctx context.Context) (json.RawMessage, error) {
+	var body json.RawMessage
+	if err := w.cfg.API.Do(ctx, http.MethodGet, "/v1/workspaces/"+w.cfg.WorkspaceID+"/snapshot", nil, &body); err != nil {
+		return nil, err
+	}
+	var head struct {
+		Seq int64 `json:"seq"`
+	}
+	if err := json.Unmarshal(body, &head); err != nil {
+		return nil, fmt.Errorf("syncsvc: snapshot without seq: %w", err)
+	}
+	snap := localstore.Snapshot{Seq: head.Seq, Body: body, FetchedAt: time.Now().UTC()}
+	if err := w.cfg.Store.ReplaceSnapshot(ctx, w.cfg.WorkspaceID, snap); err != nil {
+		return nil, err
+	}
+	return body, nil
+}
+
+func (w *Workspace) status(s Status) { w.cfg.Emit.Emit(EventStatus, s) }
+
+func sleep(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
+}

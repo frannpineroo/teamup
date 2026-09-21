@@ -1,0 +1,224 @@
+package syncsvc
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
+
+	"github.com/frannpineroo/teamup/desktop/internal/auth"
+	"github.com/frannpineroo/teamup/desktop/internal/localstore"
+)
+
+const (
+	dialTimeout  = 10 * time.Second
+	writeTimeout = 5 * time.Second
+	// gapWait bounds the syncing state after welcome.missed: the server sends the gap
+	// right after welcome, but sends nothing when every missed op is invisible to us.
+	gapWait = time.Second
+)
+
+// conn is one open stream. Writes from any goroutine go through writeMu.
+type conn struct {
+	ws      *websocket.Conn
+	writeMu sync.Mutex
+}
+
+func (c *conn) write(ctx context.Context, v any) error {
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
+	defer cancel()
+	return wsjson.Write(ctx, c.ws, v)
+}
+
+type frame struct {
+	Type     string            `json:"type"`
+	Seq      int64             `json:"seq"`
+	Missed   bool              `json:"missed"`
+	Resync   bool              `json:"resync"`
+	Ops      []json.RawMessage `json:"ops"`
+	Presence json.RawMessage   `json:"presence"` // welcome
+	Entries  json.RawMessage   `json:"entries"`  // presence
+	ThreadID string            `json:"threadId"`
+	ActorID  string            `json:"actorId"`
+	Code     string            `json:"code"`
+	Message  string            `json:"message"`
+}
+
+// run connects, streams, and reconnects with backoff until ctx ends or the session does.
+func (w *Workspace) run(ctx context.Context) {
+	for ctx.Err() == nil {
+		err := w.connectAndStream(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		if errors.Is(err, auth.ErrSignedOut) {
+			w.status(Status{Status: "error", Detail: "signed out"})
+			return
+		}
+		w.status(Status{Status: "offline"})
+		if w.cfg.Sleep(ctx, w.cfg.Backoff.Next()) != nil {
+			return
+		}
+	}
+}
+
+// connectAndStream runs one connection until it drops.
+func (w *Workspace) connectAndStream(ctx context.Context) error {
+	w.status(Status{Status: "connecting"})
+	c, err := w.dial(ctx)
+	if err != nil {
+		return err
+	}
+	defer c.ws.CloseNow()
+
+	head, err := w.cfg.Store.Head(ctx, w.cfg.WorkspaceID)
+	if err != nil {
+		return err
+	}
+	if err := c.write(ctx, map[string]any{"type": "hello", "clientId": w.cfg.ClientID, "lastSeq": head}); err != nil {
+		return err
+	}
+
+	connCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	frames := make(chan frame)
+	readErr := make(chan error, 1)
+	go func() {
+		for {
+			var f frame
+			if err := wsjson.Read(connCtx, c.ws, &f); err != nil {
+				readErr <- err
+				return
+			}
+			select {
+			case frames <- f:
+			case <-connCtx.Done():
+				return
+			}
+		}
+	}()
+
+	var gapTimer <-chan time.Time
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case err := <-readErr:
+			return err
+		case <-gapTimer:
+			gapTimer = nil
+			w.status(Status{Status: "live"})
+		case f := <-frames:
+			switch f.Type {
+			case "welcome":
+				w.cfg.Backoff.Reset()
+				if len(f.Presence) > 0 {
+					w.cfg.Emit.Emit(EventPresence, f.Presence)
+				}
+				switch {
+				case f.Resync:
+					if _, err := w.fetchSnapshot(ctx); err != nil {
+						return err
+					}
+					w.status(Status{Status: "syncing", Resync: true})
+					w.status(Status{Status: "live"})
+				case f.Missed:
+					w.status(Status{Status: "syncing"})
+					gapTimer = time.After(gapWait)
+				default:
+					w.status(Status{Status: "live"})
+				}
+			case "ops":
+				if err := w.storeAndEmit(ctx, f.Ops); err != nil {
+					return err
+				}
+				if gapTimer != nil {
+					gapTimer = nil
+					w.status(Status{Status: "live"})
+				}
+			case "presence":
+				w.cfg.Emit.Emit(EventPresence, f.Entries)
+			case "typing":
+				w.cfg.Emit.Emit(EventTyping, map[string]string{"threadId": f.ThreadID, "actorId": f.ActorID})
+			case "error":
+				w.status(Status{Status: "error", Detail: f.Message})
+			}
+		}
+	}
+}
+
+// dial opens the stream with a fresh access token. A 401 handshake invalidates the token
+// so the next attempt refreshes.
+func (w *Workspace) dial(ctx context.Context) (*conn, error) {
+	token, err := w.cfg.API.AccessToken(ctx)
+	if err != nil {
+		return nil, err
+	}
+	endpoint, err := streamURL(w.cfg.ServerURL, w.cfg.WorkspaceID, token)
+	if err != nil {
+		return nil, err
+	}
+	dialCtx, cancel := context.WithTimeout(ctx, dialTimeout)
+	defer cancel()
+	ws, resp, err := websocket.Dial(dialCtx, endpoint, nil)
+	if err != nil {
+		if resp != nil && resp.StatusCode == http.StatusUnauthorized {
+			w.cfg.API.Invalidate()
+		}
+		return nil, fmt.Errorf("syncsvc: dial stream: %w", err)
+	}
+	ws.SetReadLimit(32 << 20) // a catch-up gap can carry up to 2000 ops
+	return &conn{ws: ws}, nil
+}
+
+// storeAndEmit persists server ops before the frontend sees them, so a crash never shows
+// an op that is not on disk.
+func (w *Workspace) storeAndEmit(ctx context.Context, ops []json.RawMessage) error {
+	if len(ops) == 0 {
+		return nil
+	}
+	rows := make([]localstore.Op, len(ops))
+	for i, op := range ops {
+		var head struct {
+			Seq int64 `json:"seq"`
+		}
+		if err := json.Unmarshal(op, &head); err != nil || head.Seq == 0 {
+			return fmt.Errorf("syncsvc: server op without seq")
+		}
+		rows[i] = localstore.Op{Seq: head.Seq, Body: op}
+	}
+	if err := w.cfg.Store.AppendOps(ctx, w.cfg.WorkspaceID, rows); err != nil {
+		return err
+	}
+	w.cfg.Emit.Emit(EventOps, ops)
+	return nil
+}
+
+// streamURL maps the http(s) server base onto the ws(s) stream endpoint.
+func streamURL(serverURL, workspaceID, token string) (string, error) {
+	u, err := url.Parse(strings.TrimSuffix(serverURL, "/"))
+	if err != nil {
+		return "", err
+	}
+	switch u.Scheme {
+	case "http":
+		u.Scheme = "ws"
+	case "https":
+		u.Scheme = "wss"
+	default:
+		return "", fmt.Errorf("syncsvc: server URL must be http or https, got %q", u.Scheme)
+	}
+	u.Path += "/v1/workspaces/" + url.PathEscape(workspaceID) + "/stream"
+	u.RawQuery = url.Values{"accessToken": {token}}.Encode()
+	return u.String(), nil
+}

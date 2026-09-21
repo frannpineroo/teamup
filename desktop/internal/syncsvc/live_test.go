@@ -1,0 +1,110 @@
+package syncsvc_test
+
+import (
+	"testing"
+
+	"github.com/frannpineroo/teamup/desktop/internal/localstore"
+	"github.com/frannpineroo/teamup/desktop/internal/syncsvc"
+)
+
+func TestSnapshotLocalFirst(t *testing.T) {
+	srv, w, _, st := setup(t)
+	srv.Push(raw(`{"id":"s1","seq":7}`))
+
+	got, err := w.Snapshot(ctx)
+	if err != nil || !hasSubstring(got, `"seq":7`) {
+		t.Fatalf("fetched snapshot = %s, %v", got, err)
+	}
+	stored, ok, _ := st.Snapshot(ctx, "ws")
+	if !ok || stored.Seq != 7 {
+		t.Fatalf("stored snapshot = %+v, %v", stored, ok)
+	}
+
+	srv.Close()
+	again, err := w.Snapshot(ctx)
+	if err != nil || !hasSubstring(again, `"seq":7`) {
+		t.Fatalf("offline snapshot = %s, %v", again, err)
+	}
+	if srv.SnapshotCalls() != 1 {
+		t.Fatalf("snapshot calls = %d, want 1 (second read is local)", srv.SnapshotCalls())
+	}
+}
+
+func TestLiveOpsStoredThenEmitted(t *testing.T) {
+	srv, w, rec, st := setup(t)
+	must(t, w.Resume(ctx, 0))
+	rec.waitStatus(t, "live")
+	srv.Push(raw(`{"id":"o1","seq":1}`))
+	evt := rec.waitEvent(t, syncsvc.EventOps)
+	if !containsID(evt, "o1") {
+		t.Fatalf("ops event = %v", evt)
+	}
+	if h, _ := st.Head(ctx, "ws"); h != 1 {
+		t.Fatalf("op not stored before emit, head = %d", h)
+	}
+}
+
+func TestMissedGapArrivesAsOps(t *testing.T) {
+	srv, w, rec, st := setup(t)
+	srv.Push(raw(`{"id":"g1","seq":1}`), raw(`{"id":"g2","seq":2}`), raw(`{"id":"g3","seq":3}`))
+	must(t, st.AppendOps(ctx, "ws", []localstore.Op{{Seq: 1, Body: raw(`{"id":"g1","seq":1}`)}}))
+
+	must(t, w.Resume(ctx, 1))
+	rec.waitStatus(t, "syncing")
+	evt := rec.waitEvent(t, syncsvc.EventOps)
+	if containsID(evt, "g1") || !containsID(evt, "g2") || !containsID(evt, "g3") {
+		t.Fatalf("gap = %v, want g2 and g3 only", evt)
+	}
+	rec.waitStatus(t, "live")
+	if h, _ := st.Head(ctx, "ws"); h != 3 {
+		t.Fatalf("head after gap = %d", h)
+	}
+}
+
+func TestResyncReplacesSnapshot(t *testing.T) {
+	srv, w, rec, st := setup(t)
+	srv.Push(raw(`{"id":"r50","seq":50}`))
+	srv.SetResync(true)
+	must(t, st.ReplaceSnapshot(ctx, "ws", localstore.Snapshot{Seq: 5, Body: raw(`{"seq":5}`)}))
+	must(t, st.AppendOps(ctx, "ws", []localstore.Op{{Seq: 6, Body: raw(`{"id":"old","seq":6}`)}}))
+
+	must(t, w.Resume(ctx, 6))
+	status := rec.waitFor(t, "resync status", func(e event) bool {
+		s, ok := e.data.(syncsvc.Status)
+		return ok && s.Resync
+	}).data.(syncsvc.Status)
+	if status.Status != "syncing" {
+		t.Fatalf("resync status = %+v", status)
+	}
+	snap, _, _ := st.Snapshot(ctx, "ws")
+	if snap.Seq != 50 {
+		t.Fatalf("snapshot seq after resync = %d", snap.Seq)
+	}
+	if n, _ := st.OpCount(ctx, "ws"); n != 0 {
+		t.Fatalf("local ops after resync = %d, want 0", n)
+	}
+}
+
+func TestReconnectAfterDrop(t *testing.T) {
+	srv, w, rec, st := setup(t)
+	must(t, w.Resume(ctx, 0))
+	rec.waitStatus(t, "live")
+	srv.Push(raw(`{"id":"before","seq":1}`))
+	rec.waitEvent(t, syncsvc.EventOps)
+
+	srv.DropStreams()
+	srv.Push(raw(`{"id":"while-down","seq":2}`)) // nobody is connected: only the gap can deliver it
+	rec.waitStatus(t, "offline")
+	rec.waitStatus(t, "connecting")
+	evt := rec.waitEvent(t, syncsvc.EventOps)
+	if !containsID(evt, "while-down") || containsID(evt, "before") {
+		t.Fatalf("reconnect gap = %v, want only while-down (hello must carry head 1)", evt)
+	}
+	rec.waitStatus(t, "live")
+	if rec.sleepCount() == 0 {
+		t.Fatal("reconnect did not back off")
+	}
+	if h, _ := st.Head(ctx, "ws"); h != 2 {
+		t.Fatalf("head = %d", h)
+	}
+}
