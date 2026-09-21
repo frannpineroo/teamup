@@ -49,8 +49,8 @@ type Config struct {
 	Emit        Emitter
 	Backoff     *Backoff
 	Sleep       func(ctx context.Context, d time.Duration) error // nil: time-based
-	Heartbeat   time.Duration                                   // 0: 5 s
-	CompactAt   int                                             // 0: 1000
+	Heartbeat   time.Duration                                    // 0: 5 s
+	CompactAt   int                                              // 0: 1000
 }
 
 // Workspace syncs one workspace. Its zero value is not usable; call New.

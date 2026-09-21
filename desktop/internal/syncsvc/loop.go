@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -175,7 +176,7 @@ func (w *Workspace) dial(ctx context.Context) (*conn, error) {
 		if resp != nil && resp.StatusCode == http.StatusUnauthorized {
 			w.cfg.API.Invalidate()
 		}
-		return nil, fmt.Errorf("syncsvc: dial stream: %w", err)
+		return nil, fmt.Errorf("syncsvc: dial stream: %w", withoutQuery(err))
 	}
 	ws.SetReadLimit(32 << 20) // a catch-up gap can carry up to 2000 ops
 	return &conn{ws: ws}, nil
@@ -202,6 +203,20 @@ func (w *Workspace) storeAndEmit(ctx context.Context, ops []json.RawMessage) err
 	}
 	w.cfg.Emit.Emit(EventOps, ops)
 	return nil
+}
+
+// tokenParam matches the access token in a stream URL.
+var tokenParam = regexp.MustCompile(`accessToken=[^&"'\s]*`)
+
+// withoutQuery removes the access token from err's text. Dial errors quote the full
+// request URL, and the stream takes the token in the query string (shared/api.md), so
+// without this the token would reach logs and the frontend.
+func withoutQuery(err error) error {
+	msg := err.Error()
+	if !tokenParam.MatchString(msg) {
+		return err
+	}
+	return errors.New(tokenParam.ReplaceAllString(msg, "accessToken=REDACTED"))
 }
 
 // streamURL maps the http(s) server base onto the ws(s) stream endpoint.
