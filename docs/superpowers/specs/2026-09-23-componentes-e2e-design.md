@@ -49,8 +49,8 @@ Out of scope:
 - New backend capabilities. The only server changes allowed are fixes where the server
   does not match its spec.
 - Project view and anything that needs Git: fase 3b.
-- Agents replying or running: fase 6. Chat states this explicitly instead of simulating a
-  reply.
+- Agents: they will be CLIs in an embedded terminal, designed in their own phase. Chat is
+  between people only.
 - Typing indicators, unread counts, mentions: fase 5.
 - Visual redesign. Views keep their layout; they change only where a feature needs UI.
 
@@ -135,20 +135,31 @@ UI:
 Manual check: create an agent and see it in Team and in the chat agent picker; create an
 invitation and see its token.
 
-### 8.3 Chat
+### 8.3 Chat between teammates
 
-Ops: `thread.create`, `thread.update`, `thread.config.update`, `thread.context.add`,
-`thread.context.remove`, `message.create`, `message.update`.
+Changed on 2026-09-23 at the user's request: chat is between people in the workspace, not
+with an agent. Agents will run as CLIs in a terminal, designed in their own phase; until
+then the chat has no agent, model, branch or MCP controls.
 
-- A new chat requires an agent. With no agents, the new-chat action points to Team
-  instead of creating a thread with no `agentId`.
-- Send and edit messages; change agent, model and branch; attach and detach context.
-  File context needs Git and waits for fase 3b.
-- Every chat shows that the agent does not reply yet (fase 6). No simulated replies.
+Ops: `thread.create` (`kind: chat`, `visibility: private`, `participantIds`, no
+`agentId`), `thread.update`, `message.create`, `message.update`. The server already
+accepts a chat without a chat config and enforces that only participants see it.
 
-Manual check: create a chat, send and edit a message, restart and see it unchanged. If a
-second GitHub account is available, check that a private chat is invisible to it; if
-not, the step is deferred to a later phase (listed in `docs/PENDIENTES.md`, section 3).
+- New chat opens a picker of the workspace's people, excluding the viewer. Picking one or
+  more creates a private chat with them as participants.
+- A chat shows its participants' names as its title unless a title was set; the title is
+  editable (`thread.update`).
+- With no other people in the workspace, New chat is disabled and says to invite
+  teammates in Team.
+- Send messages and edit your own.
+- Booting never creates a chat. With no chats, the view shows an empty state with New
+  chat.
+- The agent, model, branch and MCP controls are removed from the chat UI.
+
+Manual check: with a second account in the workspace, create a chat with it, send and
+edit a message, restart and see it unchanged. Without a second account only the empty
+states and the disabled New chat are checked, and the privacy check stays deferred
+(`docs/PENDIENTES.md`, section 3).
 
 ### 8.4 Overview and Activity
 
