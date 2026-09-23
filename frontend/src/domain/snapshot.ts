@@ -1,7 +1,7 @@
 /** Normalizes the flat wire snapshot into the keyed store shape. */
 
 import type { SnapshotDTO } from '../client/types'
-import { emptyEntities, type Entities, type Id } from './types'
+import { emptyEntities, type Entities, type Id, type OrgRole } from './types'
 
 function byId<T extends { id: Id }>(rows: T[]): Record<Id, T> {
   const out: Record<Id, T> = {}
@@ -18,7 +18,9 @@ function group<T, K extends string>(rows: T[], key: (row: T) => K): Record<K, T[
   return out
 }
 
-export function fromSnapshot(dto: SnapshotDTO): Entities {
+/** The snapshot (`shared/api.md`) carries no memberships. The viewer's org role comes from
+ * the session; the snapshot's users (the org members) stand in for the workspace members. */
+export function fromSnapshot(dto: SnapshotDTO, viewer: { userId: Id; orgRole: OrgRole }): Entities {
   const base = emptyEntities()
   const messagesSorted = [...dto.messages].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
 
@@ -28,8 +30,8 @@ export function fromSnapshot(dto: SnapshotDTO): Entities {
     workspace: dto.workspace,
     users: byId(dto.users),
     agents: byId(dto.agents),
-    orgMemberships: dto.orgMemberships,
-    workspaceMemberIds: dto.workspaceMemberIds,
+    orgMemberships: [{ orgId: dto.org.id, userId: viewer.userId, role: viewer.orgRole }],
+    workspaceMemberIds: dto.users.map((u) => u.id),
     tasks: byId(dto.tasks),
     taskOrder: [...dto.tasks]
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))

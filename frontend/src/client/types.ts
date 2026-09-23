@@ -15,7 +15,6 @@ import type {
   Integration,
   Message,
   Org,
-  OrgMembership,
   OrgRole,
   Presence,
   PullRequest,
@@ -52,8 +51,6 @@ export type SnapshotDTO = {
   org: Org
   users: User[]
   agents: Agent[]
-  orgMemberships: OrgMembership[]
-  workspaceMemberIds: string[]
   tasks: Task[]
   taskAssignees: TaskAssignee[]
   checklistItems: ChecklistItem[]

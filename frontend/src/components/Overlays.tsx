@@ -281,14 +281,8 @@ export function Overlays() {
       {prompt === 'switch-project' && (
         <Picker
           title="Switch project"
-          items={[
-            { id: 'fintech', label: 'Fintech Payments', hint: 'this workspace' },
-            { id: 'other', label: 'Commerce API', hint: 'not in this prototype' },
-          ]}
-          onPick={(id) => {
-            if (id === 'fintech') toast('Already in Fintech Payments')
-            else toast('Only Fintech Payments is loaded in this prototype')
-          }}
+          items={[{ id: workspace.id, label: workspace.name, hint: 'this workspace' }]}
+          onPick={() => toast(`Already in ${workspace.name}`)}
           onClose={() => dispatch({ type: 'set-prompt', prompt: null })}
         />
       )}

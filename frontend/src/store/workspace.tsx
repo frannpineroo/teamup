@@ -82,10 +82,7 @@ type Action =
 export type Dispatch = (action: Action) => void
 
 export const CHAT_MODELS = ['Claude Sonnet', 'Claude Opus', 'Codex', 'Gemini 2.5 Pro']
-export const CHAT_BRANCHES = ['feat/mp-webhooks', 'refactor/payment-service', 'review/auth-timeout', 'main']
-export const CHAT_MCPS = ['GitHub', 'Linear', 'Slack', 'Mercado Pago']
 const MAX_SPLITS = 5
-const DEFAULT_AGENT_FALLBACK = 'payments'
 // Stable reference so `chatsForDomain` never depends on real drafts (see its definition).
 const EMPTY_DRAFTS: Record<string, string> = {}
 
@@ -276,7 +273,7 @@ function resolveAgentId(
   }
   const working = Object.values(presence).find((p) => p.state === 'working' && entities.agents[p.actorId])
   if (working) return working.actorId
-  return entities.agents[DEFAULT_AGENT_FALLBACK] ? DEFAULT_AGENT_FALLBACK : Object.keys(entities.agents)[0]
+  return Object.keys(entities.agents)[0]
 }
 
 function isParticipant(entities: Entities, threadId: Id, actorId: Id): boolean {
@@ -380,11 +377,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         }
         workspaceIdRef.current = workspaceId
         setCurrentUserId(session.user.id)
+        const orgId = session.workspaces[0]?.orgId
+        const viewer = { userId: session.user.id, orgRole: session.orgs.find((o) => o.id === orgId)?.role ?? 'guest' }
 
         const dto = await client.snapshot(workspaceId)
         if (cancelledRef.current || gen !== bootGenRef.current) return
         lastSeqRef.current = dto.seq
-        setEntities(fromSnapshot(dto))
+        setEntities(fromSnapshot(dto, viewer))
 
         unsubscribeRef.current = client.subscribe(workspaceId, {
           lastSeq: () => lastSeqRef.current,
@@ -408,7 +407,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           onResync: () => {
             client.snapshot(workspaceId).then((fresh) => {
               lastSeqRef.current = fresh.seq
-              setEntities(fromSnapshot(fresh))
+              setEntities(fromSnapshot(fresh, viewer))
             })
           },
         })
@@ -616,14 +615,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   function newChatTab(agentId?: string) {
     const id = localId('thread')
-    const chosenAgent = resolveAgentId(agentId, ui, entities, presence) ?? DEFAULT_AGENT_FALLBACK
+    const chosenAgent = resolveAgentId(agentId, ui, entities, presence)
     mutate([
       makeOp(author(), 'thread.create', id, {
         kind: 'chat',
         visibility: 'private',
         agentId: chosenAgent,
         model: CHAT_MODELS[0],
-        branch: CHAT_BRANCHES[0],
+        branch: entities.workspace.defaultBranch,
       }),
     ])
     setUi((prev) => ({

@@ -3,7 +3,7 @@ import { Avatar } from '../components/ui'
 import { walkFiles } from '../lib/files'
 import { displayName, relativeTime } from '../lib/names'
 import { useChatDraft, useComposerFocus } from '../store/composer'
-import { CHAT_BRANCHES, CHAT_MCPS, CHAT_MODELS, useDomain, useUi } from '../store/workspace'
+import { CHAT_MODELS, useDomain, useUi } from '../store/workspace'
 import type { ChatSession } from '../types'
 
 type Menu = 'model' | 'branch' | 'context' | 'add' | null
@@ -120,7 +120,7 @@ function ChatPane({
               onToggle={() => setMenu(menu === 'branch' ? null : 'branch')}
               label={session.branch}
             >
-              {CHAT_BRANCHES.map((branch) => (
+              {[workspace.branch].map((branch) => (
                 <button
                   key={branch}
                   type="button"
@@ -188,7 +188,7 @@ function ChatPane({
                 </button>
               ))}
               <div className="group-label">MCPs</div>
-              {CHAT_MCPS.map((name) => (
+              {workspace.integrations.map(({ name }) => (
                 <button
                   key={name}
                   type="button"
