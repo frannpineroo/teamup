@@ -15,26 +15,16 @@ describe('Team', () => {
     vi.restoreAllMocks()
   })
 
-  it('owners see the create-agent and invite forms', async () => {
+  it('owners see the invite form and no create-agent form', async () => {
     await bootWorkspace({}, team, { role: 'owner' })
-    expect(screen.getByRole('button', { name: 'Create agent' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Create invitation' })).toBeTruthy()
-  })
-
-  it('members see neither form', async () => {
-    await bootWorkspace({}, team, { role: 'member' })
     expect(screen.queryByRole('button', { name: 'Create agent' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Create invitation' })).toBeNull()
+    expect(screen.queryByLabelText('Agent name')).toBeNull()
   })
 
-  it('creating an agent calls the client with the org id and the form values', async () => {
-    const { client } = await bootWorkspace({}, team, { role: 'owner' })
-    const create = vi.spyOn(client, 'createAgent')
-    fireEvent.change(screen.getByLabelText('Agent name'), { target: { value: ' Reviewer ' } })
-    fireEvent.change(screen.getByLabelText('Provider'), { target: { value: 'Claude' } })
-    fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'Opus' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Create agent' }))
-    await waitFor(() => expect(create).toHaveBeenCalledWith('org-1', { name: 'Reviewer', provider: 'Claude', model: 'Opus' }))
+  it('members do not see the invite form', async () => {
+    await bootWorkspace({}, team, { role: 'member' })
+    expect(screen.queryByRole('button', { name: 'Create invitation' })).toBeNull()
   })
 
   it('creating an invitation shows the token once', async () => {

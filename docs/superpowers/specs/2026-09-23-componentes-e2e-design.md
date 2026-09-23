@@ -121,8 +121,10 @@ the port, to `BridgeClient` plus the Go bridge, and to `HttpClient`:
 UI:
 
 - Members with their role; agents with provider and model.
-- Create agent form, shown to owners and admins only (the server enforces it too).
-  Agents are not op-driven, so after creating one the client refetches the snapshot.
+- ~~Create agent form~~ removed on 2026-09-23 at the user's request: agents will be
+  whatever CLI each team runs (Claude Code, Codex, Cursor, Gemini, opencode, ...) in a
+  terminal inside the app, designed in a later phase. The port keeps `createAgent`, which
+  mirrors the existing server endpoint; after it the client refetches the snapshot.
 - Create invitation shows the token the server returns once, to copy and send by hand
   (no email yet).
 - The boot screen for a user with no workspace offers "join with an invitation", which

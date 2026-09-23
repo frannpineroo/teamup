@@ -70,7 +70,6 @@ export function Team() {
         ))}
         {agents.length === 0 && <div className="empty">No agents yet.</div>}
 
-        {canAdmin && <AgentForm orgId={orgId} onError={toast} />}
         {canAdmin && <InviteForm orgId={orgId} onError={toast} />}
       </div>
 
@@ -176,52 +175,6 @@ export function Team() {
 
 function errorText(err: unknown): string {
   return err instanceof ApiError || err instanceof Error ? err.message : 'That did not go through'
-}
-
-function AgentForm({ orgId, onError }: { orgId: string; onError: (text: string) => void }) {
-  const [name, setName] = useState('')
-  const [provider, setProvider] = useState('')
-  const [model, setModel] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  async function submit(e: FormEvent) {
-    e.preventDefault()
-    const input = { name: name.trim(), provider: provider.trim(), model: model.trim() }
-    if (!input.name || !input.provider || !input.model) return
-    setBusy(true)
-    try {
-      // The new agent reaches the store through the snapshot reload that follows.
-      await client.createAgent(orgId, input)
-      setName('')
-      setProvider('')
-      setModel('')
-    } catch (err) {
-      onError(errorText(err))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <form className="admin-form" onSubmit={submit}>
-      <h2>New agent</h2>
-      <label>
-        Agent name
-        <input value={name} onChange={(e) => setName(e.target.value)} />
-      </label>
-      <label>
-        Provider
-        <input value={provider} onChange={(e) => setProvider(e.target.value)} placeholder="Claude" />
-      </label>
-      <label>
-        Model
-        <input value={model} onChange={(e) => setModel(e.target.value)} placeholder="Opus" />
-      </label>
-      <button className="btn" type="submit" disabled={busy}>
-        Create agent
-      </button>
-    </form>
-  )
 }
 
 function InviteForm({ orgId, onError }: { orgId: string; onError: (text: string) => void }) {
