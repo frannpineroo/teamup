@@ -31,18 +31,20 @@ export async function freshClient(): Promise<FakeClient> {
 
 export async function bootWorkspace(
   overrides: Partial<SnapshotDTO> = {},
-  child?: ReactNode,
+  child?: ReactNode | (() => Promise<ReactNode>),
   opts: { role?: OrgRole; memberId?: string } = {},
 ) {
   const client = await freshClient()
   client.sessionValue = session('user-1', opts.role ?? 'owner')
   client.snapshotValue = snapshotDTO(overrides)
   const { WorkspaceProvider, useWorkspace } = await import('../store/workspace')
+  // Views must come from the same module graph as the provider, so import them after the reset.
+  const content = typeof child === 'function' ? await child() : child
   let latest: Store | null = null
   const view = render(
     <WorkspaceProvider>
       <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
-      {child}
+      {content}
     </WorkspaceProvider>,
   )
   await waitFor(() => expect(latest).not.toBeNull())

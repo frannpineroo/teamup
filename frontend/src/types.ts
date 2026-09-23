@@ -94,7 +94,7 @@ export type Task = {
   branch?: string
   files: string[]
   pr?: PullRequest
-  remaining: string[]
+  checklist: { id: string; text: string; done: boolean }[]
   conversation: Message[]
   activity: ActivityEvent[]
   changes: Change[]

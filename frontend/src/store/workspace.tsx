@@ -56,8 +56,14 @@ type Action =
   | { type: 'dismiss-toast'; id: string }
   | { type: 'send-message'; body: string; as?: string; sessionId?: string }
   | { type: 'ask-agent'; body: string; agentId?: string; sessionId?: string }
-  | { type: 'create-task'; title: string; assigneeId?: string }
+  | { type: 'create-task'; title: string }
+  | { type: 'update-task'; taskId: string; patch: { title?: string; description?: string; branch?: string | null } }
   | { type: 'assign'; taskId: string; memberId: string }
+  | { type: 'unassign'; taskId: string; memberId: string }
+  | { type: 'add-checklist-item'; taskId: string; text: string }
+  | { type: 'update-checklist-item'; itemId: string; patch: { text?: string; done?: boolean } }
+  | { type: 'remove-checklist-item'; itemId: string }
+  | { type: 'move-checklist-item'; taskId: string; itemId: string; toIndex: number }
   | { type: 'set-status'; taskId: string; status: TaskStatus }
   | { type: 'start-agent'; agentId: string; taskId?: string }
   | { type: 'agent-state'; agentId: string; state: MemberState; activity: string }
@@ -683,16 +689,54 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         ask(action.body, action.agentId)
         return
       case 'create-task': {
+        const title = action.title.trim()
+        if (!title) return
         const id = localId('task')
-        mutate([
-          makeOp(author(), 'task.create', id, {
-            title: action.title,
-            description: 'Created from the workspace. Fill in context as the work starts.',
-            status: 'backlog',
-            assigneeIds: [action.assigneeId ?? currentUserId ?? ''].filter(Boolean),
-          }),
-        ])
+        mutate([makeOp(author(), 'task.create', id, { title, status: 'backlog' })])
         setUi((prev) => ({ ...prev, view: 'tasks', taskId: id, focus: { type: 'task', id }, prompt: null, paletteOpen: false }))
+        return
+      }
+      case 'update-task': {
+        const patch = { ...action.patch }
+        if (patch.title !== undefined) {
+          patch.title = patch.title.trim()
+          if (!patch.title) return
+        }
+        mutate([makeOp(author(), 'task.update', action.taskId, patch)])
+        return
+      }
+      case 'unassign':
+        mutate([makeOp(author(), 'task.unassign', action.taskId, { actorId: action.memberId })])
+        return
+      case 'add-checklist-item': {
+        const text = action.text.trim()
+        if (!text) return
+        const position = (entities.checklistByTask[action.taskId] ?? []).length
+        mutate([makeOp(author(), 'checklist.add', localId('item'), { taskId: action.taskId, text, position })])
+        return
+      }
+      case 'update-checklist-item': {
+        const patch = { ...action.patch }
+        if (patch.text !== undefined) {
+          patch.text = patch.text.trim()
+          if (!patch.text) return
+        }
+        mutate([makeOp(author(), 'checklist.update', action.itemId, patch)])
+        return
+      }
+      case 'remove-checklist-item':
+        mutate([makeOp(author(), 'checklist.remove', action.itemId, {})])
+        return
+      case 'move-checklist-item': {
+        const ids = [...(entities.checklistByTask[action.taskId] ?? [])]
+        const from = ids.indexOf(action.itemId)
+        if (from < 0 || from === action.toIndex) return
+        ids.splice(from, 1)
+        ids.splice(action.toIndex, 0, action.itemId)
+        const moved = ids
+          .map((id, position) => ({ id, position }))
+          .filter(({ id, position }) => entities.checklistItems[id]?.position !== position)
+        mutate(moved.map(({ id, position }) => makeOp(author(), 'checklist.update', id, { position })))
         return
       }
       case 'assign': {

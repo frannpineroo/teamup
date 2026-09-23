@@ -16,7 +16,17 @@ export function TaskDetail({ task }: { task: Task }) {
 
       <div className="task-head">
         <div>
-          <h1>{task.title}</h1>
+          <input
+            key={task.title}
+            className="task-title-input"
+            aria-label="Task title"
+            defaultValue={task.title}
+            onBlur={(e) => {
+              if (e.target.value !== task.title) {
+                dispatch({ type: 'update-task', taskId: task.id, patch: { title: e.target.value } })
+              }
+            }}
+          />
           <div className="pills">
             {NEXT.map((status) => (
               <button
@@ -28,7 +38,19 @@ export function TaskDetail({ task }: { task: Task }) {
                 {statusLabel(status)}
               </button>
             ))}
-            {task.branch && <span className="pill">{task.branch}</span>}
+            <input
+              key={task.branch ?? ''}
+              className="pill"
+              aria-label="Branch"
+              placeholder="branch"
+              defaultValue={task.branch ?? ''}
+              onBlur={(e) => {
+                const branch = e.target.value.trim() || null
+                if (branch !== (task.branch ?? null)) {
+                  dispatch({ type: 'update-task', taskId: task.id, patch: { branch } })
+                }
+              }}
+            />
             {task.pr && (
               <button className="pill" type="button" onClick={() => openPr(task.pr!.number)}>
                 PR #{task.pr.number}
@@ -46,7 +68,18 @@ export function TaskDetail({ task }: { task: Task }) {
 
       <section className="block">
         <h2>What’s going on</h2>
-        <p>{task.description}</p>
+        <textarea
+          key={task.description}
+          className="task-description"
+          aria-label="Description"
+          placeholder="Add a description"
+          defaultValue={task.description}
+          onBlur={(e) => {
+            if (e.target.value !== task.description) {
+              dispatch({ type: 'update-task', taskId: task.id, patch: { description: e.target.value } })
+            }
+          }}
+        />
       </section>
 
       <section className="block">
@@ -55,7 +88,19 @@ export function TaskDetail({ task }: { task: Task }) {
           {task.participantIds.map((id) => {
             const member = workspace.members.find((m) => m.id === id)
             if (!member) return null
-            return <MemberChip key={id} member={member} onClick={() => openMember(member.id)} />
+            return (
+              <span key={id} className="assignee">
+                <MemberChip member={member} onClick={() => openMember(member.id)} />
+                <button
+                  className="chip"
+                  type="button"
+                  aria-label={`Unassign ${member.name}`}
+                  onClick={() => dispatch({ type: 'unassign', taskId: task.id, memberId: id })}
+                >
+                  ×
+                </button>
+              </span>
+            )
           })}
           <button className="chip" type="button" onClick={() => dispatch({ type: 'set-prompt', prompt: 'assign-person' })}>
             Assign person
@@ -66,17 +111,66 @@ export function TaskDetail({ task }: { task: Task }) {
         </div>
       </section>
 
-      {task.remaining.length > 0 && (
-        <section className="block">
-          <h2>Still open</h2>
-          {task.remaining.map((item) => (
-            <div className="remain" key={item}>
-              <i />
-              <span>{item}</span>
-            </div>
+      <section className="block">
+        <h2>Checklist</h2>
+        <ul className="checklist">
+          {task.checklist.map((item, index) => (
+            <li className="remain" key={item.id}>
+              <input
+                type="checkbox"
+                aria-label={`Done: ${item.text}`}
+                checked={item.done}
+                onChange={(e) => dispatch({ type: 'update-checklist-item', itemId: item.id, patch: { done: e.target.checked } })}
+              />
+              <input
+                key={item.text}
+                aria-label="Checklist item"
+                defaultValue={item.text}
+                onBlur={(e) => {
+                  if (e.target.value !== item.text) {
+                    dispatch({ type: 'update-checklist-item', itemId: item.id, patch: { text: e.target.value } })
+                  }
+                }}
+              />
+              <button
+                className="chip"
+                type="button"
+                aria-label={`Move up: ${item.text}`}
+                disabled={index === 0}
+                onClick={() => dispatch({ type: 'move-checklist-item', taskId: task.id, itemId: item.id, toIndex: index - 1 })}
+              >
+                ↑
+              </button>
+              <button
+                className="chip"
+                type="button"
+                aria-label={`Move down: ${item.text}`}
+                disabled={index === task.checklist.length - 1}
+                onClick={() => dispatch({ type: 'move-checklist-item', taskId: task.id, itemId: item.id, toIndex: index + 1 })}
+              >
+                ↓
+              </button>
+              <button
+                className="chip"
+                type="button"
+                aria-label={`Remove: ${item.text}`}
+                onClick={() => dispatch({ type: 'remove-checklist-item', itemId: item.id })}
+              >
+                ×
+              </button>
+            </li>
           ))}
-        </section>
-      )}
+        </ul>
+        <input
+          aria-label="Add checklist item"
+          placeholder="Add item"
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return
+            dispatch({ type: 'add-checklist-item', taskId: task.id, text: e.currentTarget.value })
+            e.currentTarget.value = ''
+          }}
+        />
+      </section>
 
       <section className="block">
         <h2>Files</h2>

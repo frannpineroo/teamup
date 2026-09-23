@@ -2,7 +2,7 @@
 import type { Session, SnapshotDTO } from '../client/types'
 import type { Op, OpName, OpPayloads } from '../domain/ops'
 import { entityTypeFor } from '../domain/ops'
-import type { Agent, OrgRole, Thread, User } from '../domain/types'
+import type { Agent, ChecklistItem, OrgRole, Task, Thread, User } from '../domain/types'
 
 export const at = '2026-01-01T00:00:00Z'
 
@@ -70,4 +70,12 @@ export function chats(...ids: string[]): Partial<SnapshotDTO> {
     threadParticipants: ids.map((id) => ({ threadId: id, actorId: 'user-1', actorKind: 'user' as const, role: 'owner' as const })),
     chatConfigs: ids.map((id) => ({ threadId: id, agentId: 'agent-1', model: 'Claude Sonnet', branch: 'main' })),
   }
+}
+
+export function task(id: string, overrides: Partial<Task> = {}): Task {
+  return { id, workspaceId: 'ws-1', seq: 1, title: id, description: '', status: 'backlog', progress: 0, branch: null, createdBy: 'user-1', createdAt: at, updatedAt: at, ...overrides }
+}
+
+export function item(id: string, taskId: string, position: number, text = id): ChecklistItem {
+  return { id, taskId, text, done: false, position }
 }

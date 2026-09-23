@@ -122,10 +122,10 @@ export function buildTask(entities: Entities, taskId: Id): Task | undefined {
   if (!task) return undefined
   const threadId = taskThreadId(task.id)
   const pr = Object.values(entities.pullRequests).find((p) => p.taskId === task.id)
-  const remaining = (entities.checklistByTask[task.id] ?? [])
+  const checklist = (entities.checklistByTask[task.id] ?? [])
     .map((id) => entities.checklistItems[id])
-    .filter((item) => item && !item.done)
-    .map((item) => item.text)
+    .filter(Boolean)
+    .map((item) => ({ id: item.id, text: item.text, done: item.done }))
 
   return {
     id: task.id,
@@ -137,7 +137,7 @@ export function buildTask(entities: Entities, taskId: Id): Task | undefined {
     branch: task.branch ?? undefined,
     files: entities.filesByTask[task.id] ?? [],
     pr: pr ? toLegacyPr(pr) : undefined,
-    remaining,
+    checklist,
     conversation: threadMessages(entities, threadId),
     activity: entities.events.filter((e) => e.taskId === task.id).map(toActivityEvent),
     changes: (entities.changesByTask[task.id] ?? []).map((c): Change => ({

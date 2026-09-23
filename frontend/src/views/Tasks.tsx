@@ -74,6 +74,9 @@ export function Tasks() {
         ))}
       </div>
 
+      {workspace.tasks.length === 0 && <div className="empty">No tasks yet.</div>}
+      {workspace.tasks.length > 0 && rows.length === 0 && <div className="empty">No tasks in this state.</div>}
+
       {rows.map((task) => (
         <TaskRow
           key={task.id}
