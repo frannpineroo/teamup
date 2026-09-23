@@ -80,6 +80,22 @@ go test ./...                       # set TEAMUP_TEST_DB_URL to include the Post
 - With `TEAMUP_DB_URL` set, the server refuses to start without `TEAMUP_JWT_SECRET` and
   `TEAMUP_ENCRYPTION_KEY`.
 
+## Desktop
+
+The Wails app lives in `desktop/`. It talks to the server on `TEAMUP_SERVER_URL` (default
+`http://localhost:8787`), so start the server first.
+
+```bash
+desktop/scripts/build-frontend.sh   # builds frontend/ into the embed target
+cd desktop
+go run ./cmd/teamup                 # needs the server on TEAMUP_SERVER_URL
+go test ./...                       # -short skips the end-to-end test (it builds and runs the server)
+```
+
+- Local data lives in `<UserConfigDir>/teamup/teamup.db` (SQLite: snapshot, oplog tail, outbox).
+- The refresh token lives only in the OS keychain, under service `teamup` (account = server
+  base URL); the access token is kept in memory.
+
 ## Secrets
 
 - Never commit `.env` or any real password, token, OAuth secret or key. `.gitignore` excludes

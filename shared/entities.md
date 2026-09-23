@@ -4,7 +4,7 @@ This is the single source of truth for entity shapes and enums. Three implementa
 mirror it and must not drift:
 
 - `server/internal/domain` (Go) + `server/migrations` (Postgres DDL)
-- `desktop/internal/store` (Go) + local SQLite schema
+- `desktop/internal/localstore` (Go): keeps the server snapshot as a document, the oplog tail and an outbox in local SQLite; it never applies ops, so it cannot drift from this model
 - `frontend/src/domain/types.ts` (TypeScript)
 
 Conventions (same spirit as the repo's Prisma rules, applied to hand-written SQL):
