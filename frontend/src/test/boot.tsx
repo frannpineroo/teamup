@@ -1,0 +1,60 @@
+/** Boots a real WorkspaceProvider against the FakeClient of the mocked '../client' module. */
+import { act, render, waitFor } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { expect, vi } from 'vitest'
+import type { SnapshotDTO } from '../client/types'
+import type { OrgRole } from '../domain/types'
+import type { useWorkspace as UseWorkspace } from '../store/workspace'
+import { session, snapshotDTO } from './builders'
+import type { FakeClient } from './fakeClient'
+
+export type Store = ReturnType<typeof UseWorkspace>
+
+export function Probe({ useWorkspace, onReady }: { useWorkspace: typeof UseWorkspace; onReady: (store: Store) => void }) {
+  const store = useWorkspace()
+  onReady(store)
+  return (
+    <div>
+      <span data-testid="workspace-name">{store.workspace.name}</span>
+      <span data-testid="task-count">{store.workspace.tasks.length}</span>
+      <span data-testid="current-user">{store.currentUser.name}</span>
+    </div>
+  )
+}
+
+/** Fresh module graph per call, so each test gets its own FakeClient. */
+export async function freshClient(): Promise<FakeClient> {
+  vi.resetModules()
+  const { installFakeClient } = await import('./fakeClient')
+  return installFakeClient()
+}
+
+export async function bootWorkspace(
+  overrides: Partial<SnapshotDTO> = {},
+  child?: ReactNode,
+  opts: { role?: OrgRole; memberId?: string } = {},
+) {
+  const client = await freshClient()
+  client.sessionValue = session('user-1', opts.role ?? 'owner')
+  client.snapshotValue = snapshotDTO(overrides)
+  const { WorkspaceProvider, useWorkspace } = await import('../store/workspace')
+  let latest: Store | null = null
+  const view = render(
+    <WorkspaceProvider>
+      <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
+      {child}
+    </WorkspaceProvider>,
+  )
+  await waitFor(() => expect(latest).not.toBeNull())
+  if (opts.memberId) {
+    const id = opts.memberId
+    await act(() => (latest as Store).dispatch({ type: 'open-member', id }))
+  }
+  return {
+    get store() {
+      return latest as Store
+    },
+    client,
+    unmount: view.unmount,
+  }
+}

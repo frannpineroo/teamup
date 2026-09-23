@@ -38,7 +38,6 @@ export type OpPayloads = {
     status?: TaskStatus
     branch?: string | null
     assigneeIds?: Id[]
-    checklist?: string[]
   }
   'task.update': Partial<{
     title: string

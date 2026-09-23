@@ -29,7 +29,9 @@ function nextSeq(entities: Entities): number {
   return Object.values(entities.tasks).reduce((max, t) => Math.max(max, t.seq), 0) + 1
 }
 
+/** Appends once: the same op can arrive twice (outbox replay, then the server echo). */
 function pushOrdered<T>(list: T[] | undefined, item: T): T[] {
+  if (list?.includes(item)) return list
   return [...(list ?? []), item]
 }
 
@@ -147,24 +149,12 @@ function applyTaskCreate(entities: Entities, op: Op<'task.create'>): Entities {
     actorId,
     actorKind: (entities.agents[actorId] ? 'agent' : 'user') as ActorKind,
   }))
-  const checklist = (payload.checklist ?? []).map((text, i) => ({
-    id: `${op.entityId}_c${i}`,
-    taskId: task.id,
-    text,
-    done: false,
-    position: i,
-  }))
-
   return {
     ...entities,
     tasks: { ...entities.tasks, [task.id]: task },
-    taskOrder: [task.id, ...entities.taskOrder],
+    taskOrder: [task.id, ...entities.taskOrder.filter((id) => id !== task.id)],
     assigneesByTask: { ...entities.assigneesByTask, [task.id]: assignees },
-    checklistItems: checklist.reduce(
-      (acc, item) => ({ ...acc, [item.id]: item }),
-      entities.checklistItems,
-    ),
-    checklistByTask: { ...entities.checklistByTask, [task.id]: checklist.map((c) => c.id) },
+    checklistByTask: { ...entities.checklistByTask, [task.id]: entities.checklistByTask[task.id] ?? [] },
     filesByTask: { ...entities.filesByTask, [task.id]: [] },
     changesByTask: { ...entities.changesByTask, [task.id]: [] },
     testsByTask: { ...entities.testsByTask, [task.id]: [] },

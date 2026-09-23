@@ -192,13 +192,13 @@ Op {
 | `checklist.add` | checklistItem | `taskId`, `text`, `position?` |
 | `checklist.update` | checklistItem | `text?`, `done?`, `position?` |
 | `checklist.remove` | checklistItem | none |
-| `thread.create` | thread | `kind`, `subjectId?`, `title?`, `visibility`, `participantIds?` |
+| `thread.create` | thread | `kind`, `subjectId?`, `title?`, `visibility`, `participantIds?`, `agentId?`, `model?`, `branch?` (the last three create the chat config of a `chat` thread) |
 | `thread.update` | thread | `title?`, `visibility?` |
 | `thread.participant.add` / `.remove` | thread | `actorId`, `actorKind`, `role?` |
 | `thread.context.add` / `.remove` | thread | `kind`, `value` |
 | `thread.config.update` | thread | `agentId?`, `model?`, `branch?` |
 | `thread.read` | thread | `lastReadAt` |
-| `message.create` | message | `threadId`, `body`, `authorKind` |
+| `message.create` | message | `threadId`, `body`, `authorKind?` (defaults to the op's `actorKind`) |
 | `message.update` | message | `body` |
 | `review.decide` | reviewDecision | `filePath`, `commitSha`, `decision`, `note?` |
 | `agent.run.start` | agentRun | `agentId`, `taskId?`, `threadId?` (phase 6) |

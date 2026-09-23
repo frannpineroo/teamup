@@ -690,7 +690,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             description: 'Created from the workspace. Fill in context as the work starts.',
             status: 'backlog',
             assigneeIds: [action.assigneeId ?? currentUserId ?? ''].filter(Boolean),
-            checklist: ['Write the first step'],
           }),
         ])
         setUi((prev) => ({ ...prev, view: 'tasks', taskId: id, focus: { type: 'task', id }, prompt: null, paletteOpen: false }))
