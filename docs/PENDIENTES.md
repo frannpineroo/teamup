@@ -47,7 +47,20 @@ Tomadas durante la reescritura; la spec no las fija o las cambié.
       sin lectura de DB por request).
 - [ ] **Creación de workspaces:** no hay endpoint en la spec; hoy solo los crea el seed.
 
-## 3. Limpieza local (resuelta 2026-09-14)
+## 3. Para próximas fases
+
+Anotados durante el diseño de la fase 8 (`docs/superpowers/specs/2026-09-23-componentes-e2e-design.md`)
+para resolver después.
+
+- [ ] **Invitación sin acceso al workspace:** aceptar una invitación (`POST /v1/invitations/accept`)
+      da membresía en la org, pero el snapshot exige membresía en el workspace. Hace falta
+      backend (agregar al workspace al aceptar, o un endpoint para sumar miembros al workspace).
+      La fase 8 solo lo verifica y lo documenta.
+- [ ] **Visibilidad de chats privados con dos cuentas reales:** comprobar en la desktop que un
+      chat privado no se ve desde otra cuenta. La fase 8 lo saltea si no hay una segunda cuenta
+      de GitHub; hacerlo en endurecimiento o en fase 5.
+
+## 4. Limpieza local (resuelta 2026-09-14)
 
 Se hizo la limpieza que este archivo pedía antes de hacer checkout de la rama:
 `desktop/internal/gitsvc`, `frontend/src/client/` y `frontend/src/domain/` se respaldaron en

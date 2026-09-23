@@ -127,7 +127,7 @@ UI:
   (no email yet).
 - The boot screen for a user with no workspace offers "join with an invitation", which
   calls `acceptInvitation`. If accepting grants org membership but not workspace access,
-  that is recorded as a known gap; closing it needs backend work outside this phase.
+  that gap is left for a later phase (already listed in `docs/PENDIENTES.md`, section 3).
 - Pause, Stop and Resume are removed. The agent panel says agent runs arrive in fase 6.
 
 Manual check: create an agent and see it in Team and in the chat agent picker; create an
@@ -146,7 +146,7 @@ Ops: `thread.create`, `thread.update`, `thread.config.update`, `thread.context.a
 
 Manual check: create a chat, send and edit a message, restart and see it unchanged. If a
 second GitHub account is available, check that a private chat is invisible to it; if
-not, that step is skipped.
+not, the step is deferred to a later phase (listed in `docs/PENDIENTES.md`, section 3).
 
 ### 8.4 Overview and Activity
 
