@@ -15,7 +15,7 @@ import type { ConnectionStatus, GitFileNode } from '../client/types'
 import { applyOps } from '../domain/apply'
 import { localId, makeOp, type AnyOp, type OpAuthor } from '../domain/ops'
 import { fromSnapshot } from '../domain/snapshot'
-import { emptyEntities, type Entities, type Id, type Presence } from '../domain/types'
+import { emptyEntities, type Entities, type Id, type OrgRole, type Presence } from '../domain/types'
 import { viewerFor } from '../domain/visibility'
 import { nid } from '../lib/names'
 import {
@@ -32,7 +32,6 @@ import type {
   ChatSession,
   Focus,
   Member,
-  MemberState,
   PromptKind,
   TaskStatus,
   Toast,
@@ -66,7 +65,6 @@ type Action =
   | { type: 'move-checklist-item'; taskId: string; itemId: string; toIndex: number }
   | { type: 'set-status'; taskId: string; status: TaskStatus }
   | { type: 'start-agent'; agentId: string; taskId?: string }
-  | { type: 'agent-state'; agentId: string; state: MemberState; activity: string }
   | { type: 'review-file'; path: string }
   | { type: 'accept-file'; path: string }
   | { type: 'reject-file'; path: string }
@@ -88,6 +86,10 @@ type Action =
 export type Dispatch = (action: Action) => void
 
 export const CHAT_MODELS = ['Claude Sonnet', 'Claude Opus', 'Codex', 'Gemini 2.5 Pro']
+export const NO_WORKSPACE = 'No workspace available'
+// Accepting an invitation grants org membership only; workspace access needs backend work
+// (docs/PENDIENTES.md, "Para próximas fases").
+const JOINED_WITHOUT_WORKSPACE = 'You joined the organization, but you have no workspace access yet.'
 const MAX_SPLITS = 5
 // Stable reference so `chatsForDomain` never depends on real drafts (see its definition).
 const EMPTY_DRAFTS: Record<string, string> = {}
@@ -161,6 +163,9 @@ type Store = {
   gitFiles: GitFileCache
   reloadGitFile: (path: string) => void
   connection: ConnectionStatus
+  orgId: Id
+  orgRole: OrgRole
+  reloadSnapshot: () => void
 }
 
 /** Domain data + domain actions: workspace/chat state sourced from `entities`, plus the
@@ -174,6 +179,9 @@ type Store = {
  * dedicated nav context if that stops being good enough. */
 type Domain = Pick<
   Store,
+  | 'orgId'
+  | 'orgRole'
+  | 'reloadSnapshot'
   | 'workspace'
   | 'view'
   | 'currentUserId'
@@ -314,6 +322,20 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const workspaceIdRef = useRef<Id | null>(null)
   const lastSeqRef = useRef(0)
+  // Set once an invitation is accepted, so a still-missing workspace gets its own message.
+  const joinedOrgRef = useRef(false)
+  // Who the snapshot is normalized for; set at boot from the session.
+  const sessionViewerRef = useRef<{ userId: Id; orgRole: OrgRole } | null>(null)
+  /** Refetches the snapshot: on a server resync, and after REST changes that are not ops. */
+  const reloadSnapshot = useCallback(() => {
+    const workspaceId = workspaceIdRef.current
+    const viewer = sessionViewerRef.current
+    if (!workspaceId || !viewer) return
+    client.snapshot(workspaceId).then((fresh) => {
+      lastSeqRef.current = fresh.seq
+      setEntities(fromSnapshot(fresh, viewer))
+    })
+  }, [])
   const headShaRef = useRef('HEAD')
   const clientIdRef = useRef(localId('client'))
   const cancelledRef = useRef(false)
@@ -378,13 +400,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         if (cancelledRef.current || gen !== bootGenRef.current) return
         const workspaceId = session.workspaces[0]?.id
         if (!workspaceId) {
-          setBoot({ status: 'error', message: 'No workspace available' })
+          setBoot({ status: 'error', message: joinedOrgRef.current ? JOINED_WITHOUT_WORKSPACE : NO_WORKSPACE })
           return
         }
         workspaceIdRef.current = workspaceId
         setCurrentUserId(session.user.id)
         const orgId = session.workspaces[0]?.orgId
         const viewer = { userId: session.user.id, orgRole: session.orgs.find((o) => o.id === orgId)?.role ?? 'guest' }
+        sessionViewerRef.current = viewer
 
         const dto = await client.snapshot(workspaceId)
         if (cancelledRef.current || gen !== bootGenRef.current) return
@@ -410,12 +433,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           onStatus: (status) => {
             setConnection(status)
           },
-          onResync: () => {
-            client.snapshot(workspaceId).then((fresh) => {
-              lastSeqRef.current = fresh.seq
-              setEntities(fromSnapshot(fresh, viewer))
-            })
-          },
+          onResync: reloadSnapshot,
         })
 
         reloadGitTree()
@@ -494,9 +512,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     })
   }
 
-  function setOverride(actorId: Id, patch: PresenceOverrides[string]) {
-    setUi((prev) => ({ ...prev, presenceOverrides: { ...prev.presenceOverrides, [actorId]: patch } }))
-  }
 
   // --- derived, view-model data --------------------------------------------------------
   const workspace = useMemo(
@@ -755,17 +770,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           Object.values(entities.tasks).find((t) => t.status === 'in_progress')?.id
         if (taskId) {
           mutate([makeOp(author(), 'task.assign', taskId, { actorId: action.agentId, actorKind: 'agent' })])
-          setOverride(action.agentId, { state: 'working', activity: `Working on ${entities.tasks[taskId]?.title ?? 'a task'}` })
         }
         setUi((prev) => ({ ...prev, prompt: null, view: 'team', memberId: action.agentId, focus: { type: 'member', id: action.agentId } }))
         return
       }
-      // Pausing/stopping an agent is not durable state yet: `agent_runs` and
-      // `agent.run.update` land in phase 6. This overlay is cosmetic and local only, and a
-      // real presence frame from that agent will replace it the moment one arrives.
-      case 'agent-state':
-        setOverride(action.agentId, { state: action.state, activity: action.activity })
-        return
       case 'review-file':
         openFile(action.path)
         return
@@ -873,6 +881,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       currentUserId,
       currentUser,
       canViewAllChats: entities.org.licenseKind === 'enterprise',
+      orgId: entities.org.id,
+      orgRole: viewer?.orgRole ?? 'guest',
+      reloadSnapshot,
       chats: chatsForDomain,
       connection,
       dispatch: stableDispatch,
@@ -896,6 +907,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     workspace,
     ui.view,
     entities.org.licenseKind,
+    entities.org.id,
+    viewer?.orgRole,
+    reloadSnapshot,
     chatsForDomain,
     connection,
     gitTreeState,
@@ -940,7 +954,23 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   if (!domainValue || !uiValue) {
     const screen: Exclude<LoadState, { status: 'ready' }> =
       boot.status === 'error' ? boot : { status: 'loading' }
-    return <BootScreen state={screen} onRetry={startBoot} />
+    const joinWithInvitation = async (token: string) => {
+      try {
+        await client.acceptInvitation(token)
+        joinedOrgRef.current = true
+      } catch (err) {
+        setBoot({ status: 'error', message: err instanceof Error ? err.message : 'The invitation did not work' })
+        return
+      }
+      startBoot()
+    }
+    return (
+      <BootScreen
+        state={screen}
+        onRetry={startBoot}
+        onJoin={screen.status === 'error' && screen.message === NO_WORKSPACE ? joinWithInvitation : undefined}
+      />
+    )
   }
 
   return (

@@ -288,8 +288,20 @@ interface WorkspaceClient {
   }): () => void
   publishPresence(p: PresenceInput): void
   git?: GitPort
+  // org administration: REST calls, not ops
+  listMembers(orgId: string): Promise<{ user: User; role: OrgRole }[]>
+  listAgents(orgId: string): Promise<Agent[]>
+  createAgent(orgId: string, input: AgentInput): Promise<Agent>
+  createInvitation(orgId: string, email: string, role: OrgRole): Promise<{ invitation: Invitation; token: string }>
+  acceptInvitation(token: string): Promise<{ org: Org; role: OrgRole }>
 }
 ```
+
+The org calls map one to one to `GET /v1/orgs/{orgId}/members`, `GET`/`POST
+/v1/orgs/{orgId}/agents`, `POST /v1/orgs/{orgId}/invitations` and `POST
+/v1/invitations/accept`. Agents are not op-driven, so after `createAgent` the client
+refetches the snapshot; in the desktop the bridge does it and emits `teamup:status` with
+`resync: true`.
 
 In the desktop the read path is local SQLite first, so the UI paints before the network
 responds. Writes go to an outbox, are applied optimistically, and are drained by

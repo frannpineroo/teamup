@@ -1,10 +1,28 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { client } from '../client'
+import { ApiError, type OrgMember } from '../client/types'
+import type { OrgRole } from '../domain/types'
 import { isOnline } from '../lib/privacy'
 import { displayName, memberCaption } from '../lib/names'
 import { useWorkspace } from '../store/workspace'
 import { Avatar, Bar, Presence } from '../components/ui'
 
 export function Team() {
-  const { workspace, memberId, openMember, openTask, openFile, dispatch } = useWorkspace()
+  const { workspace, memberId, openMember, openTask, openFile, dispatch, orgId, orgRole, toast } = useWorkspace()
+  const canAdmin = orgRole === 'owner' || orgRole === 'admin'
+  const [roles, setRoles] = useState<Record<string, OrgRole>>({})
+  useEffect(() => {
+    let cancelled = false
+    client
+      .listMembers(orgId)
+      .then((members: OrgMember[]) => {
+        if (!cancelled) setRoles(Object.fromEntries(members.map((m) => [m.user.id, m.role])))
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [orgId])
   const people = workspace.members.filter((m) => m.kind === 'human')
   const agents = workspace.members.filter((m) => m.kind === 'agent')
   const selected = workspace.members.find((m) => m.id === (memberId ?? people[0]?.id))
@@ -30,7 +48,7 @@ export function Team() {
             <Presence member={member} />
             <div>
               <b>{displayName(member)}</b>
-              <div className="mute">{member.activity}</div>
+              <div className="mute">{roles[member.id] ?? member.activity}</div>
             </div>
           </button>
         ))}
@@ -50,6 +68,10 @@ export function Team() {
             </div>
           </button>
         ))}
+        {agents.length === 0 && <div className="empty">No agents yet.</div>}
+
+        {canAdmin && <AgentForm orgId={orgId} onError={toast} />}
+        {canAdmin && <InviteForm orgId={orgId} onError={toast} />}
       </div>
 
       {selected && (
@@ -108,6 +130,7 @@ export function Team() {
             )}
           </div>
 
+          {selected.kind === 'agent' && <p className="mute">Agent runs arrive in phase 6.</p>}
           {selected.kind === 'agent' && (
             <div className="actions">
               <button
@@ -116,34 +139,6 @@ export function Team() {
                 onClick={() => dispatch({ type: 'focus-composer' })}
               >
                 Ask
-              </button>
-              <button
-                className="btn"
-                type="button"
-                onClick={() =>
-                  dispatch({
-                    type: 'agent-state',
-                    agentId: selected.id,
-                    state: selected.state === 'paused' ? 'working' : 'paused',
-                    activity: selected.state === 'paused' ? 'Resumed' : 'Paused',
-                  })
-                }
-              >
-                {selected.state === 'paused' ? 'Resume' : 'Pause'}
-              </button>
-              <button
-                className="btn danger"
-                type="button"
-                onClick={() =>
-                  dispatch({
-                    type: 'agent-state',
-                    agentId: selected.id,
-                    state: 'idle',
-                    activity: 'Stopped',
-                  })
-                }
-              >
-                Stop
               </button>
               {selected.files?.[0] && (
                 <button
@@ -176,5 +171,102 @@ export function Team() {
         </div>
       )}
     </div>
+  )
+}
+
+function errorText(err: unknown): string {
+  return err instanceof ApiError || err instanceof Error ? err.message : 'That did not go through'
+}
+
+function AgentForm({ orgId, onError }: { orgId: string; onError: (text: string) => void }) {
+  const [name, setName] = useState('')
+  const [provider, setProvider] = useState('')
+  const [model, setModel] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    const input = { name: name.trim(), provider: provider.trim(), model: model.trim() }
+    if (!input.name || !input.provider || !input.model) return
+    setBusy(true)
+    try {
+      // The new agent reaches the store through the snapshot reload that follows.
+      await client.createAgent(orgId, input)
+      setName('')
+      setProvider('')
+      setModel('')
+    } catch (err) {
+      onError(errorText(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form className="admin-form" onSubmit={submit}>
+      <h2>New agent</h2>
+      <label>
+        Agent name
+        <input value={name} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <label>
+        Provider
+        <input value={provider} onChange={(e) => setProvider(e.target.value)} placeholder="Claude" />
+      </label>
+      <label>
+        Model
+        <input value={model} onChange={(e) => setModel(e.target.value)} placeholder="Opus" />
+      </label>
+      <button className="btn" type="submit" disabled={busy}>
+        Create agent
+      </button>
+    </form>
+  )
+}
+
+function InviteForm({ orgId, onError }: { orgId: string; onError: (text: string) => void }) {
+  const [email, setEmail] = useState('')
+  const [role, setRole] = useState<OrgRole>('member')
+  const [token, setToken] = useState<string | null>(null)
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    if (!email.trim()) return
+    try {
+      const created = await client.createInvitation(orgId, email.trim(), role)
+      setToken(created.token)
+      setEmail('')
+    } catch (err) {
+      onError(errorText(err))
+    }
+  }
+
+  return (
+    <form className="admin-form" onSubmit={submit}>
+      <h2>Invite</h2>
+      <label>
+        Email
+        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+      </label>
+      <label>
+        Role
+        <select value={role} onChange={(e) => setRole(e.target.value as OrgRole)}>
+          <option value="member">member</option>
+          <option value="admin">admin</option>
+        </select>
+      </label>
+      <button className="btn" type="submit">
+        Create invitation
+      </button>
+      {token && (
+        <div className="invite-token">
+          <code>{token}</code>
+          <button className="btn" type="button" onClick={() => void navigator.clipboard?.writeText(token)}>
+            Copy
+          </button>
+          <p className="mute">Share this token; it is shown only once.</p>
+        </div>
+      )}
+    </form>
   )
 }

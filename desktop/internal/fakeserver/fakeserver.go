@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"io"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -22,7 +23,7 @@ import (
 )
 
 // UserID is the account every issued token belongs to.
-const UserID = "francisco"
+const UserID = "user-1"
 
 type loginCode struct {
 	challenge string
@@ -70,6 +71,9 @@ type Server struct {
 	streams       map[*stream]struct{}
 	presence      chan json.RawMessage
 	typing        chan json.RawMessage
+
+	// org REST calls, recorded as "METHOD path body"
+	orgCalls []string
 }
 
 // New starts a fake server that is closed when the test ends.
@@ -92,6 +96,11 @@ func New(t *testing.T) *Server {
 	mux.HandleFunc("GET /v1/workspaces/{id}/snapshot", s.authorized(s.handleSnapshot))
 	mux.HandleFunc("POST /v1/workspaces/{id}/mutations", s.authorized(s.handleMutations))
 	mux.HandleFunc("GET /v1/workspaces/{id}/stream", s.handleStream)
+	mux.HandleFunc("GET /v1/orgs/{orgId}/members", s.authorized(s.handleOrg))
+	mux.HandleFunc("GET /v1/orgs/{orgId}/agents", s.authorized(s.handleOrg))
+	mux.HandleFunc("POST /v1/orgs/{orgId}/agents", s.authorized(s.handleOrg))
+	mux.HandleFunc("POST /v1/orgs/{orgId}/invitations", s.authorized(s.handleOrg))
+	mux.HandleFunc("POST /v1/invitations/accept", s.authorized(s.handleOrg))
 	s.Server = httptest.NewServer(mux)
 	t.Cleanup(s.Close)
 	return s
@@ -210,6 +219,26 @@ func (s *Server) AcceptedIDs() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]string(nil), s.accepted...)
+}
+
+// OrgCalls returns the org REST requests received, as "METHOD path body".
+func (s *Server) OrgCalls() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.orgCalls...)
+}
+
+// handleOrg records an org REST call and answers with a small echo body.
+func (s *Server) handleOrg(w http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(r.Body)
+	s.mu.Lock()
+	s.orgCalls = append(s.orgCalls, r.Method+" "+r.URL.Path+" "+strings.TrimSpace(string(body)))
+	s.mu.Unlock()
+	status := http.StatusOK
+	if r.Method == http.MethodPost {
+		status = http.StatusCreated
+	}
+	writeJSON(w, status, map[string]any{"ok": true, "path": r.URL.Path})
 }
 
 func (s *Server) SnapshotCalls() int { s.mu.Lock(); defer s.mu.Unlock(); return s.snapshotCalls }
@@ -485,8 +514,8 @@ func (s *Server) userLocked() map[string]any {
 	if id == "" {
 		id = UserID
 	}
-	return map[string]any{"id": id, "email": "francisco@example.test", "name": "Francisco",
-		"initials": "FP", "title": nil, "avatarUrl": nil}
+	return map[string]any{"id": id, "email": id + "@example.test", "name": id,
+		"initials": "U1", "title": nil, "avatarUrl": nil}
 }
 
 func codeFor(status int) string {

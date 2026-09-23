@@ -9,9 +9,12 @@
  */
 
 import type { AnyOp } from '../domain/ops'
-import type { Presence } from '../domain/types'
+import type { Agent, Org, OrgRole, Presence } from '../domain/types'
 import {
   ApiError,
+  type AgentInput,
+  type Invitation,
+  type OrgMember,
   type AuthProvider,
   type ConnectionStatus,
   type GitDiffLine,
@@ -43,6 +46,11 @@ type BridgeApi = {
   GitHead(): Promise<string>
   OpenWorkspace(path: string): Promise<void>
   PickWorkspaceFolder(): Promise<string>
+  ListMembers(orgId: string): Promise<{ members: OrgMember[] }>
+  ListAgents(orgId: string): Promise<{ agents: Agent[] }>
+  CreateAgent(orgId: string, inputJson: string): Promise<{ agent: Agent }>
+  CreateInvitation(orgId: string, email: string, role: OrgRole): Promise<{ invitation: Invitation; token: string }>
+  AcceptInvitation(token: string): Promise<{ org: Org; role: OrgRole }>
 }
 
 type WailsRuntime = {
@@ -93,6 +101,27 @@ export class BridgeClient implements WorkspaceClient {
 
   snapshot(workspaceId: string): Promise<SnapshotDTO> {
     return this.api.Snapshot(workspaceId)
+  }
+
+  async listMembers(orgId: string): Promise<OrgMember[]> {
+    return (await this.api.ListMembers(orgId)).members
+  }
+
+  async listAgents(orgId: string): Promise<Agent[]> {
+    return (await this.api.ListAgents(orgId)).agents
+  }
+
+  /** The Go side refetches the snapshot afterwards and emits a resync status. */
+  async createAgent(orgId: string, input: AgentInput): Promise<Agent> {
+    return (await this.api.CreateAgent(orgId, JSON.stringify(input))).agent
+  }
+
+  createInvitation(orgId: string, email: string, role: OrgRole): Promise<{ invitation: Invitation; token: string }> {
+    return this.api.CreateInvitation(orgId, email, role)
+  }
+
+  acceptInvitation(token: string): Promise<{ org: Org; role: OrgRole }> {
+    return this.api.AcceptInvitation(token)
   }
 
   async mutate(workspaceId: string, ops: AnyOp[]): Promise<void> {

@@ -5,6 +5,9 @@ import type {
   GitFile,
   GitFileNode,
   GitStatus,
+  AgentInput,
+  Invitation,
+  OrgMember,
   PresenceInput,
   Session,
   SnapshotDTO,
@@ -12,6 +15,7 @@ import type {
   WorkspaceClient,
 } from '../client/types'
 import type { AnyOp } from '../domain/ops'
+import type { Agent, Org, OrgRole } from '../domain/types'
 import { session, snapshotDTO } from './builders'
 
 export class FakeClient implements WorkspaceClient {
@@ -47,6 +51,24 @@ export class FakeClient implements WorkspaceClient {
     this.presence.push(presence)
   }
   typing(_workspaceId: string, _threadId: string) {}
+  async listMembers(_orgId: string): Promise<OrgMember[]> {
+    return []
+  }
+  async listAgents(_orgId: string): Promise<Agent[]> {
+    return []
+  }
+  async createAgent(orgId: string, input: AgentInput): Promise<Agent> {
+    return { id: 'agent-new', orgId, initials: '', ...input }
+  }
+  async createInvitation(orgId: string, email: string, role: OrgRole): Promise<{ invitation: Invitation; token: string }> {
+    return {
+      invitation: { id: 'inv-1', orgId, email, role, invitedBy: 'user-1', expiresAt: '', acceptedAt: null, acceptedBy: null, createdAt: '' },
+      token: 'token-1',
+    }
+  }
+  async acceptInvitation(_token: string): Promise<{ org: Org; role: OrgRole }> {
+    return { org: this.snapshotValue.org, role: 'member' }
+  }
   git = {
     tree: vi.fn(async (): Promise<GitFileNode> => ({ name: '', path: '', kind: 'dir', children: [{ name: 'src', path: 'src', kind: 'dir', children: [] }] })),
     file: vi.fn(async (path: string): Promise<GitFile> => ({ path, content: `contents of ${path}`, binary: false, size: 1, sha: 'sha-1' })),

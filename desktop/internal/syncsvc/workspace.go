@@ -223,6 +223,17 @@ func (w *Workspace) lastPresence() map[string]any {
 }
 
 // fetchSnapshot replaces the local snapshot with the server's and returns it.
+// Refresh refetches the snapshot after a change that does not travel as an op (agents,
+// memberships) and tells the frontend to reload it.
+func (w *Workspace) Refresh(ctx context.Context) error {
+	if _, err := w.fetchSnapshot(ctx); err != nil {
+		return err
+	}
+	w.status(Status{Status: "syncing", Resync: true})
+	w.status(Status{Status: "live"})
+	return nil
+}
+
 func (w *Workspace) fetchSnapshot(ctx context.Context) (json.RawMessage, error) {
 	var body json.RawMessage
 	if err := w.cfg.API.Do(ctx, http.MethodGet, "/v1/workspaces/"+w.cfg.WorkspaceID+"/snapshot", nil, &body); err != nil {

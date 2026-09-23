@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ConnectionStatus, SubscriptionHandlers } from '../client/types'
 import { bootWorkspace, freshClient, Probe, type Store } from '../test/boot'
@@ -599,5 +599,32 @@ describe('WorkspaceProvider', () => {
       await new Promise((resolve) => setTimeout(resolve, 10))
     })
     expect(chatComposerRenderCount.current).toBe(chatComposerAfterOpen)
+  })
+})
+
+describe('BootScreen without a workspace', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('offers to join with an invitation token and explains a missing workspace after joining', async () => {
+    const client = await freshClient()
+    client.sessionValue = { ...client.sessionValue!, workspaces: [] }
+    const accept = vi.spyOn(client, 'acceptInvitation')
+    const { WorkspaceProvider, useWorkspace } = await import('./workspace')
+    render(
+      <WorkspaceProvider>
+        <Probe useWorkspace={useWorkspace} onReady={() => {}} />
+      </WorkspaceProvider>,
+    )
+    expect((await screen.findByRole('alert')).textContent).toContain('No workspace available')
+    fireEvent.change(screen.getByLabelText('Invitation token'), { target: { value: ' tok-1 ' } })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Join' }))
+    })
+    expect(accept).toHaveBeenCalledWith('tok-1')
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'You joined the organization, but you have no workspace access yet.',
+    )
   })
 })

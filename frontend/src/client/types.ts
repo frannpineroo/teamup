@@ -135,6 +135,30 @@ export type GitPort = {
   head(): Promise<string>
 }
 
+export type OrgMember = { user: User; role: OrgRole }
+
+/** Body of POST /v1/orgs/{orgId}/agents. The server derives `initials` when omitted. */
+export type AgentInput = {
+  name: string
+  provider: string
+  model: string
+  initials?: string
+  label?: string | null
+  systemPrompt?: string | null
+}
+
+export type Invitation = {
+  id: string
+  orgId: string
+  email: string
+  role: OrgRole
+  invitedBy: string
+  expiresAt: string
+  acceptedAt: string | null
+  acceptedBy: string | null
+  createdAt: string
+}
+
 export type WorkspaceClient = {
   readonly kind: 'http' | 'bridge'
   session(): Promise<Session | null>
@@ -147,6 +171,12 @@ export type WorkspaceClient = {
   publishPresence(workspaceId: string, presence: PresenceInput): void
   typing(workspaceId: string, threadId: string): void
   git: GitPort
+  // Org administration (REST, not ops). After createAgent the client refetches the snapshot.
+  listMembers(orgId: string): Promise<OrgMember[]>
+  listAgents(orgId: string): Promise<Agent[]>
+  createAgent(orgId: string, input: AgentInput): Promise<Agent>
+  createInvitation(orgId: string, email: string, role: OrgRole): Promise<{ invitation: Invitation; token: string }>
+  acceptInvitation(token: string): Promise<{ org: Org; role: OrgRole }>
 }
 
 export class ApiError extends Error {

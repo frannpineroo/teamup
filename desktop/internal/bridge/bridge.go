@@ -8,6 +8,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/url"
 	"sync"
 	"time"
 
@@ -184,6 +186,63 @@ func (b *Bridge) Resume(workspaceID string, lastSeq int64) error {
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
 	return toError(w.Resume(ctx, lastSeq))
+}
+
+func (b *Bridge) ListMembers(orgID string) (json.RawMessage, error) {
+	return b.org(http.MethodGet, "/v1/orgs/"+url.PathEscape(orgID)+"/members", nil)
+}
+
+func (b *Bridge) ListAgents(orgID string) (json.RawMessage, error) {
+	return b.org(http.MethodGet, "/v1/orgs/"+url.PathEscape(orgID)+"/agents", nil)
+}
+
+// CreateAgent creates an org agent and refreshes every open workspace: agents are not
+// op-driven, so the snapshot is the only way the frontend learns about them.
+func (b *Bridge) CreateAgent(orgID, inputJSON string) (json.RawMessage, error) {
+	var input map[string]any
+	if err := json.Unmarshal([]byte(inputJSON), &input); err != nil || input == nil {
+		return nil, &Error{Code: "bad_request", Message: "agent must be a JSON object"}
+	}
+	out, err := b.org(http.MethodPost, "/v1/orgs/"+url.PathEscape(orgID)+"/agents", input)
+	if err != nil {
+		return nil, err
+	}
+	b.refreshWorkspaces()
+	return out, nil
+}
+
+func (b *Bridge) CreateInvitation(orgID, email, role string) (json.RawMessage, error) {
+	return b.org(http.MethodPost, "/v1/orgs/"+url.PathEscape(orgID)+"/invitations",
+		map[string]string{"email": email, "role": role})
+}
+
+func (b *Bridge) AcceptInvitation(token string) (json.RawMessage, error) {
+	return b.org(http.MethodPost, "/v1/invitations/accept", map[string]string{"token": token})
+}
+
+func (b *Bridge) org(method, path string, body any) (json.RawMessage, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	var out json.RawMessage
+	if err := b.auth.Do(ctx, method, path, body, &out); err != nil {
+		return nil, toError(err)
+	}
+	return out, nil
+}
+
+func (b *Bridge) refreshWorkspaces() {
+	b.mu.Lock()
+	open := make([]*syncsvc.Workspace, 0, len(b.workspaces))
+	for _, w := range b.workspaces {
+		open = append(open, w)
+	}
+	b.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	for _, w := range open {
+		// Best effort: the agent exists already; a failed refresh heals on the next resync.
+		_ = w.Refresh(ctx)
+	}
 }
 
 func (b *Bridge) GitTree(ref string) (json.RawMessage, error)            { return nil, errFase3b }

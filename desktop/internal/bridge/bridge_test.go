@@ -91,7 +91,9 @@ func assertCode(t *testing.T, err error, code string) {
 }
 
 func TestMethodSetMatchesBridgeApi(t *testing.T) {
-	want := []string{"GitBranches", "GitDiff", "GitFile", "GitHead", "GitStatus", "GitTree",
+	want := []string{"AcceptInvitation", "CreateAgent", "CreateInvitation",
+		"GitBranches", "GitDiff", "GitFile", "GitHead", "GitStatus", "GitTree",
+		"ListAgents", "ListMembers",
 		"Mutate", "OpenWorkspace", "PickWorkspaceFolder", "PublishPresence", "Resume",
 		"Session", "SignIn", "SignOut", "Snapshot", "Typing"}
 	var got []string
@@ -212,8 +214,8 @@ func TestAnotherUserDoesNotGetLocalData(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	srv.SetUserID("martin")
-	if got, err := b.Session(); err != nil || !strings.Contains(string(got), `"martin"`) {
+	srv.SetUserID("user-2")
+	if got, err := b.Session(); err != nil || !strings.Contains(string(got), `"user-2"`) {
 		t.Fatalf("session = %s, %v", got, err)
 	}
 	calls := srv.SnapshotCalls()
@@ -231,4 +233,58 @@ func TestAnotherUserDoesNotGetLocalData(t *testing.T) {
 	if slices.Contains(srv.AcceptedIDs(), "op-first-user") {
 		t.Fatal("the previous user's outbox was sent with another user's session")
 	}
+}
+
+func TestOrgCallsReachTheServer(t *testing.T) {
+	srv := fakeserver.New(t)
+	b, _ := signedInBridge(t, srv, &auth.MemKeychain{})
+	if _, err := b.ListMembers("org-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.ListAgents("org-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.CreateAgent("org-1", `{"name":"Rev","initials":"R","provider":"Claude","model":"Opus"}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.CreateInvitation("org-1", "a@example.test", "member"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.AcceptInvitation("tok-1"); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		`GET /v1/orgs/org-1/members `,
+		`GET /v1/orgs/org-1/agents `,
+		`POST /v1/orgs/org-1/agents {"initials":"R","model":"Opus","name":"Rev","provider":"Claude"}`,
+		`POST /v1/orgs/org-1/invitations {"email":"a@example.test","role":"member"}`,
+		`POST /v1/invitations/accept {"token":"tok-1"}`,
+	}
+	if got := srv.OrgCalls(); !slices.Equal(got, want) {
+		t.Fatalf("calls = %q", got)
+	}
+}
+
+func TestCreateAgentRefreshesOpenWorkspaces(t *testing.T) {
+	srv := fakeserver.New(t)
+	b, rec := signedInBridge(t, srv, &auth.MemKeychain{})
+	if _, err := b.Snapshot("ws"); err != nil {
+		t.Fatal(err)
+	}
+	before := srv.SnapshotCalls()
+	if _, err := b.CreateAgent("org-1", `{"name":"Rev","initials":"R","provider":"Claude","model":"Opus"}`); err != nil {
+		t.Fatal(err)
+	}
+	if srv.SnapshotCalls() != before+1 {
+		t.Fatalf("snapshot calls = %d, want %d", srv.SnapshotCalls(), before+1)
+	}
+	if !slices.ContainsFunc(rec.statuses(), func(s syncsvc.Status) bool { return s.Resync }) {
+		t.Fatalf("no resync status: %v", rec.statuses())
+	}
+}
+
+func TestCreateAgentRejectsNonObjectInput(t *testing.T) {
+	b, _ := signedInBridge(t, fakeserver.New(t), &auth.MemKeychain{})
+	_, err := b.CreateAgent("org-1", `[]`)
+	assertCode(t, err, "bad_request")
 }

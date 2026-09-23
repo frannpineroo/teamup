@@ -4,9 +4,12 @@
  */
 
 import type { AnyOp } from '../domain/ops'
-import type { Presence, User } from '../domain/types'
+import type { Agent, Org, OrgRole, Presence, User } from '../domain/types'
 import {
   ApiError,
+  type AgentInput,
+  type Invitation,
+  type OrgMember,
   type AuthProvider,
   type ConnectionStatus,
   type GitDiffLine,
@@ -183,6 +186,31 @@ export class HttpClient implements WorkspaceClient {
 
   snapshot(workspaceId: string): Promise<SnapshotDTO> {
     return this.get<SnapshotDTO>(`/v1/workspaces/${encodeURIComponent(workspaceId)}/snapshot`)
+  }
+
+  // --- org administration -------------------------------------------------------
+
+  async listMembers(orgId: string): Promise<OrgMember[]> {
+    return (await this.get<{ members: OrgMember[] }>(`/v1/orgs/${encodeURIComponent(orgId)}/members`)).members
+  }
+
+  async listAgents(orgId: string): Promise<Agent[]> {
+    return (await this.get<{ agents: Agent[] }>(`/v1/orgs/${encodeURIComponent(orgId)}/agents`)).agents
+  }
+
+  /** Agents are not ops, so the store reloads the snapshot to see the new one. */
+  async createAgent(orgId: string, input: AgentInput): Promise<Agent> {
+    const { agent } = await this.request<{ agent: Agent }>('POST', `/v1/orgs/${encodeURIComponent(orgId)}/agents`, input)
+    this.handlers?.onResync()
+    return agent
+  }
+
+  createInvitation(orgId: string, email: string, role: OrgRole): Promise<{ invitation: Invitation; token: string }> {
+    return this.request('POST', `/v1/orgs/${encodeURIComponent(orgId)}/invitations`, { email, role })
+  }
+
+  acceptInvitation(token: string): Promise<{ org: Org; role: OrgRole }> {
+    return this.request('POST', '/v1/invitations/accept', { token })
   }
 
   async mutate(workspaceId: string, ops: AnyOp[]): Promise<void> {
