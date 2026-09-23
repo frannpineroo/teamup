@@ -15,7 +15,6 @@ import (
 	"github.com/frannpineroo/teamup/server/internal/auth"
 	"github.com/frannpineroo/teamup/server/internal/crypto"
 	"github.com/frannpineroo/teamup/server/internal/domain"
-	"github.com/frannpineroo/teamup/server/internal/seed"
 	"github.com/frannpineroo/teamup/server/internal/store"
 )
 
@@ -507,7 +506,8 @@ func (s *Server) handleDevLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.UserID == "" {
-		req.UserID = seed.DefaultUserID
+		writeError(w, http.StatusBadRequest, CodeBadRequest, "userId is required")
+		return
 	}
 	if req.DeviceID == "" {
 		req.DeviceID = "dev-browser"

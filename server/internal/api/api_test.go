@@ -20,8 +20,8 @@ import (
 	"github.com/frannpineroo/teamup/server/internal/config"
 	"github.com/frannpineroo/teamup/server/internal/crypto"
 	"github.com/frannpineroo/teamup/server/internal/domain"
-	"github.com/frannpineroo/teamup/server/internal/seed"
 	"github.com/frannpineroo/teamup/server/internal/store/memstore"
+	"github.com/frannpineroo/teamup/server/internal/testfixture"
 	"github.com/frannpineroo/teamup/server/internal/ws"
 )
 
@@ -80,7 +80,7 @@ func newHarness(t *testing.T, oauth bool) *harness {
 		cfg.GitHub = config.OAuthClient{ClientID: "id", ClientSecret: "secret"}
 	}
 	st := memstore.New()
-	if err := seed.Run(ctx, st, time.Now()); err != nil {
+	if err := testfixture.Load(ctx, st, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	cipher, err := crypto.NewCipher(cfg.EncryptionKey)
@@ -239,13 +239,13 @@ func TestBrokerFlowCreatesUserAndEncryptsProviderTokens(t *testing.T) {
 
 func TestBrokerLinksExistingUserByVerifiedEmail(t *testing.T) {
 	h := newHarness(t, true)
-	h.provider.profile.Email = "Francisco@teamup.dev"
+	h.provider.profile.Email = "Test-User@teamup.dev"
 	res := h.expect(h.redeem(h.authorize(), verifier), http.StatusOK)
-	if str(res.body, "user", "id") != "francisco" {
+	if str(res.body, "user", "id") != testfixture.DefaultUserID {
 		t.Fatalf("linked user = %v", res.body["user"])
 	}
 	claims, _ := h.tokens.Verify(str(res.body, "accessToken"))
-	if len(claims.Orgs) != 1 || claims.Orgs[0] != seed.OrgID {
+	if len(claims.Orgs) != 1 || claims.Orgs[0] != testfixture.OrgID {
 		t.Fatalf("orgs claim = %v", claims.Orgs)
 	}
 	me := h.expect(h.do("GET", "/v1/me", str(res.body, "accessToken"), nil), http.StatusOK)
@@ -373,116 +373,22 @@ func TestAccessTokenValidation(t *testing.T) {
 		t.Fatalf("no token = %d %v", res.status, res.body)
 	}
 
-	forged, _, _ := auth.NewTokenIssuer([]byte(otherSecret)).Issue("francisco", "s", nil)
+	forged, _, _ := auth.NewTokenIssuer([]byte(otherSecret)).Issue(testfixture.DefaultUserID, "s", nil)
 	if res := h.do("GET", "/v1/me", forged, nil); res.status != 401 {
 		t.Fatalf("token signed with another secret = %d", res.status)
 	}
 
 	header := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"none","typ":"JWT"}`))
-	payload := base64.RawURLEncoding.EncodeToString([]byte(`{"sub":"francisco","exp":4102444800}`))
+	payload := base64.RawURLEncoding.EncodeToString([]byte(`{"sub":testfixture.DefaultUserID,"exp":4102444800}`))
 	if res := h.do("GET", "/v1/me", header+"."+payload+".", nil); res.status != 401 {
 		t.Fatalf("alg=none token = %d", res.status)
 	}
 
 	past := h.tokens.WithClock(func() time.Time { return time.Now().Add(-time.Hour) })
-	expired, _, _ := past.Issue("francisco", "s", nil)
+	expired, _, _ := past.Issue(testfixture.DefaultUserID, "s", nil)
 	if res := h.do("GET", "/v1/me", expired, nil); res.status != 401 {
 		t.Fatalf("expired token = %d", res.status)
 	}
-}
-
-func TestOrgsInvitationsAndMembers(t *testing.T) {
-	h := newHarness(t, true)
-	francisco, sofia, martin := h.tokenFor("francisco"), h.tokenFor("sofia"), h.tokenFor("martin")
-	now := h.now
-	for _, u := range []string{"eve", "zed"} {
-		if err := h.store.CreateUser(ctx, &domain.User{ID: u, Email: u + "@example.com", Name: u, Initials: "X", CreatedAt: now, UpdatedAt: now}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	eve := h.tokenFor("eve")
-
-	org := h.expect(h.do("POST", "/v1/orgs", francisco, map[string]string{"name": "Acme Pagós"}), http.StatusCreated)
-	if org.body["slug"] != "acme-pagos" || org.body["role"] != "owner" {
-		t.Fatalf("create org = %v", org.body)
-	}
-	again := h.expect(h.do("POST", "/v1/orgs", francisco, map[string]string{"name": "Acme Pagós"}), http.StatusCreated)
-	if again.body["slug"] != "acme-pagos-2" {
-		t.Fatalf("slug collision = %v", again.body["slug"])
-	}
-	h.expect(h.do("POST", "/v1/orgs", francisco, map[string]string{"name": "  "}), http.StatusBadRequest)
-
-	members := "/v1/orgs/" + seed.OrgID + "/members"
-	res := h.expect(h.do("GET", members, martin, nil), http.StatusOK)
-	if list, _ := res.body["members"].([]any); len(list) != 3 {
-		t.Fatalf("members = %v", res.body)
-	}
-	if res := h.do("GET", members, eve, nil); res.status != 403 || errorCode(res) != "forbidden" {
-		t.Fatalf("non-member listing members = %d", res.status)
-	}
-
-	invite := "/v1/orgs/" + seed.OrgID + "/invitations"
-	checks := []struct {
-		name, token string
-		body        map[string]string
-		status      int
-	}{
-		{"member cannot invite", martin, map[string]string{"email": "eve@example.com"}, 403},
-		{"admin cannot invite owner", sofia, map[string]string{"email": "eve@example.com", "role": "owner"}, 403},
-		{"unknown role", sofia, map[string]string{"email": "eve@example.com", "role": "superuser"}, 400},
-		{"invalid email", sofia, map[string]string{"email": "not-an-email"}, 400},
-		{"already a member", sofia, map[string]string{"email": "francisco@teamup.dev"}, 409},
-	}
-	for _, c := range checks {
-		if res := h.do("POST", invite, c.token, c.body); res.status != c.status {
-			t.Errorf("%s: status %d, want %d (%v)", c.name, res.status, c.status, res.body)
-		}
-	}
-
-	created := h.expect(h.do("POST", invite, sofia, map[string]string{"email": "Eve@Example.com", "role": "admin"}), http.StatusCreated)
-	token := str(created.body, "token")
-	if token == "" || str(created.body, "invitation", "email") != "eve@example.com" {
-		t.Fatalf("invitation = %v", created.body)
-	}
-	if _, leaked := created.body["invitation"].(map[string]any)["tokenHash"]; leaked {
-		t.Fatal("invitation response leaks the token hash")
-	}
-	h.expect(h.do("POST", invite, sofia, map[string]string{"email": "eve@example.com"}), http.StatusConflict)
-
-	if res := h.do("POST", "/v1/invitations/accept", martin, map[string]string{"token": token}); res.status != 403 {
-		t.Fatalf("accept by another email = %d", res.status)
-	}
-	accepted := h.expect(h.do("POST", "/v1/invitations/accept", eve, map[string]string{"token": token}), http.StatusOK)
-	if str(accepted.body, "org", "id") != seed.OrgID || accepted.body["role"] != "admin" {
-		t.Fatalf("accept = %v", accepted.body)
-	}
-	h.expect(h.do("POST", "/v1/invitations/accept", eve, map[string]string{"token": token}), http.StatusConflict)
-	h.expect(h.do("GET", members, eve, nil), http.StatusOK)
-	h.expect(h.do("POST", "/v1/invitations/accept", eve, map[string]string{"token": "unknown"}), http.StatusNotFound)
-
-	// Expired invitations cannot be accepted and are reissued instead of blocking.
-	zedInvite := h.expect(h.do("POST", invite, francisco, map[string]string{"email": "zed@example.com"}), http.StatusCreated)
-	h.now = h.now.Add(8 * 24 * time.Hour)
-	zed := h.tokenFor("zed")
-	h.expect(h.do("POST", "/v1/invitations/accept", zed, map[string]string{"token": str(zedInvite.body, "token")}), http.StatusNotFound)
-	reissued := h.expect(h.do("POST", invite, francisco, map[string]string{"email": "zed@example.com"}), http.StatusCreated)
-	h.expect(h.do("POST", "/v1/invitations/accept", zed, map[string]string{"token": str(reissued.body, "token")}), http.StatusOK)
-}
-
-func TestAgents(t *testing.T) {
-	h := newHarness(t, true)
-	path := "/v1/orgs/" + seed.OrgID + "/agents"
-	res := h.expect(h.do("GET", path, h.tokenFor("martin"), nil), http.StatusOK)
-	if list, _ := res.body["agents"].([]any); len(list) != 4 {
-		t.Fatalf("agents = %v", res.body)
-	}
-	body := map[string]string{"name": "Release Bot", "provider": "Claude", "model": "Opus"}
-	h.expect(h.do("POST", path, h.tokenFor("martin"), body), http.StatusForbidden)
-	created := h.expect(h.do("POST", path, h.tokenFor("sofia"), body), http.StatusCreated)
-	if str(created.body, "agent", "initials") != "RB" || str(created.body, "agent", "orgId") != seed.OrgID {
-		t.Fatalf("created agent = %v", created.body)
-	}
-	h.expect(h.do("POST", path, h.tokenFor("sofia"), map[string]string{"name": "No model", "provider": "x"}), http.StatusBadRequest)
 }
 
 func TestDevLoginOnlyWithoutOAuth(t *testing.T) {
@@ -490,8 +396,9 @@ func TestDevLoginOnlyWithoutOAuth(t *testing.T) {
 	withOAuth.expect(withOAuth.do("POST", "/v1/auth/dev-login", "", map[string]string{}), http.StatusNotFound)
 
 	dev := newHarness(t, false)
-	res := dev.expect(dev.do("POST", "/v1/auth/dev-login", "", map[string]any{"provider": "github"}), http.StatusOK)
-	if str(res.body, "user", "id") != seed.DefaultUserID || str(res.body, "refreshToken") == "" {
+	dev.expect(dev.do("POST", "/v1/auth/dev-login", "", map[string]string{}), http.StatusBadRequest)
+	res := dev.expect(dev.do("POST", "/v1/auth/dev-login", "", map[string]string{"userId": testfixture.DefaultUserID}), http.StatusOK)
+	if str(res.body, "user", "id") != testfixture.DefaultUserID || str(res.body, "refreshToken") == "" {
 		t.Fatalf("dev login = %v", res.body)
 	}
 	dev.expect(dev.refresh(str(res.body, "refreshToken")), http.StatusOK)

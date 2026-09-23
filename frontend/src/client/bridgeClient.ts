@@ -9,7 +9,7 @@
  */
 
 import type { AnyOp } from '../domain/ops'
-import type { Presence, User } from '../domain/types'
+import type { Presence } from '../domain/types'
 import {
   ApiError,
   type AuthProvider,
@@ -149,9 +149,5 @@ export class BridgeClient implements WorkspaceClient {
     status: () => this.api.GitStatus(),
     branches: () => this.api.GitBranches(),
     head: () => this.api.GitHead(),
-  }
-
-  devUsers(): User[] {
-    return []
   }
 }

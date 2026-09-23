@@ -61,15 +61,16 @@ or recreate the volume with `docker compose down -v` (deletes all data).
 
 ## Server
 
-The Go API lives in `server/`. Without `TEAMUP_DB_URL` it runs on the in-memory store with
-the demo fixture; with it, it applies pending migrations on start.
+The Go API lives in `server/`. Without `TEAMUP_DB_URL` it runs on the in-memory store, which
+starts empty; with it, it applies pending migrations on start. Nothing is ever seeded
+automatically.
 
 ```bash
 cd server
 go run ./cmd/server                 # in-memory store on :8787
 set -a; source ../.env; set +a      # then, to use Postgres:
 go run ./cmd/server
-go run ./cmd/seed                   # optional demo fixture, idempotent
+go run ./cmd/seed -owner <email>    # after first sign-in: org + workspace you own, idempotent
 go test ./...                       # set TEAMUP_TEST_DB_URL to include the Postgres tests
 ```
 
@@ -89,7 +90,7 @@ The Wails app lives in `desktop/`. It talks to the server on `TEAMUP_SERVER_URL`
 desktop/scripts/build-frontend.sh   # builds frontend/ into the embed target
 cd desktop
 go run ./cmd/teamup                 # needs the server on TEAMUP_SERVER_URL
-go test ./...                       # -short skips the end-to-end test (it builds and runs the server)
+go test ./...
 ```
 
 - Local data lives in `<UserConfigDir>/teamup/teamup.db` (SQLite: snapshot, oplog tail, outbox).

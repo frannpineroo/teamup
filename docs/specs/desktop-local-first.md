@@ -248,10 +248,9 @@ The local head is `max(snapshot.seq, max(ops.seq))`.
   rejected-op isolation, 401 refresh, reconnect, `Resume` replay order; `auth` for the
   full PKCE flow with a simulated browser, `state` mismatch and refresh rotation (keychain
   behind an interface with an in-memory fake); `bridge` for error mapping and event names.
-- **End-to-end, real server**: the test builds `server/cmd/server`, runs it on memstore on
-  a free port and signs in with `dev-login`. Two `syncsvc` instances act as two devices:
-  A writes offline, reconnects, drains; B receives the ops; B never receives A's private
-  thread ops. Skipped under `go test -short`.
+- **End-to-end, real server**: removed together with the demo fixture (the seed creates no
+  users, so there is no second account to converge with). Cross-device behavior is
+  covered by the manual checklist.
 - **Wails shell**: manual checklist, run once before merge with Postgres and real OAuth:
   1. start the server and the app; sign in with GitHub
   2. the workspace renders; quit and relaunch with the server stopped: it still renders
@@ -282,7 +281,7 @@ The local head is `max(snapshot.seq, max(ops.seq))`.
 - Outbox drains over `POST /mutations`, not WS `mutate`: HTTP gives one response per batch,
   which makes rejection handling simple. The WS carries reads, presence and typing.
 - The device id doubles as `clientId`.
-- Real OAuth for manual testing; `dev-login` only in automated end-to-end tests.
+- Real OAuth for manual testing.
 - Wails v3 is beta. If a blocker appears in the shell, the Go packages below it are
   unaffected; record the workaround in the plan.
 

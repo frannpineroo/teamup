@@ -2,8 +2,8 @@
  * The `WorkspaceClient` port from `shared/api.md`.
  *
  * The UI never speaks HTTP or WebSocket directly. It depends on this interface, which has
- * three implementations: an in-memory mock, an HTTP/WS client for the browser, and a
- * bridge to the Go services inside the Wails desktop app. Swapping them requires no
+ * two implementations: an HTTP/WS client for the browser and a bridge to the Go services
+ * inside the Wails desktop app. Swapping them requires no
  * change in any view.
  */
 
@@ -125,9 +125,8 @@ export type GitStatus = {
 }
 
 /**
- * Read-only view of the real repository. The mock implementation serves the fixture repo
- * so the browser build keeps working; the desktop implementation reads the actual clone
- * through go-git.
+ * Read-only view of the real repository. The desktop implementation reads the actual
+ * clone through go-git.
  */
 export type GitPort = {
   tree(ref?: string): Promise<GitFileNode>
@@ -140,7 +139,7 @@ export type GitPort = {
 }
 
 export type WorkspaceClient = {
-  readonly kind: 'mock' | 'http' | 'bridge'
+  readonly kind: 'http' | 'bridge'
   session(): Promise<Session | null>
   signIn(provider: AuthProvider): Promise<Session>
   signOut(): Promise<void>
@@ -151,9 +150,6 @@ export type WorkspaceClient = {
   publishPresence(workspaceId: string, presence: PresenceInput): void
   typing(workspaceId: string, threadId: string): void
   git: GitPort
-  /** Dev-only impersonation, present on the mock client so visibility rules are testable. */
-  devUsers?(): User[]
-  devSignInAs?(userId: string): Promise<Session>
 }
 
 export class ApiError extends Error {

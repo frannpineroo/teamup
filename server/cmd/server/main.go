@@ -1,7 +1,6 @@
 // Command server runs the teamup API.
 //
-// With TEAMUP_DB_URL unset it runs against the in-memory store with the development
-// fixture loaded, which needs no infrastructure. With TEAMUP_DB_URL set it applies pending
+// With TEAMUP_DB_URL unset it runs against the in-memory store, which starts empty. With TEAMUP_DB_URL set it applies pending
 // migrations on start and serves from Postgres. Configuration is documented in
 // .env.example.
 package main
@@ -23,7 +22,6 @@ import (
 	"github.com/frannpineroo/teamup/server/internal/auth"
 	"github.com/frannpineroo/teamup/server/internal/config"
 	"github.com/frannpineroo/teamup/server/internal/crypto"
-	"github.com/frannpineroo/teamup/server/internal/seed"
 	"github.com/frannpineroo/teamup/server/internal/store"
 	"github.com/frannpineroo/teamup/server/internal/store/memstore"
 	"github.com/frannpineroo/teamup/server/internal/store/pgstore"
@@ -53,13 +51,6 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	defer closeStore()
-
-	if cfg.Seed {
-		if err := seed.Run(ctx, st, time.Now()); err != nil {
-			return err
-		}
-		log.Info("development fixture loaded", "workspace", seed.WorkspaceID)
-	}
 
 	cipher, err := crypto.NewCipher(cfg.EncryptionKey)
 	if err != nil {

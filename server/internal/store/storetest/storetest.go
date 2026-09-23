@@ -482,35 +482,27 @@ func contains(list []string, v string) bool {
 }
 
 func testSeed(t *testing.T, s store.Store) {
-	must(t, seed.Run(ctx, s, time.Now()))
-	must(t, seed.Run(ctx, s, time.Now()))
+	mkUser(t, s, "seed-owner")
+	mkUser(t, s, "seed-member")
+	must(t, seed.Run(ctx, s, now(), "seed-owner"))
+	must(t, seed.Run(ctx, s, now(), "seed-owner", "seed-member"))
+	wantErr(t, seed.Run(ctx, s, now(), "seed-missing"), store.ErrNotFound)
 
-	snap, err := s.Snapshot(ctx, seed.WorkspaceID, seed.DefaultUserID)
+	snap, err := s.Snapshot(ctx, seed.WorkspaceID, "seed-owner")
 	must(t, err)
-	if len(snap.Users) != 3 || len(snap.Agents) != 4 || len(snap.Tasks) != 6 || len(snap.PullRequests) != 3 ||
-		len(snap.Integrations) != 3 || len(snap.Events) != 13 || len(snap.ChecklistItems) != 11 {
-		t.Fatalf("seed snapshot sizes: users %d agents %d tasks %d prs %d integrations %d events %d checklist %d",
-			len(snap.Users), len(snap.Agents), len(snap.Tasks), len(snap.PullRequests), len(snap.Integrations),
-			len(snap.Events), len(snap.ChecklistItems))
+	if snap.Workspace.Name != seed.WorkspaceName || snap.Org.Name != seed.OrgName {
+		t.Fatalf("seed names: workspace %q org %q", snap.Workspace.Name, snap.Org.Name)
 	}
-	chatsFor := func(viewer string) []string {
-		sn, err := s.Snapshot(ctx, seed.WorkspaceID, viewer)
-		must(t, err)
-		out := []string{}
-		for _, th := range sn.Threads {
-			if th.Kind == domain.ThreadChat {
-				out = append(out, th.ID)
-			}
-		}
-		return out
+	if len(snap.Users) != 2 || len(snap.Agents) != 0 || len(snap.Tasks) != 0 || len(snap.Threads) != 0 ||
+		len(snap.Events) != 0 || len(snap.Integrations) != 0 {
+		t.Fatalf("seed invented content: users %d agents %d tasks %d threads %d events %d integrations %d",
+			len(snap.Users), len(snap.Agents), len(snap.Tasks), len(snap.Threads), len(snap.Events), len(snap.Integrations))
 	}
-	if got := chatsFor("francisco"); !sameIDs(got, []string{"chat-webhook"}) {
-		t.Errorf("francisco sees chats %v", got)
-	}
-	if got := chatsFor("sofia"); !sameIDs(got, []string{"chat-pr248"}) {
-		t.Errorf("sofia sees chats %v", got)
-	}
-	if len(snap.Threads) != 11 {
-		t.Errorf("francisco sees %d threads, want 11 (6 task, 1 project, 3 file, 1 chat)", len(snap.Threads))
+	owner, err := s.GetOrgMembership(ctx, seed.OrgID, "seed-owner")
+	must(t, err)
+	member, err := s.GetOrgMembership(ctx, seed.OrgID, "seed-member")
+	must(t, err)
+	if owner.Role != domain.RoleOwner || member.Role != domain.RoleMember {
+		t.Fatalf("roles: owner %s member %s", owner.Role, member.Role)
 	}
 }

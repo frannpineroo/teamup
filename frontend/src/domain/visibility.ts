@@ -2,8 +2,7 @@
  * Thread visibility, mirroring the rule in `shared/entities.md`.
  *
  * The server is authoritative: it filters snapshots and rejects writes. This copy exists
- * only so the UI does not render an affordance the server will refuse, and so the mock
- * client can behave like the real one. Never treat it as a security boundary — the
+ * only so the UI does not render an affordance the server will refuse. Never treat it as a security boundary — the
  * prototype's mistake was doing exactly that.
  */
 

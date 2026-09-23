@@ -8,7 +8,7 @@ import (
 func clearEnv(t *testing.T) {
 	for _, k := range []string{"TEAMUP_ADDR", "TEAMUP_DB_URL", "TEAMUP_JWT_SECRET", "TEAMUP_ENCRYPTION_KEY",
 		"TEAMUP_GITHUB_CLIENT_ID", "TEAMUP_GITHUB_CLIENT_SECRET", "TEAMUP_GOOGLE_CLIENT_ID", "TEAMUP_GOOGLE_CLIENT_SECRET",
-		"TEAMUP_PUBLIC_URL", "TEAMUP_CORS_ORIGINS", "TEAMUP_SEED", "TEAMUP_SEED_PRESENCE"} {
+		"TEAMUP_PUBLIC_URL", "TEAMUP_CORS_ORIGINS"} {
 		t.Setenv(k, "")
 	}
 }
@@ -19,7 +19,7 @@ func TestMemstoreDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !cfg.UsingMemStore() || !cfg.Seed || !cfg.DevLoginEnabled() || cfg.Addr != ":8787" {
+	if !cfg.UsingMemStore() || !cfg.DevLoginEnabled() || cfg.Addr != ":8787" {
 		t.Fatalf("defaults = %+v", cfg)
 	}
 }
@@ -41,7 +41,7 @@ func TestDatabaseRequiresRealSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.UsingMemStore() || cfg.Seed || cfg.DevLoginEnabled() {
+	if cfg.UsingMemStore() || cfg.DevLoginEnabled() {
 		t.Fatalf("database config = %+v", cfg)
 	}
 }

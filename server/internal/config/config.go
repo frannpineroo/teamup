@@ -36,15 +36,13 @@ type Config struct {
 	Google        OAuthClient
 	PublicURL     string
 	CORSOrigins   []string
-	Seed          bool
-	SeedPresence  bool
 
 	usingDevJWTSecret     bool
 	usingDevEncryptionKey bool
 }
 
 // UsingMemStore reports whether the in-memory store will be used. Several dev-only
-// affordances (seeding, dev-login) are gated on it.
+// affordances (dev-login) are gated on it.
 func (c *Config) UsingMemStore() bool { return c.DatabaseURL == "" }
 
 // OAuthConfigured reports whether at least one real OAuth client is available.
@@ -101,18 +99,6 @@ func Load() (*Config, error) {
 	cfg.CORSOrigins = splitList(envOr("TEAMUP_CORS_ORIGINS",
 		"http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173"))
 
-	// Seeding defaults to on for the memstore (zero-infrastructure dev) and off against a
-	// real database, where a migration-managed dataset is the operator's business.
-	seedDefault := cfg.UsingMemStore()
-	cfg.Seed, err = boolEnv("TEAMUP_SEED", seedDefault)
-	if err != nil {
-		return nil, err
-	}
-	cfg.SeedPresence, err = boolEnv("TEAMUP_SEED_PRESENCE", cfg.Seed && cfg.UsingMemStore())
-	if err != nil {
-		return nil, err
-	}
-
 	return cfg, nil
 }
 
@@ -131,7 +117,7 @@ func (c *Config) LogWarnings(log *slog.Logger) {
 	}
 	if c.DevLoginEnabled() {
 		log.Warn("POST /v1/auth/dev-login is ENABLED (memstore + no OAuth credentials). " +
-			"Anyone who can reach this server can mint a token for any seeded user.")
+			"Anyone who can reach this server can mint a token for any existing user.")
 	}
 }
 

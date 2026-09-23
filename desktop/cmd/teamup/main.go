@@ -81,7 +81,7 @@ func run() error {
 		Name:        "teamup",
 		Description: "teamup desktop",
 		Services:    []application.Service{application.NewService(br)},
-		Assets:      application.AssetOptions{Handler: shell.Handler(application.AssetFileServerFS(assets))},
+		Assets:      application.AssetOptions{Handler: shell.Handler(application.BundledAssetFileServer(assets))},
 		Mac:         application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 	})
 	em.app = app

@@ -35,8 +35,8 @@ npm run build
 
 Go version is pinned in `server/go.mod`. Router chi, Postgres driver pgx, migrations goose.
 
-Without a database the server uses the in-memory store, loads the demo fixture and enables
-`POST /v1/auth/dev-login`:
+Without a database the server uses the in-memory store, which starts empty, and enables
+`POST /v1/auth/dev-login` (it needs the id of an existing user):
 
 ```bash
 cd server && go run ./cmd/server     # http://localhost:8787
@@ -49,7 +49,7 @@ docker compose up -d --wait
 set -a; source .env; set +a
 cd server
 go run ./cmd/server           # applies pending migrations on start
-go run ./cmd/seed             # optional demo fixture, idempotent
+go run ./cmd/seed -owner <email>  # after your first sign-in: org + workspace, idempotent
 go run ./cmd/migrate status   # up | down | status | reset
 ```
 
@@ -77,7 +77,8 @@ migration up/down/up round trip, each in a throwaway schema.
   the enums and the uniqueness rules as constraints.
 - `store.Store` with two implementations, `memstore` and `pgstore`, held to one contract
   test suite (`internal/store/storetest`), including the thread visibility rule.
-- Idempotent demo seed with the same data as the frontend fixture.
+- Idempotent seed: one org and one workspace ("Mi organización" / "Espacio principal")
+  owned by an existing user. No users or content are invented.
 
 **Phase 2: auth and tenancy (done)**
 - OAuth broker from `api.md`: `GET /v1/auth/{provider}/start`, `GET .../callback`,

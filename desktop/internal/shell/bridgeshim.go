@@ -26,7 +26,8 @@ var bridgeJS = func() []byte {
 		panic(err)
 	}
 	return []byte(fmt.Sprintf(`import { Call, Events } from "/wails/runtime.js";
-window.wails = Object.assign(window.wails || {}, { Events });
+// The runtime already defines window.wails.Events as a getter; assigning over it throws.
+if (!window.wails?.Events) window.wails = Object.assign(window.wails || {}, { Events });
 const fqn = %s;
 window.teamup = Object.fromEntries(
   %s.map((m) => [m, (...args) => Call.ByName(fqn + m, ...args)]),

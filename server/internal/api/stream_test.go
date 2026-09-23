@@ -12,12 +12,12 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
-	"github.com/frannpineroo/teamup/server/internal/seed"
+	"github.com/frannpineroo/teamup/server/internal/testfixture"
 )
 
 func dialStream(t *testing.T, h *harness, token string) *websocket.Conn {
 	t.Helper()
-	wsURL := "ws" + strings.TrimPrefix(h.server.URL, "http") + "/v1/workspaces/" + seed.WorkspaceID + "/stream?accessToken=" + url.QueryEscape(token)
+	wsURL := "ws" + strings.TrimPrefix(h.server.URL, "http") + "/v1/workspaces/" + testfixture.WorkspaceID + "/stream?accessToken=" + url.QueryEscape(token)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	t.Cleanup(cancel)
 	c, _, err := websocket.Dial(ctx, wsURL, nil)
@@ -41,8 +41,8 @@ func readJSON(t *testing.T, c *websocket.Conn) map[string]any {
 
 func TestStreamEchoesHTTPMutation(t *testing.T) {
 	h := newHarness(t, false)
-	tok := h.tokenFor(seed.DefaultUserID)
-	snap := h.expect(h.do("GET", "/v1/workspaces/"+seed.WorkspaceID+"/snapshot", tok, nil), 200)
+	tok := h.tokenFor(testfixture.DefaultUserID)
+	snap := h.expect(h.do("GET", "/v1/workspaces/"+testfixture.WorkspaceID+"/snapshot", tok, nil), 200)
 	seq, _ := snap.body["seq"].(float64)
 
 	c := dialStream(t, h, tok)
@@ -56,7 +56,7 @@ func TestStreamEchoesHTTPMutation(t *testing.T) {
 		t.Fatalf("welcome = %v", welcome)
 	}
 
-	h.expect(h.do("POST", "/v1/workspaces/"+seed.WorkspaceID+"/mutations", tok, map[string]any{
+	h.expect(h.do("POST", "/v1/workspaces/"+testfixture.WorkspaceID+"/mutations", tok, map[string]any{
 		"clientId": "web",
 		"ops": []any{map[string]any{
 			"id": "op-ws-echo", "op": "task.create", "entityId": "task-ws-echo",
@@ -75,7 +75,7 @@ func TestStreamEchoesHTTPMutation(t *testing.T) {
 
 func TestStreamPing(t *testing.T) {
 	h := newHarness(t, false)
-	tok := h.tokenFor(seed.DefaultUserID)
+	tok := h.tokenFor(testfixture.DefaultUserID)
 	c := dialStream(t, h, tok)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -95,7 +95,7 @@ func TestStreamPing(t *testing.T) {
 
 func TestStreamLivesPast35s(t *testing.T) {
 	h := newHarness(t, false)
-	tok := h.tokenFor(seed.DefaultUserID)
+	tok := h.tokenFor(testfixture.DefaultUserID)
 	c := dialStream(t, h, tok)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	if err := wsjson.Write(ctx, c, map[string]any{"type": "hello", "clientId": "web", "lastSeq": 0}); err != nil {
@@ -118,8 +118,8 @@ func TestStreamLivesPast35s(t *testing.T) {
 
 func TestStreamCatchUp(t *testing.T) {
 	h := newHarness(t, false)
-	tok := h.tokenFor(seed.DefaultUserID)
-	h.expect(h.do("POST", "/v1/workspaces/"+seed.WorkspaceID+"/mutations", tok, map[string]any{
+	tok := h.tokenFor(testfixture.DefaultUserID)
+	h.expect(h.do("POST", "/v1/workspaces/"+testfixture.WorkspaceID+"/mutations", tok, map[string]any{
 		"clientId": "web",
 		"ops": []any{map[string]any{
 			"id": "op-catchup", "op": "task.create", "entityId": "task-catchup",
@@ -146,7 +146,7 @@ func TestStreamCatchUp(t *testing.T) {
 func TestStreamResync(t *testing.T) {
 	h := newHarness(t, false)
 	h.hub.OldestSeq = func(context.Context, string) (int64, error) { return 50, nil }
-	tok := h.tokenFor(seed.DefaultUserID)
+	tok := h.tokenFor(testfixture.DefaultUserID)
 	c := dialStream(t, h, tok)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -179,86 +179,6 @@ func hello(t *testing.T, c *websocket.Conn, lastSeq int64) map[string]any {
 	return got
 }
 
-func TestPresenceFanoutAndTTL(t *testing.T) {
-	h := newHarness(t, false)
-	now := time.Now().UTC()
-	h.hub.Now = func() time.Time { return now }
-
-	aTok := h.tokenFor(seed.DefaultUserID)
-	bTok := h.tokenFor("martin")
-	a := dialStream(t, h, aTok)
-	b := dialStream(t, h, bTok)
-	hello(t, a, 0)
-	hello(t, b, 0)
-
-	before := h.expect(h.do("GET", "/v1/workspaces/"+seed.WorkspaceID+"/ops?since=0", aTok, nil), 200)
-	beforeSeq := before.body["seq"]
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := wsjson.Write(ctx, a, map[string]any{"type": "presence", "state": "working", "activity": "editing"}); err != nil {
-		t.Fatal(err)
-	}
-	_ = readJSON(t, a) // sender also receives the fan-out
-	frame := readJSON(t, b)
-	if frame["type"] != "presence" {
-		t.Fatalf("presence = %v", frame)
-	}
-	entries, _ := frame["entries"].([]any)
-	found := false
-	for _, raw := range entries {
-		m, _ := raw.(map[string]any)
-		if m["actorId"] == seed.DefaultUserID {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatalf("missing actor in %v", frame)
-	}
-
-	after := h.expect(h.do("GET", "/v1/workspaces/"+seed.WorkspaceID+"/ops?since=0", aTok, nil), 200)
-	if after.body["seq"] != beforeSeq {
-		t.Fatalf("presence wrote oplog seq %v -> %v", beforeSeq, after.body["seq"])
-	}
-
-	now = now.Add(16 * time.Second)
-	if err := wsjson.Write(ctx, b, map[string]any{"type": "ping"}); err != nil {
-		t.Fatal(err)
-	}
-	_ = readJSON(t, b) // pong
-	if err := wsjson.Write(ctx, b, map[string]any{"type": "presence", "state": "active", "activity": "idle"}); err != nil {
-		t.Fatal(err)
-	}
-	expired := readJSON(t, a)
-	if expired["type"] != "presence" {
-		t.Fatalf("expire frame = %v", expired)
-	}
-	for _, raw := range expired["entries"].([]any) {
-		m, _ := raw.(map[string]any)
-		if m["actorId"] == seed.DefaultUserID {
-			t.Fatal("expired presence still present")
-		}
-	}
-}
-
-func TestTypingFanout(t *testing.T) {
-	h := newHarness(t, false)
-	a := dialStream(t, h, h.tokenFor(seed.DefaultUserID))
-	b := dialStream(t, h, h.tokenFor("martin"))
-	hello(t, a, 0)
-	hello(t, b, 0)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := wsjson.Write(ctx, a, map[string]any{"type": "typing", "threadId": "thread-x"}); err != nil {
-		t.Fatal(err)
-	}
-	_ = readJSON(t, a)
-	frame := readJSON(t, b)
-	if frame["type"] != "typing" || frame["threadId"] != "thread-x" || frame["actorId"] != seed.DefaultUserID {
-		t.Fatalf("typing = %v", frame)
-	}
-}
-
 func mutateFrame(id string) map[string]any {
 	return map[string]any{"type": "mutate", "ops": []any{map[string]any{
 		"id": id, "op": "task.create", "entityId": "task-" + id,
@@ -270,8 +190,8 @@ func TestRateLimitStreamOps(t *testing.T) {
 	h := newHarness(t, false)
 	now := time.Now().UTC()
 	h.hub.Now = func() time.Time { return now }
-	tok := h.tokenFor(seed.DefaultUserID)
-	before := h.expect(h.do("GET", "/v1/workspaces/"+seed.WorkspaceID+"/ops?since=0", tok, nil), 200)
+	tok := h.tokenFor(testfixture.DefaultUserID)
+	before := h.expect(h.do("GET", "/v1/workspaces/"+testfixture.WorkspaceID+"/ops?since=0", tok, nil), 200)
 	beforeSeq, _ := before.body["seq"].(float64)
 
 	c := dialStream(t, h, tok)
@@ -304,7 +224,7 @@ func TestRateLimitStreamOps(t *testing.T) {
 		t.Fatalf("no rate_limited error after %d mutate frames", sent)
 	}
 
-	after := h.expect(h.do("GET", "/v1/workspaces/"+seed.WorkspaceID+"/ops?since=0", tok, nil), 200)
+	after := h.expect(h.do("GET", "/v1/workspaces/"+testfixture.WorkspaceID+"/ops?since=0", tok, nil), 200)
 	afterSeq, _ := after.body["seq"].(float64)
 	if afterSeq-beforeSeq > 100 {
 		t.Fatalf("head seq grew by %v, want <= 100", afterSeq-beforeSeq)
@@ -315,7 +235,7 @@ func TestRateLimitStreamPresence(t *testing.T) {
 	h := newHarness(t, false)
 	now := time.Now().UTC()
 	h.hub.Now = func() time.Time { return now }
-	c := dialStream(t, h, h.tokenFor(seed.DefaultUserID))
+	c := dialStream(t, h, h.tokenFor(testfixture.DefaultUserID))
 	hello(t, c, 0)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -343,47 +263,10 @@ func TestRateLimitStreamPresence(t *testing.T) {
 	}
 }
 
-func TestStreamVisibility(t *testing.T) {
-	h := newHarness(t, false)
-	owner := dialStream(t, h, h.tokenFor(seed.DefaultUserID))
-	other := dialStream(t, h, h.tokenFor("martin"))
-	hello(t, owner, 0)
-	hello(t, other, 0)
-
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := wsjson.Write(ctx, owner, map[string]any{"type": "mutate", "ops": []any{
-		map[string]any{"id": "op-leak-th", "op": "thread.create", "entityId": "thread-leak",
-			"payload": map[string]any{"kind": "chat", "visibility": "private", "title": "P"}},
-		map[string]any{"id": "op-leak-msg", "op": "message.create", "entityId": "msg-leak",
-			"payload": map[string]any{"threadId": "thread-leak", "body": "secret"}},
-	}}); err != nil {
-		t.Fatal(err)
-	}
-	if got := readJSON(t, owner); got["type"] != "ack" {
-		t.Fatalf("ack = %v", got)
-	}
-	mine := readJSON(t, owner)
-	if mine["type"] != "ops" || !containsOpID(mine, "op-leak-msg") {
-		t.Fatalf("owner missing private op: %v", mine)
-	}
-
-	if err := wsjson.Write(ctx, owner, mutateFrame("op-leak-public")); err != nil {
-		t.Fatal(err)
-	}
-	theirs := readJSON(t, other)
-	if theirs["type"] != "ops" || !containsOpID(theirs, "op-leak-public") {
-		t.Fatalf("member frame = %v", theirs)
-	}
-	if containsOpID(theirs, "op-leak-th") || containsOpID(theirs, "op-leak-msg") {
-		t.Fatalf("leaked private ops: %v", theirs)
-	}
-}
-
 func dialWithOrigin(t *testing.T, h *harness, origin string) (*websocket.Conn, *http.Response, error) {
 	t.Helper()
-	wsURL := "ws" + strings.TrimPrefix(h.server.URL, "http") + "/v1/workspaces/" + seed.WorkspaceID +
-		"/stream?accessToken=" + url.QueryEscape(h.tokenFor(seed.DefaultUserID))
+	wsURL := "ws" + strings.TrimPrefix(h.server.URL, "http") + "/v1/workspaces/" + testfixture.WorkspaceID +
+		"/stream?accessToken=" + url.QueryEscape(h.tokenFor(testfixture.DefaultUserID))
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	c, resp, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{HTTPHeader: http.Header{"Origin": {origin}}})

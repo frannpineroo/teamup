@@ -263,11 +263,11 @@ Rules:
 ## Local-first client contract
 
 The frontend never calls HTTP or WS directly. It talks to a `WorkspaceClient` port with
-three implementations:
+two implementations. There is no in-memory mock: without the bridge or `VITE_API_URL`
+the frontend fails to start instead of showing made-up data.
 
 | Implementation | Used by | Backing |
 | --- | --- | --- |
-| `MockClient` | `npm run dev` in a browser, tests | in-memory seed, simulated ops |
 | `HttpClient` | browser against a real server | `fetch` + `WebSocket` |
 | `BridgeClient` | Wails desktop | Go bindings -> SQLite + `SyncService` |
 
