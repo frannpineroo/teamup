@@ -62,10 +62,10 @@ export function hasBridge(): boolean {
   return typeof window !== 'undefined' && Boolean(window.teamup)
 }
 
-/** Wails delivers event payloads as a single value or a one-element array. */
+/** The Go side emits one value per event, which Wails delivers as `data` unchanged (the
+ * ops and presence payloads are themselves arrays, so nothing may be unwrapped here). */
 function payloadOf<T>(event: { data: unknown }): T {
-  const { data } = event
-  return (Array.isArray(data) ? data[0] : data) as T
+  return event.data as T
 }
 
 export class BridgeClient implements WorkspaceClient {
