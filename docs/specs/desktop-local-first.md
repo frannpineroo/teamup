@@ -158,6 +158,11 @@ Global: `me(id pk = 1, body json, fetched_at)`: the last `GET /v1/me` answer. Th
 calls `session()` before anything else, so without this copy an offline launch never
 reaches the local snapshot. `SignOut` deletes it.
 
+Global: `owner(id pk = 1, user_id)`: the account the local data belongs to. Every `/me`
+answer (`Session`, `SignIn`) claims it; when the user id differs, snapshots, ops and the
+outbox are deleted first and running sync loops stop. One account's private threads and
+unsent ops never reach the next account that signs in on the same machine.
+
 The local head is `max(snapshot.seq, max(ops.seq))`.
 
 ### Sign-in and session

@@ -200,3 +200,35 @@ func TestSignOutStopsWorkspaces(t *testing.T) {
 		t.Fatalf("session after sign-out = %s, %v", got, err)
 	}
 }
+
+func TestAnotherUserDoesNotGetLocalData(t *testing.T) {
+	srv := fakeserver.New(t)
+	b, rec := signedInBridge(t, srv, &auth.MemKeychain{})
+	if _, err := b.Snapshot("ws"); err != nil {
+		t.Fatal(err)
+	}
+	// Queued but never drained: no Resume yet.
+	if err := b.Mutate("ws", `[{"id":"op-first-user","op":"task.create","entityId":"t1","payload":{"title":"x"}}]`); err != nil {
+		t.Fatal(err)
+	}
+
+	srv.SetUserID("martin")
+	if got, err := b.Session(); err != nil || !strings.Contains(string(got), `"martin"`) {
+		t.Fatalf("session = %s, %v", got, err)
+	}
+	calls := srv.SnapshotCalls()
+	if _, err := b.Snapshot("ws"); err != nil {
+		t.Fatal(err)
+	}
+	if srv.SnapshotCalls() != calls+1 {
+		t.Fatal("the previous user's local snapshot was served to another user")
+	}
+	if err := b.Resume("ws", 0); err != nil {
+		t.Fatal(err)
+	}
+	rec.waitStatus(t, "live")
+	time.Sleep(100 * time.Millisecond)
+	if slices.Contains(srv.AcceptedIDs(), "op-first-user") {
+		t.Fatal("the previous user's outbox was sent with another user's session")
+	}
+}

@@ -51,7 +51,7 @@ func (b *Bridge) Session() (json.RawMessage, error) {
 		me, err = b.auth.Me(ctx)
 	}
 	if err == nil {
-		if err := b.store.SaveMe(ctx, me); err != nil {
+		if err := b.remember(ctx, me); err != nil {
 			return nil, toError(err)
 		}
 		return me, nil
@@ -79,14 +79,34 @@ func (b *Bridge) SignIn(provider string) (json.RawMessage, error) {
 	if err != nil {
 		return nil, toError(err)
 	}
-	if err := b.store.SaveMe(ctx, me); err != nil {
+	if err := b.remember(ctx, me); err != nil {
 		return nil, toError(err)
 	}
 	return me, nil
 }
 
-// SignOut stops every sync loop, revokes the session and forgets the cached /me.
-func (b *Bridge) SignOut() error {
+// remember caches /me and claims the local data for its user. When the data belonged to
+// another account it has just been wiped, so the sync loops built on it are stopped.
+func (b *Bridge) remember(ctx context.Context, me json.RawMessage) error {
+	var body struct {
+		User struct {
+			ID string `json:"id"`
+		} `json:"user"`
+	}
+	if err := json.Unmarshal(me, &body); err != nil || body.User.ID == "" {
+		return errors.New("bridge: /v1/me without a user id")
+	}
+	reset, err := b.store.ClaimOwner(ctx, body.User.ID)
+	if err != nil {
+		return err
+	}
+	if reset {
+		b.stopWorkspaces()
+	}
+	return b.store.SaveMe(ctx, me)
+}
+
+func (b *Bridge) stopWorkspaces() {
 	b.mu.Lock()
 	running := b.workspaces
 	b.workspaces = map[string]*syncsvc.Workspace{}
@@ -94,6 +114,11 @@ func (b *Bridge) SignOut() error {
 	for _, w := range running {
 		w.Stop()
 	}
+}
+
+// SignOut stops every sync loop, revokes the session and forgets the cached /me.
+func (b *Bridge) SignOut() error {
+	b.stopWorkspaces()
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
 	err := b.auth.SignOut(ctx)

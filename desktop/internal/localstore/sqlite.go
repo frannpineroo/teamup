@@ -25,6 +25,9 @@ var migrations = [][]string{
 	{
 		`create table me (id integer primary key check (id = 1), body text not null, fetched_at text not null)`,
 	},
+	{
+		`create table owner (id integer primary key check (id = 1), user_id text not null)`,
+	},
 }
 
 type SQLite struct {
@@ -325,6 +328,34 @@ func (s *SQLite) Me(ctx context.Context) (json.RawMessage, bool, error) {
 func (s *SQLite) ClearMe(ctx context.Context) error {
 	_, err := s.db.ExecContext(ctx, `delete from me`)
 	return err
+}
+
+func (s *SQLite) ClaimOwner(ctx context.Context, userID string) (bool, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var current string
+	err = tx.QueryRowContext(ctx, `select user_id from owner where id = 1`).Scan(&current)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return false, err
+	}
+	reset := err == nil && current != userID
+	if reset {
+		for _, table := range []string{"snapshots", "ops", "outbox"} {
+			if _, err := tx.ExecContext(ctx, `delete from `+table); err != nil {
+				return false, err
+			}
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `
+		insert into owner (id, user_id) values (1, ?)
+		on conflict (id) do update set user_id = excluded.user_id`, userID); err != nil {
+		return false, err
+	}
+	return reset, tx.Commit()
 }
 
 func (s *SQLite) Close() error {

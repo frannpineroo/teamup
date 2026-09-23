@@ -126,3 +126,33 @@ func TestMeCacheRoundTrip(t *testing.T) {
 		t.Fatal("me survived ClearMe")
 	}
 }
+
+func TestClaimOwnerWipesAnotherUsersData(t *testing.T) {
+	s := open(t, tempDB(t))
+	if reset, err := s.ClaimOwner(ctx, "a"); reset || err != nil {
+		t.Fatalf("first claim = %v, %v", reset, err)
+	}
+	must(t, s.ReplaceSnapshot(ctx, "ws", localstore.Snapshot{Seq: 1, Body: raw(`{"seq":1}`)}))
+	must(t, s.AppendOps(ctx, "ws", []localstore.Op{{Seq: 2, Body: raw(`{"seq":2}`)}}))
+	must(t, s.Enqueue(ctx, "ws", []localstore.OutboxOp{{ID: "op-a", Body: raw(`{"id":"op-a"}`)}}))
+
+	if reset, err := s.ClaimOwner(ctx, "a"); reset || err != nil {
+		t.Fatalf("same user claim = %v, %v", reset, err)
+	}
+	if head, _ := s.Head(ctx, "ws"); head != 2 {
+		t.Fatalf("same user lost data: head = %d", head)
+	}
+
+	if reset, err := s.ClaimOwner(ctx, "b"); !reset || err != nil {
+		t.Fatalf("other user claim = %v, %v", reset, err)
+	}
+	if _, ok, _ := s.Snapshot(ctx, "ws"); ok {
+		t.Fatal("snapshot survived an owner change")
+	}
+	if head, _ := s.Head(ctx, "ws"); head != 0 {
+		t.Fatalf("ops survived an owner change: head = %d", head)
+	}
+	if pending, _ := s.Outbox(ctx, "ws", 0); len(pending) != 0 {
+		t.Fatalf("outbox survived an owner change: %s", ids(pending))
+	}
+}

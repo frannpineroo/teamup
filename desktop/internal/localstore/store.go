@@ -48,5 +48,9 @@ type Store interface {
 	Me(ctx context.Context) (json.RawMessage, bool, error)
 	// ClearMe forgets it (sign-out).
 	ClearMe(ctx context.Context) error
+	// ClaimOwner records userID as the account the local data belongs to. When another
+	// account owned it, every snapshot, op and outbox entry is deleted first and it
+	// returns true: one user's private data and unsent ops never reach the next one.
+	ClaimOwner(ctx context.Context, userID string) (bool, error)
 	Close() error
 }

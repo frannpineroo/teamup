@@ -55,6 +55,7 @@ type Server struct {
 	challengeMeth string
 	loggedOut     []string
 	tamperState   bool
+	userID        string
 
 	// data
 	seq           int64
@@ -125,6 +126,9 @@ func (s *Server) SetFailNext(statuses ...int) {
 }
 
 // SetResync makes every welcome carry resync: true.
+// SetUserID makes /v1/me answer as another account (default UserID).
+func (s *Server) SetUserID(id string) { s.mu.Lock(); s.userID = id; s.mu.Unlock() }
+
 func (s *Server) SetResync(v bool) { s.mu.Lock(); s.resync = v; s.mu.Unlock() }
 
 // SetSnapshot overrides the snapshot body; the default is {"seq":N}.
@@ -279,7 +283,7 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 	s.access[access] = true
 	writeJSON(w, http.StatusOK, map[string]any{
 		"accessToken": access, "tokenType": "Bearer", "expiresIn": 900,
-		"refreshToken": s.newRefreshLocked(), "user": user(),
+		"refreshToken": s.newRefreshLocked(), "user": s.userLocked(),
 	})
 }
 
@@ -297,7 +301,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleMe(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
-		"user": user(),
+		"user": s.user(),
 		"orgs": []any{map[string]any{"id": "org", "name": "Org", "slug": "org", "licenseKind": "standard", "role": "owner"}},
 		"workspaces": []any{map[string]any{"id": "ws", "orgId": "org", "name": "Workspace",
 			"repoUrl": "https://example.test/repo", "defaultBranch": "main", "role": "owner"}},
@@ -470,8 +474,18 @@ func (s *Server) newRefreshLocked() string {
 	return token
 }
 
-func user() map[string]any {
-	return map[string]any{"id": UserID, "email": "francisco@example.test", "name": "Francisco",
+func (s *Server) user() map[string]any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.userLocked()
+}
+
+func (s *Server) userLocked() map[string]any {
+	id := s.userID
+	if id == "" {
+		id = UserID
+	}
+	return map[string]any{"id": id, "email": "francisco@example.test", "name": "Francisco",
 		"initials": "FP", "title": nil, "avatarUrl": nil}
 }
 
