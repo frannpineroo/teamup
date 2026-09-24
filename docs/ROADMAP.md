@@ -25,7 +25,7 @@ este documento no las reemplaza, solo secuencia el trabajo sobre ellas.
 | 0 | Cliente de frontend (`WorkspaceClient` real) | ✅ Hecha; el mock se eliminó en fase 8 | `cursor/full-stack-implementation-be09`, ver `docs/phases/fase-0-frontend-cliente.md` |
 | 7 | Mejoras de frontend (UX, rendimiento, escalabilidad) | 🚧 En curso (P0) | `fase-7-frontend-improvements`, ver `docs/phases/fase-7-frontend-improvements.md` |
 | 4 | Sync en tiempo real (ops, endpoints, WebSocket) | ✅ Hecha | `fase-4-sync`, ver [`docs/specs/realtime-sync.md`](specs/realtime-sync.md) |
-| 3 | Desktop local-first (Wails, SQLite, outbox) | 🚧 3a hecha y mergeada; 3b (Git) pendiente | `docs/specs/desktop-local-first.md` |
+| 3 | Desktop local-first (Wails, SQLite, outbox, Git) | ✅ Hecha (3a y 3b) | `docs/specs/desktop-local-first.md`, `docs/superpowers/specs/2026-09-23-desktop-git-design.md` |
 | 8 | Componentes de punta a punta (Tasks, Team con chat entre compañeros, Overview, Activity) | ✅ Hecha | `fase-8-componentes`, ver `docs/superpowers/specs/2026-09-23-componentes-e2e-design.md` |
 | 5 | Colaboración en vivo (typing, no leídos, menciones) | ⬜ No empezada | — |
 | 6 | Agentes (`agent_runs`, eventos, worktrees) | ⬜ No empezada | — |
@@ -150,7 +150,9 @@ sobre la infraestructura de ops/WebSocket de fase 4.
 
 ### Fase 6 — Agentes
 Tabla `agent_runs` (ya creada), eventos `agent.run.start` / `agent.run.update`, worktree por
-ejecución (depende del `GitService`/SQLite de fase 3).
+ejecución (depende del `GitService`/SQLite de fase 3). También: acciones de git desde teamup
+(cambiar de rama, pull, commit, push), pospuestas desde 3b, y la terminal embebida donde cada
+equipo corre la CLI de su agente.
 
 ### Endurecimiento
 OAuth real de punta a punta (hoy los tests usan un proveedor falso — registrar apps de GitHub

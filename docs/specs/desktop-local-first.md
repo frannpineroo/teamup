@@ -8,7 +8,7 @@ flow and the op vocabulary. This document binds **how** `desktop/` implements th
 
 Fase 3 is split in two specs. This one (3a) delivers a usable desktop app with data and
 sync. Fase 3b (Git: `GitService` tests, `Git*` bridge methods, workspace folder,
-`device_workspaces`) gets its own spec.
+`device_workspaces`) is [`docs/superpowers/specs/2026-09-23-desktop-git-design.md`](../superpowers/specs/2026-09-23-desktop-git-design.md).
 
 ## Context
 
@@ -305,5 +305,5 @@ client do not change.
 
 ## Related
 
-- Fase 3b spec (Git, workspace folder): to be written
+- Fase 3b spec (Git, workspace folder): [`docs/superpowers/specs/2026-09-23-desktop-git-design.md`](../superpowers/specs/2026-09-23-desktop-git-design.md)
 - [`docs/specs/realtime-sync.md`](realtime-sync.md): the server side this client talks to
