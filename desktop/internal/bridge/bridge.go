@@ -14,14 +14,12 @@ import (
 	"time"
 
 	"github.com/frannpineroo/teamup/desktop/internal/auth"
+	"github.com/frannpineroo/teamup/desktop/internal/gitsvc"
 	"github.com/frannpineroo/teamup/desktop/internal/localstore"
 	"github.com/frannpineroo/teamup/desktop/internal/syncsvc"
 )
 
 const callTimeout = 30 * time.Second
-
-// errFase3b answers the Git and workspace-folder methods until fase 3b lands.
-var errFase3b = &Error{Code: "not_found", Message: "available in fase 3b"}
 
 type Bridge struct {
 	auth      *auth.Client
@@ -31,6 +29,15 @@ type Bridge struct {
 
 	mu         sync.Mutex
 	workspaces map[string]*syncsvc.Workspace
+
+	// PickFolder opens the system folder dialog; main wires it to Wails. It is a field,
+	// not a method, so it is not bound on window.teamup.
+	PickFolder func() (string, error)
+
+	gitMu  sync.Mutex
+	active string // workspace the frontend last loaded a snapshot for
+	git    *gitsvc.Service
+	gitFor string // path git was opened from
 }
 
 func New(a *auth.Client, st localstore.Store, serverURL string, emit syncsvc.Emitter) *Bridge {
@@ -138,7 +145,11 @@ func (b *Bridge) Snapshot(workspaceID string) (json.RawMessage, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
 	snap, err := w.Snapshot(ctx)
-	return snap, toError(err)
+	if err != nil {
+		return nil, toError(err)
+	}
+	b.setActive(workspaceID)
+	return snap, nil
 }
 
 func (b *Bridge) Mutate(workspaceID, opsJSON string) error {
@@ -244,15 +255,6 @@ func (b *Bridge) refreshWorkspaces() {
 		_ = w.Refresh(ctx)
 	}
 }
-
-func (b *Bridge) GitTree(ref string) (json.RawMessage, error)            { return nil, errFase3b }
-func (b *Bridge) GitFile(path, ref string) (json.RawMessage, error)      { return nil, errFase3b }
-func (b *Bridge) GitDiff(path, from, to string) (json.RawMessage, error) { return nil, errFase3b }
-func (b *Bridge) GitStatus() (json.RawMessage, error)                    { return nil, errFase3b }
-func (b *Bridge) GitBranches() ([]string, error)                         { return nil, errFase3b }
-func (b *Bridge) GitHead() (string, error)                               { return "", errFase3b }
-func (b *Bridge) OpenWorkspace(path string) error                        { return errFase3b }
-func (b *Bridge) PickWorkspaceFolder() (string, error)                   { return "", errFase3b }
 
 // workspace returns the sync service for id, creating it on first use.
 func (b *Bridge) workspace(id string) (*syncsvc.Workspace, error) {

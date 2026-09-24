@@ -85,6 +85,14 @@ func run() error {
 		Mac:         application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 	})
 	em.app = app
+	br.PickFolder = func() (string, error) {
+		return app.Dialog.OpenFile().
+			CanChooseFiles(false).
+			CanChooseDirectories(true).
+			CanCreateDirectories(true).
+			SetTitle("Choose a folder").
+			PromptForSingleSelection()
+	}
 	client.OpenBrowser = app.Browser.OpenURL
 
 	app.Window.NewWithOptions(application.WebviewWindowOptions{

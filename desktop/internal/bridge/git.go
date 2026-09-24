@@ -1,0 +1,225 @@
+package bridge
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"time"
+
+	"github.com/frannpineroo/teamup/desktop/internal/gitsvc"
+)
+
+const cloneTimeout = 15 * time.Minute
+
+// Folder is the answer to WorkspaceFolder: where this device's clone of the active
+// workspace lives, and whether it is still there.
+type Folder struct {
+	Path   string `json:"path"`
+	State  string `json:"state"` // none | linked | missing
+	Branch string `json:"branch"`
+}
+
+var errNotLinked = &Error{Code: "not_linked", Message: "no folder is linked to this workspace"}
+
+func (b *Bridge) setActive(workspaceID string) {
+	b.gitMu.Lock()
+	defer b.gitMu.Unlock()
+	if b.active != workspaceID {
+		b.active, b.git, b.gitFor = workspaceID, nil, ""
+	}
+}
+
+func (b *Bridge) activeID() string {
+	b.gitMu.Lock()
+	defer b.gitMu.Unlock()
+	return b.active
+}
+
+// linked opens (or reuses) the active workspace's clone. svc is nil unless the folder
+// is linked and still a repository.
+func (b *Bridge) linked(ctx context.Context) (Folder, *gitsvc.Service, error) {
+	id := b.activeID()
+	if id == "" {
+		return Folder{State: "none"}, nil, nil
+	}
+	path, ok, err := b.store.WorkspaceFolder(ctx, id)
+	if err != nil {
+		return Folder{}, nil, err
+	}
+	if !ok {
+		return Folder{State: "none"}, nil, nil
+	}
+	if _, err := os.Stat(path); err != nil {
+		return Folder{Path: path, State: "missing"}, nil, nil
+	}
+	b.gitMu.Lock()
+	svc := b.git
+	if b.gitFor != path {
+		svc = nil
+	}
+	b.gitMu.Unlock()
+	if svc == nil {
+		opened, err := gitsvc.Open(ctx, path, gitsvc.Options{})
+		if err != nil {
+			return Folder{Path: path, State: "missing"}, nil, nil
+		}
+		b.gitMu.Lock()
+		if b.active == id {
+			b.git, b.gitFor = opened, path
+		}
+		b.gitMu.Unlock()
+		svc = opened
+	}
+	branch, _ := svc.CurrentBranch(ctx)
+	return Folder{Path: path, State: "linked", Branch: branch}, svc, nil
+}
+
+func (b *Bridge) WorkspaceFolder() (Folder, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	f, _, err := b.linked(ctx)
+	return f, toError(err)
+}
+
+func (b *Bridge) PickWorkspaceFolder() (string, error) {
+	if b.PickFolder == nil {
+		return "", &Error{Code: "internal", Message: "the folder dialog is not available"}
+	}
+	path, err := b.PickFolder()
+	if err != nil {
+		return "", &Error{Code: "internal", Message: "the folder dialog failed"}
+	}
+	return path, nil
+}
+
+func (b *Bridge) OpenWorkspace(path string) (Folder, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	return b.link(ctx, path)
+}
+
+func (b *Bridge) CloneWorkspace(url, parentDir string) (Folder, error) {
+	if b.activeID() == "" {
+		return Folder{}, &Error{Code: "bad_request", Message: "no workspace is open"}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), cloneTimeout)
+	defer cancel()
+	dest, err := gitsvc.Clone(ctx, url, parentDir)
+	if err != nil {
+		return Folder{}, gitError(err)
+	}
+	return b.link(ctx, dest)
+}
+
+func (b *Bridge) link(ctx context.Context, path string) (Folder, error) {
+	id := b.activeID()
+	if id == "" {
+		return Folder{}, &Error{Code: "bad_request", Message: "no workspace is open"}
+	}
+	root, err := gitsvc.IsRepo(path)
+	if err != nil {
+		return Folder{}, gitError(err)
+	}
+	if err := b.store.SetWorkspaceFolder(ctx, id, root); err != nil {
+		return Folder{}, toError(err)
+	}
+	b.gitMu.Lock()
+	b.git, b.gitFor = nil, ""
+	b.gitMu.Unlock()
+	f, _, err := b.linked(ctx)
+	return f, toError(err)
+}
+
+// read runs fn on the linked clone.
+func read[T any](b *Bridge, fn func(context.Context, *gitsvc.Service) (T, error)) (T, error) {
+	var zero T
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	f, svc, err := b.linked(ctx)
+	if err != nil {
+		return zero, toError(err)
+	}
+	if f.State != "linked" {
+		return zero, errNotLinked
+	}
+	out, err := fn(ctx, svc)
+	if err != nil {
+		return zero, gitError(err)
+	}
+	return out, nil
+}
+
+func marshal[T any](v T, err error) (json.RawMessage, error) {
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(v)
+}
+
+func (b *Bridge) GitTree(ref string) (json.RawMessage, error) {
+	return read(b, func(ctx context.Context, s *gitsvc.Service) (json.RawMessage, error) {
+		return marshal(s.Tree(ctx, ref))
+	})
+}
+
+func (b *Bridge) GitFile(path, ref string) (json.RawMessage, error) {
+	return read(b, func(ctx context.Context, s *gitsvc.Service) (json.RawMessage, error) {
+		return marshal(s.FileContent(ctx, path, ref))
+	})
+}
+
+func (b *Bridge) GitDiff(path, from, to string) (json.RawMessage, error) {
+	return read(b, func(ctx context.Context, s *gitsvc.Service) (json.RawMessage, error) {
+		return marshal(s.Diff(ctx, path, from, to))
+	})
+}
+
+func (b *Bridge) GitStatus() (json.RawMessage, error) {
+	return read(b, func(ctx context.Context, s *gitsvc.Service) (json.RawMessage, error) {
+		return marshal(s.Status(ctx))
+	})
+}
+
+func (b *Bridge) GitBranches() ([]string, error) {
+	return read(b, func(ctx context.Context, s *gitsvc.Service) ([]string, error) {
+		branches, err := s.Branches(ctx)
+		if err != nil {
+			return nil, err
+		}
+		names := make([]string, 0, len(branches))
+		for _, br := range branches {
+			names = append(names, br.Name)
+		}
+		return names, nil
+	})
+}
+
+func (b *Bridge) GitHead() (string, error) {
+	return read(b, func(ctx context.Context, s *gitsvc.Service) (string, error) {
+		return s.Head(ctx)
+	})
+}
+
+// gitError maps gitsvc failures onto the bridge's Git codes. Only git's own clone message
+// reaches the page; other local details stay out of it.
+func gitError(err error) error {
+	var ce *gitsvc.CloneError
+	switch {
+	case errors.As(err, &ce):
+		return &Error{Code: "clone_failed", Message: ce.Message}
+	case errors.Is(err, gitsvc.ErrNotRepo):
+		return &Error{Code: "not_a_repo", Message: "that folder is not a git repository"}
+	case errors.Is(err, gitsvc.ErrGitMissing):
+		return &Error{Code: "git_missing", Message: "git is not installed"}
+	case errors.Is(err, gitsvc.ErrDestinationExists):
+		return &Error{Code: "destination_exists", Message: "the destination folder exists and is not empty"}
+	case errors.Is(err, gitsvc.ErrInvalidURL):
+		return &Error{Code: "bad_request", Message: "that is not a repository url"}
+	case errors.Is(err, gitsvc.ErrPathOutsideRepo), errors.Is(err, gitsvc.ErrNotDirectory), errors.Is(err, gitsvc.ErrBinaryFile):
+		return &Error{Code: "bad_request", Message: "invalid path"}
+	case errors.Is(err, gitsvc.ErrNotFound):
+		return &Error{Code: "not_found", Message: "not found"}
+	}
+	return toError(err)
+}

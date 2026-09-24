@@ -288,7 +288,7 @@ interface WorkspaceClient {
     onStatus(status: ConnectionStatus): void
   }): () => void
   publishPresence(p: PresenceInput): void
-  git?: GitPort
+  git: GitPort
   // org administration: REST calls, not ops
   listMembers(orgId: string): Promise<{ user: User; role: OrgRole }[]>
   listAgents(orgId: string): Promise<Agent[]>
@@ -297,6 +297,32 @@ interface WorkspaceClient {
   acceptInvitation(token: string): Promise<{ org: Org; role: OrgRole }>
 }
 ```
+
+Git is desktop only: the desktop reads the device's own clone; `HttpClient` rejects every
+`git` call with "Project is available in the desktop app".
+
+```ts
+type WorkspaceFolder = { path: string; state: 'none' | 'linked' | 'missing'; branch: string }
+type GitChange = { path: string; kind: 'modified' | 'added' | 'deleted' }
+
+interface GitPort {
+  tree(ref?: string): Promise<FileNode>
+  file(path: string, ref?: string): Promise<GitFile>
+  diff(path: string, from?: string, to?: string): Promise<DiffLine[]>
+  status(): Promise<{ staged: string[]; unstaged: string[]; untracked: string[]; changes: GitChange[] }>
+  branches(): Promise<string[]>
+  head(): Promise<string>
+  folder(): Promise<WorkspaceFolder>           // the active workspace's link on this device
+  pickFolder(): Promise<string>                // system dialog; '' when cancelled
+  link(path: string): Promise<WorkspaceFolder> // any folder inside a clone links its root
+  clone(url: string, parentDir: string): Promise<WorkspaceFolder> // system git, no prompts
+}
+```
+
+The link lives in the local `device_workspaces` table and never reaches the server. The
+bridge answers Git calls for the workspace whose snapshot the frontend loaded last. Bridge
+error codes: `not_linked` (no folder, or it is missing), `not_a_repo`, `git_missing`,
+`destination_exists`, `clone_failed` (message is git's), `bad_request`, `not_found`.
 
 The org calls map one to one to `GET /v1/orgs/{orgId}/members`, `GET`/`POST
 /v1/orgs/{orgId}/agents`, `POST /v1/orgs/{orgId}/invitations` and `POST

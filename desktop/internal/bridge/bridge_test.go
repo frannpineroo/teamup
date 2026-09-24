@@ -91,11 +91,11 @@ func assertCode(t *testing.T, err error, code string) {
 }
 
 func TestMethodSetMatchesBridgeApi(t *testing.T) {
-	want := []string{"AcceptInvitation", "CreateAgent", "CreateInvitation",
+	want := []string{"AcceptInvitation", "CloneWorkspace", "CreateAgent", "CreateInvitation",
 		"GitBranches", "GitDiff", "GitFile", "GitHead", "GitStatus", "GitTree",
 		"ListAgents", "ListMembers",
 		"Mutate", "OpenWorkspace", "PickWorkspaceFolder", "PublishPresence", "Resume",
-		"Session", "SignIn", "SignOut", "Snapshot", "Typing"}
+		"Session", "SignIn", "SignOut", "Snapshot", "Typing", "WorkspaceFolder"}
 	var got []string
 	ty := reflect.TypeOf(&bridge.Bridge{})
 	for i := 0; i < ty.NumMethod(); i++ {
@@ -141,7 +141,7 @@ func TestSessionOfflineWithoutCacheFails(t *testing.T) {
 func TestErrorsCarryApiCodes(t *testing.T) {
 	b, _ := signedInBridge(t, fakeserver.New(t), &auth.MemKeychain{})
 	_, err := b.GitTree("")
-	assertCode(t, err, "not_found")
+	assertCode(t, err, "not_linked")
 	err = b.Mutate("ws", "not json")
 	assertCode(t, err, "bad_request")
 	err = b.PublishPresence("ws", "[1,2]")
