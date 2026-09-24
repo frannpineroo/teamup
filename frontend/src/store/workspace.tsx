@@ -24,7 +24,6 @@ import {
   directThreadId,
   visibleChatIds,
   type GitFileCache,
-  type PresenceOverrides,
 } from './selectors'
 import type { LoadState } from './status'
 import type {
@@ -92,7 +91,6 @@ type UiState = {
   paletteOpen: boolean
   prompt: PromptKind | null
   toasts: Toast[]
-  presenceOverrides: PresenceOverrides
 }
 
 const initialUi: UiState = {
@@ -105,7 +103,6 @@ const initialUi: UiState = {
   paletteOpen: false,
   prompt: null,
   toasts: [],
-  presenceOverrides: {},
 }
 
 type Store = {
@@ -398,8 +395,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   // --- derived, view-model data --------------------------------------------------------
   const workspace = useMemo(
-    () => buildWorkspace(entities, presence, ui.presenceOverrides, { tree: gitTree, files: gitFiles }),
-    [entities, presence, ui.presenceOverrides, gitTree, gitFiles],
+    () => buildWorkspace(entities, presence, { tree: gitTree, files: gitFiles }),
+    [entities, presence, gitTree, gitFiles],
   )
   // Drafts are not part of a chat: composers read them via `useChatDraft`, so a keystroke
   // never changes `DomainContext` (and never re-renders `useDomain()` callers).

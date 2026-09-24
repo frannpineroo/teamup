@@ -5,8 +5,8 @@
  * replicated from another device follow the identical path, so there is no "remote
  * change" branch to keep in sync with the local one.
  *
- * Only the slices an op actually touches are copied. The prototype cloned the entire
- * workspace on every keystroke-sized action, which cannot survive incremental sync.
+ * Only the slices an op actually touches are copied; cloning the whole workspace on every
+ * small action would not survive incremental sync.
  */
 
 import type { AnyOp, Op } from './ops'

@@ -32,9 +32,8 @@ Tomadas durante la reescritura; la spec no las fija o las cambié.
 
 - [ ] **Cambio en la spec:** `entities.md` ahora incluye `actor_kind` en la tabla `oplog`
       (el `Op` de `api.md` lo tiene y la tabla no).
-- [ ] **Integraciones del seed:** solo `github`, `linear` y `slack`, que son los `kind`
-      permitidos por la spec. El mock del frontend también tiene `codex` y `claude`.
-      Decidir si se amplía la spec o se ajusta el mock.
+- [x] **Integraciones del seed:** resuelto en fase 8: el seed ya no crea integraciones y el
+      mock del frontend se eliminó.
 - [ ] **Plazos:** refresh token 30 días (deslizante), invitación 7 días.
 - [ ] **Vinculación de cuentas por email verificado:** si alguien entra con GitHub o Google y el
       email coincide con un usuario existente, se vincula a ese usuario.

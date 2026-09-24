@@ -1,13 +1,8 @@
 /**
- * Projects the normalized `Entities` (plus presence and a couple of local, unsynced
- * overrides) into the flattened view models in `src/types.ts` that the views were written
- * against.
- *
- * This is the seam that let phase 0 swap the data source under the UI without rewriting
- * every view: `Workspace`, `Member`, `Task`, `ChatSession` and `ProjectFile` all used to be
- * hand-authored fixtures; now they are derived, on every render, from the same normalized
- * store that the wire protocol carries. Nothing in `src/views` or `src/components` changed
- * for this — they still read `workspace.tasks`, `workspace.members`, etc.
+ * Projects the normalized `Entities` (plus presence) into the flattened view models in
+ * `src/types.ts` that the views read: `Workspace`, `Member`, `Task`, `ChatSession` and
+ * `ProjectFile` are derived, on every render, from the same normalized store that the wire
+ * protocol carries.
  */
 
 import type { GitFileNode } from '../client/types'
@@ -20,7 +15,6 @@ import type {
   FileNode,
   Integration,
   Member,
-  MemberState,
   Message,
   ProjectFile,
   PullRequest,
@@ -31,8 +25,6 @@ import type {
 
 /** Local, unsynced UI state for a control the op vocabulary does not cover yet (pause/stop
  * an agent is `agent.run.*`, phase 6). Lost on refresh on purpose: it is cosmetic, not data. */
-export type PresenceOverride = { state?: MemberState; activity?: string }
-export type PresenceOverrides = Record<Id, PresenceOverride>
 
 /** Loaded on demand through `GitPort`, keyed by path. Empty until a file is opened. */
 export type GitFileEntry =
@@ -79,18 +71,17 @@ export function fileThreadId(path: string): Id {
 
 function memberBase(
   presence: Presence | undefined,
-  override: PresenceOverride | undefined,
 ): Pick<Member, 'state' | 'activity' | 'progress' | 'currentTaskId' | 'files'> {
   return {
-    state: override?.state ?? presence?.state ?? 'offline',
-    activity: override?.activity ?? presence?.activity ?? '',
+    state: presence?.state ?? 'offline',
+    activity: presence?.activity ?? '',
     progress: presence?.progress ?? undefined,
     currentTaskId: presence?.currentTaskId ?? undefined,
     files: presence?.filePath ? [presence.filePath] : undefined,
   }
 }
 
-export function buildMembers(entities: Entities, presence: Record<Id, Presence>, overrides: PresenceOverrides): Member[] {
+export function buildMembers(entities: Entities, presence: Record<Id, Presence>): Member[] {
   const users = entities.workspaceMemberIds
     .map((id) => entities.users[id])
     .filter(Boolean)
@@ -100,7 +91,7 @@ export function buildMembers(entities: Entities, presence: Record<Id, Presence>,
       name: u.name,
       initials: u.initials,
       title: u.title ?? undefined,
-      ...memberBase(presence[u.id], overrides[u.id]),
+      ...memberBase(presence[u.id]),
     }))
 
   const agents = Object.values(entities.agents).map((a): Member => ({
@@ -111,7 +102,7 @@ export function buildMembers(entities: Entities, presence: Record<Id, Presence>,
     provider: a.provider,
     model: a.model,
     label: a.label ?? undefined,
-    ...memberBase(presence[a.id], overrides[a.id]),
+    ...memberBase(presence[a.id]),
   }))
 
   return [...users, ...agents]
@@ -197,8 +188,7 @@ export function directThreadId(entities: Entities, viewerId: Id, memberId: Id): 
 }
 
 /** `usedByTaskIds` / `modifierId` / `pr` / `agentNote` are product-level annotations the
- * raw git tree does not carry; they are derived from the normalized store so the Project
- * view keeps working exactly as before, just sourced from real data instead of a fixture. */
+ * raw git tree does not carry; they are derived from the normalized store. */
 export function buildProjectFile(
   entities: Entities,
   presence: Record<Id, Presence>,
@@ -254,7 +244,6 @@ function buildFileContents(
 export function buildWorkspace(
   entities: Entities,
   presence: Record<Id, Presence>,
-  overrides: PresenceOverrides,
   git: GitCache,
 ): Workspace {
   return {
@@ -262,7 +251,7 @@ export function buildWorkspace(
     name: entities.workspace.name,
     repo: entities.workspace.repoUrl ?? '',
     branch: entities.workspace.defaultBranch,
-    members: buildMembers(entities, presence, overrides),
+    members: buildMembers(entities, presence),
     tasks: entities.taskOrder.map((id) => buildTask(entities, id)).filter((t): t is Task => Boolean(t)),
     files: (git.tree as FileNode | null) ?? EMPTY_TREE,
     fileContents: buildFileContents(entities, presence, git.files),

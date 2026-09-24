@@ -16,16 +16,17 @@ este documento no las reemplaza, solo secuencia el trabajo sobre ellas.
   `docs/phases/` es histórico (fases 0 y 7).
 - **Al mergear**, actualizar la tabla de estado de este archivo.
 
-## Estado actual (2026-09-14)
+## Estado actual (2026-09-23)
 
 | Fase | Qué es | Estado | Dónde |
 | --- | --- | --- | --- |
 | 1 | Dominio y store (Postgres + memoria) | ✅ Hecha | `cursor/full-stack-implementation-be09` |
 | 2 | Auth OAuth/PKCE + tenancy (orgs, agentes) | ✅ Hecha | `cursor/full-stack-implementation-be09` |
-| 0 | Cliente de frontend (`WorkspaceClient` real) | ✅ Hecha | `cursor/full-stack-implementation-be09`, ver `docs/phases/fase-0-frontend-cliente.md` |
+| 0 | Cliente de frontend (`WorkspaceClient` real) | ✅ Hecha; el mock se eliminó en fase 8 | `cursor/full-stack-implementation-be09`, ver `docs/phases/fase-0-frontend-cliente.md` |
 | 7 | Mejoras de frontend (UX, rendimiento, escalabilidad) | 🚧 En curso (P0) | `fase-7-frontend-improvements`, ver `docs/phases/fase-7-frontend-improvements.md` |
 | 4 | Sync en tiempo real (ops, endpoints, WebSocket) | ✅ Hecha | `fase-4-sync`, ver [`docs/specs/realtime-sync.md`](specs/realtime-sync.md) |
-| 3 | Desktop local-first (Wails, SQLite, outbox) | 🚧 3a hecha (desktop + sync); 3b (Git) pendiente | `docs/specs/desktop-local-first.md` |
+| 3 | Desktop local-first (Wails, SQLite, outbox) | 🚧 3a hecha y mergeada; 3b (Git) pendiente | `docs/specs/desktop-local-first.md` |
+| 8 | Componentes de punta a punta (Tasks, Team con chat entre compañeros, Overview, Activity) | ✅ Hecha | `fase-8-componentes`, ver `docs/superpowers/specs/2026-09-23-componentes-e2e-design.md` |
 | 5 | Colaboración en vivo (typing, no leídos, menciones) | ⬜ No empezada | — |
 | 6 | Agentes (`agent_runs`, eventos, worktrees) | ⬜ No empezada | — |
 | — | Endurecimiento (OAuth real e2e, rate limit, limpieza de sesiones, invitaciones por email) | ⬜ No empezada | — |
@@ -62,8 +63,8 @@ solo de frontend, que no cambia `shared/api.md` ni `shared/entities.md` y por es
 de fase 0. Orden sugerido:
 
 1. **Fase 0 — Cliente frontend.** ✅ Hecha (`docs/phases/fase-0-frontend-cliente.md`). El store
-   habla con `WorkspaceClient` (hoy `MockClient`) en vez de simular datos localmente. Falta
-   probar `HttpClient` contra un server real corriendo — esa parte depende de que fase 4 exista.
+   habla con `WorkspaceClient` en vez de simular datos localmente; desde fase 8 no queda
+   ningún cliente falso fuera de los tests.
 2. **Fase 7 — Mejoras de frontend, ítems P0 primero.** Solo depende de fase 0 (ya hecha) y es
    pura UI: no toca protocolo de sync ni modelo de entidades, así que puede arrancar ya, en
    paralelo con fase 4. Conviene resolver antes que nada los dos ítems P0 del doc — estados de
@@ -110,8 +111,7 @@ Resumen corto; el detalle de implementación (tareas, criterios de aceptación) 
 ✅ Hecha. Detalle, decisiones y límites conocidos en
 [`docs/phases/fase-0-frontend-cliente.md`](phases/fase-0-frontend-cliente.md). En resumen: el
 store (`frontend/src/store/workspace.tsx`) ya no simula datos localmente — habla con
-`WorkspaceClient` (`session`/`snapshot`/`mutate`/`subscribe`/`publishPresence`/`git`, hoy
-`MockClient`) a través de un nuevo `frontend/src/store/selectors.ts` que proyecta `Entities` a
+`WorkspaceClient` (`session`/`snapshot`/`mutate`/`subscribe`/`publishPresence`/`git`) a través de un nuevo `frontend/src/store/selectors.ts` que proyecta `Entities` a
 los view models que las vistas ya consumían. Se borraron `frontend/src/data/workspace.ts` y
 `frontend/src/lib/client.ts` (la interfaz inventada, sin uso real).
 
