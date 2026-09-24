@@ -28,6 +28,16 @@ var (
 	ErrBinaryFile = errors.New("gitsvc: binary file")
 	// ErrNotDirectory is returned when a tree is requested for a file path.
 	ErrNotDirectory = errors.New("gitsvc: not a directory")
+	// ErrNotRepo is returned when a folder is not inside a git work tree.
+	ErrNotRepo = errors.New("gitsvc: not a git repository")
+	// ErrInvalidURL is returned when no folder name can be derived from a clone URL.
+	ErrInvalidURL = errors.New("gitsvc: invalid repository url")
+	// ErrDestinationExists is returned when the clone destination exists and is not empty.
+	ErrDestinationExists = errors.New("gitsvc: destination exists and is not empty")
+	// ErrGitMissing is returned when no git executable is on PATH.
+	ErrGitMissing = errors.New("gitsvc: git is not installed")
+	// ErrCloneFailed wraps a failed git clone; see CloneError for git's message.
+	ErrCloneFailed = errors.New("gitsvc: clone failed")
 )
 
 // WorktreeRef is the pseudo-ref meaning "the files on disk right now" rather
