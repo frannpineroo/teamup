@@ -73,6 +73,21 @@ type Status struct {
 	Staged    []string `json:"staged"`
 	Unstaged  []string `json:"unstaged"`
 	Untracked []string `json:"untracked"`
+	// Changes has one entry per path that differs from HEAD in the index or on disk.
+	Changes []Change `json:"changes"`
+}
+
+// Change kinds. Mirrors frontend/src/client/types.ts GitChange.
+const (
+	ChangeModified = "modified"
+	ChangeAdded    = "added"
+	ChangeDeleted  = "deleted"
+)
+
+// Change is one path that differs from HEAD, whether staged or not.
+type Change struct {
+	Path string `json:"path"`
+	Kind string `json:"kind"`
 }
 
 // Branch is one local branch.

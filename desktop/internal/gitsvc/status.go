@@ -24,10 +24,13 @@ func (s *Service) Status(ctx context.Context) (*Status, error) {
 		return nil, fmt.Errorf("gitsvc: status: %w", err)
 	}
 
-	out := &Status{Staged: []string{}, Unstaged: []string{}, Untracked: []string{}}
+	out := &Status{Staged: []string{}, Unstaged: []string{}, Untracked: []string{}, Changes: []Change{}}
 	for path, fileStatus := range raw {
 		if fileStatus == nil {
 			continue
+		}
+		if kind := changeKind(fileStatus); kind != "" {
+			out.Changes = append(out.Changes, Change{Path: path, Kind: kind})
 		}
 		if fileStatus.Worktree == git.Untracked {
 			out.Untracked = append(out.Untracked, path)
@@ -43,5 +46,20 @@ func (s *Service) Status(ctx context.Context) (*Status, error) {
 	sort.Strings(out.Staged)
 	sort.Strings(out.Unstaged)
 	sort.Strings(out.Untracked)
+	sort.Slice(out.Changes, func(i, j int) bool { return out.Changes[i].Path < out.Changes[j].Path })
 	return out, nil
+}
+
+// changeKind compares a path with HEAD: new in the index or untracked is added, removed
+// from the index or the disk is deleted, anything else that differs is modified.
+func changeKind(fs *git.FileStatus) string {
+	switch {
+	case fs.Worktree == git.Untracked || fs.Staging == git.Added:
+		return ChangeAdded
+	case fs.Staging == git.Deleted || fs.Worktree == git.Deleted:
+		return ChangeDeleted
+	case fs.Staging != git.Unmodified || fs.Worktree != git.Unmodified:
+		return ChangeModified
+	}
+	return ""
 }
