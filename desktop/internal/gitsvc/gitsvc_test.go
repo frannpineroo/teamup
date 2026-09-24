@@ -214,3 +214,50 @@ func TestBranchesAndHead(t *testing.T) {
 		t.Fatalf("branches = %+v, %v", branches, err)
 	}
 }
+
+// Git also ignores the user's global patterns: core.excludesfile, or by default
+// $XDG_CONFIG_HOME/git/ignore (~/.config/git/ignore). macOS users put .DS_Store there.
+func TestGlobalIgnoresHideFilesFromTreeAndStatus(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", "")
+	write(t, home, ".config/git/ignore", ".DS_Store\n")
+
+	dir := newRepo(t, map[string]string{"a.txt": "a"})
+	write(t, dir, ".DS_Store", "finder")
+	write(t, dir, "src/.DS_Store", "finder")
+	write(t, dir, "notes.md", "untracked")
+	s := open(t, dir)
+	tree, err := s.Tree(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := filePaths(tree), []string{"a.txt", "notes.md"}; !slices.Equal(got, want) {
+		t.Fatalf("tree = %v, want %v", got, want)
+	}
+	st, err := s.Status(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Changes) != 1 || st.Changes[0].Path != "notes.md" {
+		t.Fatalf("changes = %+v", st.Changes)
+	}
+}
+
+func TestCoreExcludesfileIsHonoured(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", "")
+	write(t, home, "ignores/global", "*.log\n")
+	write(t, home, ".gitconfig", "[core]\n\texcludesfile = "+filepath.Join(home, "ignores/global")+"\n")
+
+	dir := newRepo(t, map[string]string{"a.txt": "a"})
+	write(t, dir, "debug.log", "noise")
+	st, err := open(t, dir).Status(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Changes) != 0 {
+		t.Fatalf("changes = %+v", st.Changes)
+	}
+}

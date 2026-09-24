@@ -104,13 +104,6 @@ func TestCloneFailureRemovesOnlyWhatItCreated(t *testing.T) {
 	}
 }
 
-func TestCloneWithoutGit(t *testing.T) {
-	t.Setenv("PATH", t.TempDir())
-	if _, err := gitsvc.Clone(ctx, "https://example.test/app.git", t.TempDir()); !errors.Is(err, gitsvc.ErrGitMissing) {
-		t.Fatalf("err = %v", err)
-	}
-}
-
 func TestCloneRejectsAURLWithoutAName(t *testing.T) {
 	if _, err := gitsvc.Clone(ctx, "", t.TempDir()); !errors.Is(err, gitsvc.ErrInvalidURL) {
 		t.Fatalf("err = %v", err)

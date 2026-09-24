@@ -19,6 +19,7 @@ func (s *Service) Status(ctx context.Context) (*Status, error) {
 	if err != nil {
 		return nil, fmt.Errorf("gitsvc: worktree: %w", err)
 	}
+	wt.Excludes = append(wt.Excludes, globalPatterns()...)
 	raw, err := wt.Status()
 	if err != nil {
 		return nil, fmt.Errorf("gitsvc: status: %w", err)

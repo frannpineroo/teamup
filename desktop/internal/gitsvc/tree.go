@@ -71,7 +71,7 @@ func (s *Service) worktreeTree(ctx context.Context) (*FileNode, error) {
 	if err != nil {
 		return nil, fmt.Errorf("gitsvc: read gitignore patterns: %w", err)
 	}
-	matcher := gitignore.NewMatcher(patterns)
+	matcher := gitignore.NewMatcher(append(globalPatterns(), patterns...))
 
 	root := &FileNode{Name: path.Base(s.root), Path: "", Kind: KindDir}
 	if err := s.walk(ctx, matcher, root, nil); err != nil {

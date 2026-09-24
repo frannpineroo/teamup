@@ -172,6 +172,38 @@ describe('Project with a linked folder', () => {
     expect(await screen.findByText('feature-x')).toBeTruthy()
   })
 
+  it('a focus reload keeps the tree and the open file on screen while it refreshes', async () => {
+    const { client } = await bootWith(linked)
+    await act(async () => fireEvent.click(await screen.findByRole('button', { name: /c\.ts/ })))
+    await waitFor(() => expect(screen.queryAllByRole('status')).toHaveLength(0))
+    // The next reads never answer: whatever is on screen must stay.
+    client.git.tree.mockReturnValue(new Promise(() => {}))
+    client.git.file.mockReturnValue(new Promise(() => {}))
+    client.git.diff.mockReturnValue(new Promise(() => {}))
+    await act(async () => window.dispatchEvent(new Event('focus')))
+    await waitFor(() => expect(client.git.tree.mock.calls.length).toBeGreaterThan(1))
+    expect(screen.queryAllByRole('status')).toHaveLength(0)
+    expect(screen.getByRole('button', { name: /c\.ts/ })).toBeTruthy()
+    expect(document.querySelector('.code-view header strong')?.textContent).toBe('src/c.ts')
+  })
+
+  it('an open file deleted outside teamup shows as deleted after the focus reload', async () => {
+    const { client } = await bootWith(linked)
+    await act(async () => fireEvent.click(await screen.findByRole('button', { name: /c\.ts/ })))
+    await waitFor(() => expect(client.git.file).toHaveBeenCalledWith('src/c.ts'))
+    client.git.status.mockResolvedValue({
+      staged: [],
+      unstaged: [],
+      untracked: [],
+      changes: [{ path: 'src/c.ts', kind: 'deleted' }],
+    })
+    client.git.file.mockClear()
+    client.git.file.mockRejectedValue(new ApiError('not_found', 'not found'))
+    await act(async () => window.dispatchEvent(new Event('focus')))
+    expect(await screen.findByText('Deleted in your working copy.')).toBeTruthy()
+    expect(client.git.file).not.toHaveBeenCalled()
+  })
+
   it('a not_linked answer switches to the missing-folder screen', async () => {
     await bootWith((c) => {
       linked(c)

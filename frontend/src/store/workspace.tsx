@@ -269,10 +269,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const bootGenRef = useRef(0)
   const treeGenRef = useRef(0)
 
-  const reloadGitFile = useCallback((path: string) => {
-    setGitFiles((prev) => ({ ...prev, [path]: { status: 'loading' } }))
+  const reloadGitFile = useCallback((path: string, changes?: GitChange[]) => {
+    // A file already on screen stays there while it refreshes (focus reloads).
+    setGitFiles((prev) => (prev[path]?.status === 'ready' ? prev : { ...prev, [path]: { status: 'loading' } }))
     // A file deleted since HEAD is not on disk: only its diff can be read.
-    const deleted = gitChangesRef.current.some((c) => c.path === path && c.kind === 'deleted')
+    const deleted = (changes ?? gitChangesRef.current).some((c) => c.path === path && c.kind === 'deleted')
     Promise.all([deleted ? null : client.git.file(path), client.git.diff(path)])
       .then(([file, diff]) => {
         setGitFiles((prev) => ({
@@ -304,7 +305,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const reloadGitTree = useCallback(() => {
     const gen = ++treeGenRef.current
-    setGitTreeState({ status: 'loading' })
+    // A tree already on screen stays there (with its open folders) while it refreshes.
+    setGitTreeState((prev) => (prev.status === 'ready' ? prev : { status: 'loading' }))
     client.git
       .tree()
       .then((tree) => {
@@ -325,16 +327,18 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       })
   }, [markMissing])
 
-  const reloadGitStatus = useCallback(() => {
-    client.git
-      .status()
-      .then((s) => {
-        if (!cancelledRef.current) setGitChanges(s.changes ?? [])
-      })
-      .catch(() => {
-        if (!cancelledRef.current) setGitChanges([])
-      })
-  }, [])
+  const reloadGitStatus = useCallback(
+    (): Promise<GitChange[]> =>
+      client.git
+        .status()
+        .then((s) => s.changes ?? [])
+        .catch(() => [])
+        .then((changes) => {
+          if (!cancelledRef.current) setGitChanges(changes)
+          return changes
+        }),
+    [],
+  )
 
   const reloadGit = useCallback(() => {
     client.git
@@ -344,8 +348,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         setGitFolder({ status: 'ready', folder })
         if (folder.state !== 'linked') return
         reloadGitTree()
-        reloadGitStatus()
-        if (filePathRef.current) reloadGitFile(filePathRef.current)
+        // The open file reloads with the fresh status: it may have been deleted meanwhile.
+        void reloadGitStatus().then((changes) => {
+          if (filePathRef.current && !cancelledRef.current) reloadGitFile(filePathRef.current, changes)
+        })
       })
       .catch((err) => {
         if (cancelledRef.current) return
@@ -537,9 +543,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const applyFolder = (folder: WorkspaceFolder) => {
     setGitFolder({ status: 'ready', folder })
     setGitFiles({})
+    setGitTreeState({ status: 'loading' })
     if (folder.state !== 'linked') return
     reloadGitTree()
-    reloadGitStatus()
+    void reloadGitStatus()
   }
   const pickFolder = useStableCallback(() => client.git.pickFolder())
   const linkFolder = useStableCallback(async (path: string) => applyFolder(await client.git.link(path)))
