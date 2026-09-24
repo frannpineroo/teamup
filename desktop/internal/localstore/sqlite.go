@@ -28,6 +28,10 @@ var migrations = [][]string{
 	{
 		`create table owner (id integer primary key check (id = 1), user_id text not null)`,
 	},
+	{
+		// shared/entities.md device_workspaces; workspaces are not stored locally, so no fk.
+		`create table device_workspaces (device_id text not null, workspace_id text not null, local_path text not null, last_indexed_at text, primary key (device_id, workspace_id))`,
+	},
 }
 
 type SQLite struct {
@@ -356,6 +360,38 @@ func (s *SQLite) ClaimOwner(ctx context.Context, userID string) (bool, error) {
 		return false, err
 	}
 	return reset, tx.Commit()
+}
+
+func (s *SQLite) WorkspaceFolder(ctx context.Context, workspaceID string) (string, bool, error) {
+	device, err := s.Device(ctx)
+	if err != nil {
+		return "", false, err
+	}
+	var path string
+	err = s.db.QueryRowContext(ctx,
+		`select local_path from device_workspaces where device_id = ? and workspace_id = ?`,
+		device.ID, workspaceID,
+	).Scan(&path)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return path, true, nil
+}
+
+func (s *SQLite) SetWorkspaceFolder(ctx context.Context, workspaceID, path string) error {
+	device, err := s.Device(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx,
+		`insert into device_workspaces (device_id, workspace_id, local_path) values (?, ?, ?)
+		 on conflict (device_id, workspace_id) do update set local_path = excluded.local_path`,
+		device.ID, workspaceID, path,
+	)
+	return err
 }
 
 func (s *SQLite) Close() error {

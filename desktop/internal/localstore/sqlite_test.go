@@ -2,6 +2,7 @@ package localstore_test
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"path/filepath"
 	"strings"
@@ -154,5 +155,50 @@ func TestClaimOwnerWipesAnotherUsersData(t *testing.T) {
 	}
 	if pending, _ := s.Outbox(ctx, "ws", 0); len(pending) != 0 {
 		t.Fatalf("outbox survived an owner change: %s", ids(pending))
+	}
+}
+
+func TestMigrationAddsWorkspaceFolders(t *testing.T) {
+	path := tempDB(t)
+	// A version 3 database as fase 3a left it, with a device already created.
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		`create table device (id text primary key, name text not null, created_at text not null)`,
+		`create table snapshots (workspace_id text primary key, seq integer not null, body text not null, fetched_at text not null)`,
+		`create table ops (workspace_id text not null, seq integer not null, body text not null, primary key (workspace_id, seq))`,
+		`create table outbox (workspace_id text not null, position integer primary key autoincrement, op_id text not null, body text not null, created_at text not null, unique (workspace_id, op_id))`,
+		`create table me (id integer primary key check (id = 1), body text not null, fetched_at text not null)`,
+		`create table owner (id integer primary key check (id = 1), user_id text not null)`,
+		`create table schema_version (version integer primary key)`,
+		`insert into schema_version (version) values (1), (2), (3)`,
+		`insert into device (id, name, created_at) values ('dev-old', 'old', '2026-01-01T00:00:00Z')`,
+	} {
+		if _, err := db.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(t, db.Close())
+
+	s := open(t, path)
+	if d, err := s.Device(ctx); err != nil || d.ID != "dev-old" {
+		t.Fatalf("device = %+v, %v", d, err)
+	}
+	if _, ok, err := s.WorkspaceFolder(ctx, "ws"); err != nil || ok {
+		t.Fatalf("folder before link: ok=%v err=%v", ok, err)
+	}
+	must(t, s.SetWorkspaceFolder(ctx, "ws", "/code/app"))
+	must(t, s.SetWorkspaceFolder(ctx, "ws", "/code/app-2"))
+	if p, ok, err := s.WorkspaceFolder(ctx, "ws"); err != nil || !ok || p != "/code/app-2" {
+		t.Fatalf("folder = %q %v %v", p, ok, err)
+	}
+	if _, ok, _ := s.WorkspaceFolder(ctx, "other"); ok {
+		t.Fatal("another workspace got the folder")
+	}
+	must(t, s.Close())
+	if p, ok, _ := open(t, path).WorkspaceFolder(ctx, "ws"); !ok || p != "/code/app-2" {
+		t.Fatalf("folder after reopen = %q %v", p, ok)
 	}
 }

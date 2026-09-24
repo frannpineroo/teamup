@@ -52,5 +52,9 @@ type Store interface {
 	// account owned it, every snapshot, op and outbox entry is deleted first and it
 	// returns true: one user's private data and unsent ops never reach the next one.
 	ClaimOwner(ctx context.Context, userID string) (bool, error)
+	// WorkspaceFolder is this device's clone of the workspace's repository (false when
+	// none is linked). SetWorkspaceFolder links or replaces it. Local only, never synced.
+	WorkspaceFolder(ctx context.Context, workspaceID string) (string, bool, error)
+	SetWorkspaceFolder(ctx context.Context, workspaceID, path string) error
 	Close() error
 }
