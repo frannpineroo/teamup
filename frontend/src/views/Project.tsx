@@ -1,12 +1,25 @@
 import { useState } from 'react'
 import { highlightLine } from '../lib/highlight'
 import { useWorkspace } from '../store/workspace'
+import type { GitChange } from '../client/types'
 import type { FileNode } from '../types'
 import { LinkRepo } from './LinkRepo'
 
 export function Project() {
-  const { workspace, filePath, openFile, dispatch, toast, gitTree, reloadGitTree, gitFiles, reloadGitFile, gitFolder, reloadGit } =
-    useWorkspace()
+  const {
+    workspace,
+    filePath,
+    openFile,
+    dispatch,
+    toast,
+    gitTree,
+    reloadGitTree,
+    gitFiles,
+    reloadGitFile,
+    gitFolder,
+    gitChanges,
+    reloadGit,
+  } = useWorkspace()
   const [relinking, setRelinking] = useState(false)
   const fileEntry = filePath ? gitFiles[filePath] : undefined
   const file = filePath && fileEntry?.status === 'ready' ? workspace.fileContents[filePath] : undefined
@@ -40,10 +53,24 @@ export function Project() {
     )
   }
 
+  const kinds: Record<string, GitChange['kind']> = Object.fromEntries(gitChanges.map((c) => [c.path, c.kind]))
+  const deleted = gitChanges.filter((c) => c.kind === 'deleted')
+
   return (
     <div className="tree-wrap">
       <div className="tree">
-        <h2>Project</h2>
+        <div className="tree-head">
+          <h2>Project</h2>
+          <span className="branch" title="Current branch">
+            {gitFolder.folder.branch}
+          </span>
+          <button className="btn" type="button" onClick={reloadGit}>
+            Refresh
+          </button>
+          <button className="btn" type="button" onClick={() => setRelinking(true)}>
+            Change folder
+          </button>
+        </div>
         {gitTree.status === 'loading' && (
           <div className="tree-state" role="status">
             Loading files…
@@ -65,7 +92,23 @@ export function Project() {
           </div>
         )}
         {gitTree.status === 'ready' && (
-          <Tree node={workspace.files} depth={0} selected={filePath} onOpen={openFile} />
+          <Tree node={workspace.files} depth={0} selected={filePath} kinds={kinds} onOpen={openFile} />
+        )}
+        {deleted.length > 0 && (
+          <div className="deleted-files">
+            <h2>Deleted</h2>
+            {deleted.map((c) => (
+              <button
+                key={c.path}
+                type="button"
+                className={filePath === c.path ? 'on' : ''}
+                onClick={() => openFile(c.path)}
+              >
+                {c.path}
+                <span className="git-mark deleted">D</span>
+              </button>
+            ))}
+          </div>
         )}
       </div>
       <div className="code-view">
@@ -99,14 +142,18 @@ export function Project() {
               <strong>{file.path}</strong>
               {file.pr ? <span className="pr-state">PR #{file.pr}</span> : <span className="mute">local</span>}
             </header>
-            <pre className="code">
-              {file.content.split('\n').map((line, i) => (
-                <div className="code-line" key={`${file.path}-${i}`}>
-                  <span className="gutter">{i + 1}</span>
-                  <span className="code-src">{highlightLine(line)}</span>
-                </div>
-              ))}
-            </pre>
+            {file.deleted ? (
+              <p className="mute">Deleted in your working copy.</p>
+            ) : (
+              <pre className="code">
+                {file.content.split('\n').map((line, i) => (
+                  <div className="code-line" key={`${file.path}-${i}`}>
+                    <span className="gutter">{i + 1}</span>
+                    <span className="code-src">{highlightLine(line)}</span>
+                  </div>
+                ))}
+              </pre>
+            )}
 
             {file.diff && (
               <div className="diff">
@@ -167,15 +214,19 @@ export function Project() {
   )
 }
 
+const MARK: Record<GitChange['kind'], string> = { modified: 'M', added: 'A', deleted: 'D' }
+
 function Tree({
   node,
   depth,
   selected,
+  kinds,
   onOpen,
 }: {
   node: FileNode
   depth: number
   selected: string | null
+  kinds: Record<string, GitChange['kind']>
   onOpen: (path: string) => void
 }) {
   const [open, setOpen] = useState(depth < 2)
@@ -188,6 +239,7 @@ function Tree({
         onClick={() => onOpen(node.path)}
       >
         {node.name}
+        {kinds[node.path] && <span className={`git-mark ${kinds[node.path]}`}>{MARK[kinds[node.path]]}</span>}
       </button>
     )
   }
@@ -203,7 +255,7 @@ function Tree({
       </button>
       {open &&
         node.children?.map((child) => (
-          <Tree key={child.path} node={child} depth={depth + 1} selected={selected} onOpen={onOpen} />
+          <Tree key={child.path} node={child} depth={depth + 1} selected={selected} kinds={kinds} onOpen={onOpen} />
         ))}
     </div>
   )

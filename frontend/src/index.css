@@ -1233,3 +1233,39 @@ button:focus-visible {
   color: var(--danger, #c0392b);
 }
 
+/* Project header, change marks and deleted files (fase 3b). */
+.tree-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tree-head .branch {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.git-mark {
+  margin-left: 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.git-mark.modified {
+  color: var(--brass);
+}
+
+.git-mark.added {
+  color: #3a9d5d;
+}
+
+.git-mark.deleted {
+  color: var(--danger, #c0392b);
+}
+
+.deleted-files {
+  margin-top: 14px;
+}
+

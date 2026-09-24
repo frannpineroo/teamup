@@ -92,3 +92,91 @@ describe('Project link screen', () => {
     expect(await screen.findByText('The linked folder is missing.')).toBeTruthy()
   })
 })
+
+const tree = {
+  name: '',
+  path: '',
+  kind: 'dir' as const,
+  children: [
+    {
+      name: 'src',
+      path: 'src',
+      kind: 'dir' as const,
+      children: [
+        { name: 'a.ts', path: 'src/a.ts', kind: 'file' as const },
+        { name: 'b.ts', path: 'src/b.ts', kind: 'file' as const },
+        { name: 'c.ts', path: 'src/c.ts', kind: 'file' as const },
+      ],
+    },
+  ],
+}
+
+describe('Project with a linked folder', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  function linked(c: FakeClient) {
+    c.git.folder.mockResolvedValue({ path: '/code/app', state: 'linked', branch: 'feature-x' })
+    c.git.tree.mockResolvedValue(tree)
+    c.git.status.mockResolvedValue({
+      staged: [],
+      unstaged: [],
+      untracked: [],
+      changes: [
+        { path: 'old.ts', kind: 'deleted' },
+        { path: 'src/a.ts', kind: 'modified' },
+        { path: 'src/b.ts', kind: 'added' },
+      ],
+    })
+  }
+
+  it('marks changed files and lists deleted ones', async () => {
+    await bootWith(linked)
+    const a = await screen.findByRole('button', { name: /a\.ts/ })
+    await waitFor(() => expect(a.textContent).toContain('M'))
+    expect(screen.getByRole('button', { name: /b\.ts/ }).textContent).toContain('A')
+    expect(screen.getByRole('button', { name: /c\.ts/ }).textContent).toBe('c.ts')
+    expect(screen.getByText('Deleted')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /old\.ts/ }).textContent).toContain('D')
+  })
+
+  it('opens a deleted file with its diff only', async () => {
+    const { client } = await bootWith((c) => {
+      linked(c)
+      c.git.diff.mockResolvedValue([{ type: 'del', text: 'gone' }])
+    })
+    await act(async () => fireEvent.click(await screen.findByRole('button', { name: /old\.ts/ })))
+    expect(client.git.file).not.toHaveBeenCalledWith('old.ts')
+    expect(await screen.findByText('gone')).toBeTruthy()
+    expect(screen.getByText('Deleted in your working copy.')).toBeTruthy()
+  })
+
+  it('shows the branch and reloads on Refresh and on window focus', async () => {
+    const { client } = await bootWith(linked)
+    expect(await screen.findByText('feature-x')).toBeTruthy()
+    const folders = client.git.folder.mock.calls.length
+    const statuses = client.git.status.mock.calls.length
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Refresh' })))
+    await waitFor(() => expect(client.git.folder.mock.calls.length).toBe(folders + 1))
+    await act(async () => window.dispatchEvent(new Event('focus')))
+    await waitFor(() => expect(client.git.folder.mock.calls.length).toBe(folders + 2))
+    await waitFor(() => expect(client.git.status.mock.calls.length).toBe(statuses + 2))
+  })
+
+  it('Change folder returns to the link screen, and Cancel comes back', async () => {
+    await bootWith(linked)
+    await act(async () => fireEvent.click(await screen.findByRole('button', { name: 'Change folder' })))
+    expect(screen.getByText('Link this workspace to your local repository')).toBeTruthy()
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' })))
+    expect(await screen.findByText('feature-x')).toBeTruthy()
+  })
+
+  it('a not_linked answer switches to the missing-folder screen', async () => {
+    await bootWith((c) => {
+      linked(c)
+      c.git.tree.mockRejectedValue(new ApiError('not_linked', 'no folder is linked to this workspace'))
+    })
+    expect(await screen.findByText('The linked folder is missing.')).toBeTruthy()
+  })
+})

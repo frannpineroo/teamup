@@ -122,6 +122,8 @@ export type ProjectFile = {
   pr?: number
   activity: string[]
   diff?: DiffLine[]
+  /** Deleted since HEAD: only the diff exists. */
+  deleted?: boolean
   agentNote?: { agentId: string; text: string }
 }
 

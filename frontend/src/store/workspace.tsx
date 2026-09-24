@@ -11,7 +11,7 @@ import {
 import { BootScreen } from '../components/BootScreen'
 import { client } from '../client'
 import { ComposerCtx, createComposerApi, useComposerFocus, type ComposerApi } from './composer'
-import { errorCode, type ConnectionStatus, type GitFileNode, type WorkspaceFolder } from '../client/types'
+import { errorCode, type ConnectionStatus, type GitChange, type GitFileNode, type WorkspaceFolder } from '../client/types'
 import { applyOps } from '../domain/apply'
 import { localId, makeOp, type AnyOp, type OpAuthor } from '../domain/ops'
 import { fromSnapshot } from '../domain/snapshot'
@@ -137,6 +137,7 @@ type Store = {
   gitTree: LoadState
   reloadGitTree: () => void
   gitFolder: FolderState
+  gitChanges: GitChange[]
   reloadGit: () => void
   pickFolder: () => Promise<string>
   linkFolder: (path: string) => Promise<void>
@@ -179,6 +180,7 @@ type Domain = Pick<
   | 'toast'
   | 'gitTree'
   | 'gitFolder'
+  | 'gitChanges'
   | 'reloadGit'
   | 'pickFolder'
   | 'linkFolder'
@@ -231,6 +233,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [connection, setConnection] = useState<ConnectionStatus>('connecting')
   const [ui, setUi] = useState<UiState>(initialUi)
   const [gitFolder, setGitFolder] = useState<FolderState>({ status: 'loading' })
+  const [gitChanges, setGitChanges] = useState<GitChange[]>([])
+  // reloadGitFile needs to know which paths are deleted without changing identity.
+  const gitChangesRef = useRef<GitChange[]>([])
+  gitChangesRef.current = gitChanges
   // Read by reloadGit, whose identity must not change with every navigation.
   const filePathRef = useRef<string | null>(null)
   filePathRef.current = ui.filePath
@@ -265,14 +271,17 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const reloadGitFile = useCallback((path: string) => {
     setGitFiles((prev) => ({ ...prev, [path]: { status: 'loading' } }))
-    Promise.all([client.git.file(path), client.git.diff(path)])
+    // A file deleted since HEAD is not on disk: only its diff can be read.
+    const deleted = gitChangesRef.current.some((c) => c.path === path && c.kind === 'deleted')
+    Promise.all([deleted ? null : client.git.file(path), client.git.diff(path)])
       .then(([file, diff]) => {
         setGitFiles((prev) => ({
           ...prev,
           [path]: {
             status: 'ready',
-            content: file.content,
+            content: file?.content ?? '',
             diff: diff.length ? diff.map((d) => ({ type: d.type, text: d.text })) : undefined,
+            deleted,
           },
         }))
       })
@@ -316,6 +325,17 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       })
   }, [markMissing])
 
+  const reloadGitStatus = useCallback(() => {
+    client.git
+      .status()
+      .then((s) => {
+        if (!cancelledRef.current) setGitChanges(s.changes ?? [])
+      })
+      .catch(() => {
+        if (!cancelledRef.current) setGitChanges([])
+      })
+  }, [])
+
   const reloadGit = useCallback(() => {
     client.git
       .folder()
@@ -324,6 +344,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         setGitFolder({ status: 'ready', folder })
         if (folder.state !== 'linked') return
         reloadGitTree()
+        reloadGitStatus()
         if (filePathRef.current) reloadGitFile(filePathRef.current)
       })
       .catch((err) => {
@@ -333,7 +354,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           message: err instanceof Error && err.message ? err.message : 'Could not read the linked folder',
         })
       })
-  }, [reloadGitTree, reloadGitFile])
+  }, [reloadGitTree, reloadGitStatus, reloadGitFile])
 
   // --- bootstrap: sign in, load the snapshot, subscribe, load the git tree --------------
   const startBoot = useCallback(() => {
@@ -406,6 +427,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       unsubscribeRef.current?.()
     }
   }, [startBoot])
+
+  // --- the linked clone changes outside teamup: reload when the window comes back -------
+  useEffect(() => {
+    if (boot.status !== 'ready') return
+    const onFocus = () => reloadGit()
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [boot.status, reloadGit])
 
   // --- publish presence when what the user is looking at changes ------------------------
   useEffect(() => {
@@ -508,7 +537,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const applyFolder = (folder: WorkspaceFolder) => {
     setGitFolder({ status: 'ready', folder })
     setGitFiles({})
-    if (folder.state === 'linked') reloadGitTree()
+    if (folder.state !== 'linked') return
+    reloadGitTree()
+    reloadGitStatus()
   }
   const pickFolder = useStableCallback(() => client.git.pickFolder())
   const linkFolder = useStableCallback(async (path: string) => applyFolder(await client.git.link(path)))
@@ -725,6 +756,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       gitTree: gitTreeState,
       reloadGitTree,
       gitFolder,
+      gitChanges,
       reloadGit,
       pickFolder,
       linkFolder,
@@ -747,6 +779,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     gitTreeState,
     reloadGitTree,
     gitFolder,
+    gitChanges,
     reloadGit,
     pickFolder,
     linkFolder,

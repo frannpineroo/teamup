@@ -29,7 +29,7 @@ import type {
 /** Loaded on demand through `GitPort`, keyed by path. Empty until a file is opened. */
 export type GitFileEntry =
   | { status: 'loading' }
-  | { status: 'ready'; content: string; diff?: ProjectFile['diff'] }
+  | { status: 'ready'; content: string; diff?: ProjectFile['diff']; deleted?: boolean }
   | { status: 'error'; message: string }
 
 export type GitFileCache = Record<string, GitFileEntry>
@@ -225,6 +225,7 @@ export function buildProjectFile(
     pr: pr?.number,
     activity,
     diff: git.diff,
+    deleted: git.deleted,
     agentNote: lastAgentNote ? { agentId: lastAgentNote.message.authorId, text: lastAgentNote.message.body } : undefined,
   }
 }
