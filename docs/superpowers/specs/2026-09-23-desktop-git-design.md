@@ -154,7 +154,7 @@ stored folder and replaced when the link changes.
 
 | Method | Behaviour |
 | --- | --- |
-| `WorkspaceFolder()` | `{ path, state }`, `state` is `none`, `linked` or `missing` (stored path no longer exists or is no longer a repository) |
+| `WorkspaceFolder()` | `{ path, state, branch }`: `state` is `none`, `linked` or `missing` (stored path no longer exists or is no longer a repository); `branch` is the current branch, the short HEAD hash when detached, `""` unless linked |
 | `PickWorkspaceFolder()` | native folder dialog; the chosen path, or `""` when cancelled |
 | `OpenWorkspace(path)` | `IsRepo`, store the root, open it; returns the new `WorkspaceFolder()` |
 | `CloneWorkspace(url, parentDir)` | `Clone`, then as `OpenWorkspace` |
@@ -179,7 +179,7 @@ The folder dialog is injected into the bridge as a function so tests run without
 `GitPort` gains:
 
 ```ts
-type WorkspaceFolder = { path: string; state: 'none' | 'linked' | 'missing' }
+type WorkspaceFolder = { path: string; state: 'none' | 'linked' | 'missing'; branch: string }
 
 folder(): Promise<WorkspaceFolder>
 pickFolder(): Promise<string>          // '' when cancelled
