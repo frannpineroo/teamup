@@ -199,13 +199,14 @@ Op {
 | `thread.config.update` | thread | `agentId?`, `model?`, `branch?` |
 | `thread.read` | thread | `lastReadAt` |
 | `message.create` | message | `threadId`, `body`, `authorKind?` (defaults to the op's `actorKind`) |
-| `message.update` | message | `body` |
+| `message.update` | message | `body` (only the message's author) |
 | `review.decide` | reviewDecision | `filePath`, `commitSha`, `decision`, `note?` |
 | `agent.run.start` | agentRun | `agentId`, `taskId?`, `threadId?` (phase 6) |
 | `agent.run.update` | agentRun | `status`, `error?` (phase 6) |
 
 Server-side validation for every op: the actor must be a workspace member, the target must
-belong to the workspace, and thread ops must pass the visibility rule. `event` rows are
+belong to the workspace, and thread ops must pass the visibility rule. `message.update` is
+also refused (`forbidden`) unless the actor wrote the message. `event` rows are
 derived by the server from ops; clients never write events directly.
 
 Conflict policy is last-write-wins per field, resolved by server `seq`. `message.create`

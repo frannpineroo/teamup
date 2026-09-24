@@ -165,3 +165,43 @@ func TestApplyReviewDecide(t *testing.T) {
 		t.Fatal("missing file.reviewed event")
 	}
 }
+
+func TestApplyMessageUpdateOnlyByAuthor(t *testing.T) {
+	st := seeded(t)
+	ctx := context.Background()
+	now := time.Now()
+	other := "test-user-2"
+	if err := st.CreateUser(ctx, &domain.User{ID: other, Email: other + "@teamup.dev", Name: other, CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutOrgMembership(ctx, &domain.OrgMembership{OrgID: testfixture.OrgID, UserID: other, Role: domain.RoleMember, CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutWorkspaceMembership(ctx, &domain.WorkspaceMembership{WorkspaceID: testfixture.WorkspaceID, UserID: other, Role: domain.RoleMember, CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	apply(t, st, testfixture.DefaultUserID,
+		domain.Op{ID: "op-th", Op: domain.OpThreadCreate, EntityID: "chat-1",
+			Payload: json.RawMessage(`{"kind":"chat","visibility":"private","participantIds":["test-user-2"]}`)},
+		domain.Op{ID: "op-msg", Op: domain.OpMessageCreate, EntityID: "msg-1",
+			Payload: json.RawMessage(`{"threadId":"chat-1","body":"mine"}`)},
+	)
+
+	_, _, err := ops.ApplyBatch(ctx, st, testfixture.WorkspaceID, other, domain.ActorUser, "web",
+		[]domain.Op{{ID: "op-edit-other", Op: domain.OpMessageUpdate, EntityID: "msg-1", Payload: json.RawMessage(`{"body":"not yours"}`)}})
+	if !errors.Is(err, ops.ErrForbidden) {
+		t.Fatalf("editing someone else's message: err = %v", err)
+	}
+
+	apply(t, st, testfixture.DefaultUserID,
+		domain.Op{ID: "op-edit-own", Op: domain.OpMessageUpdate, EntityID: "msg-1", Payload: json.RawMessage(`{"body":"edited"}`)})
+	got, err := st.Snapshot(ctx, testfixture.WorkspaceID, testfixture.DefaultUserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range got.Messages {
+		if m.ID == "msg-1" && m.Body != "edited" {
+			t.Fatalf("body = %q", m.Body)
+		}
+	}
+}

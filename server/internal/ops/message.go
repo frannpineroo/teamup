@@ -52,6 +52,9 @@ func applyMessageUpdate(ctx context.Context, tx store.Tx, op *domain.Op, now tim
 	if _, err := requireThread(ctx, tx, msg.ThreadID, op.ActorID); err != nil {
 		return err
 	}
+	if msg.AuthorID != op.ActorID {
+		return fmt.Errorf("%w: only the author can edit a message", ErrForbidden)
+	}
 	var p messageUpdatePayload
 	if err := decode(*op, &p); err != nil {
 		return err

@@ -54,4 +54,19 @@ describe('Overview and Activity with real data', () => {
     expect(within(online).getByText('Reviewing')).toBeTruthy()
     expect(within(online).queryByText('Bea')).toBeNull()
   })
+
+  it('a presence frame without a teammate takes them offline', async () => {
+    const { client } = await bootWorkspace({ users: [user('user-1'), user('user-2', 'Ana')] }, overview)
+    await act(async () => {
+      client.handlers!.onPresence([
+        { workspaceId: 'ws-1', actorId: 'user-2', actorKind: 'user', state: 'active', activity: 'Reviewing', updatedAt: at },
+      ])
+    })
+    expect(screen.queryByText('Nobody online.')).toBeNull()
+    // The server sends the whole swept list each frame; Ana's entry expired.
+    await act(async () => {
+      client.handlers!.onPresence([])
+    })
+    expect(screen.getByText('Nobody online.')).toBeTruthy()
+  })
 })

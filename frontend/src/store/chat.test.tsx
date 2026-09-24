@@ -58,6 +58,40 @@ describe('chat between teammates, inside Team', () => {
     expect(client.mutated.at(-1)!.map((o) => o.op)).toEqual(['thread.create', 'message.create'])
   })
 
+  it('messages sent before the new chat is echoed back reuse the pending thread', async () => {
+    const { store, client } = await bootWorkspace({ users: people })
+    await act(() => store.dispatch({ type: 'send-direct', memberId: 'user-2', body: 'one' }))
+    await act(() => store.dispatch({ type: 'send-direct', memberId: 'user-2', body: 'two' }))
+    const sent = client.mutated.flat()
+    const creates = sent.filter((o) => o.op === 'thread.create')
+    expect(creates).toHaveLength(1)
+    expect(sent.filter((o) => o.op === 'message.create').map((o) => (o.payload as { threadId: string }).threadId)).toEqual([
+      creates[0].entityId,
+      creates[0].entityId,
+    ])
+  })
+
+  it('Team shows messages from every one-to-one chat with the teammate, in time order', async () => {
+    Element.prototype.scrollIntoView = vi.fn()
+    const first = directChat('chat-1', ['user-2'], [{ id: 'msg-1', authorId: 'user-1', body: 'from the first chat' }])
+    const second = directChat('chat-2', ['user-2'], [{ id: 'msg-2', authorId: 'user-2', body: 'from the second chat' }])
+    await bootWorkspace(
+      {
+        users: people,
+        threads: [...first.threads!, ...second.threads!],
+        threadParticipants: [...first.threadParticipants!, ...second.threadParticipants!],
+        messages: [
+          { ...first.messages![0], createdAt: '2026-01-01T00:00:01Z' },
+          { ...second.messages![0], createdAt: '2026-01-01T00:00:02Z' },
+        ],
+      },
+      teamView,
+      { memberId: 'user-2' },
+    )
+    const bodies = screen.getAllByText(/from the (first|second) chat/).map((el) => el.textContent)
+    expect(bodies).toEqual(['from the first chat', 'from the second chat'])
+  })
+
   it('a blank message sends nothing', async () => {
     const { store, client } = await bootWorkspace({ users: people })
     const before = client.mutated.length

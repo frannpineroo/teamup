@@ -234,6 +234,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [])
   const headShaRef = useRef('HEAD')
   const clientIdRef = useRef(localId('client'))
+  // One-to-one chats this device created that the server has not echoed back yet, by
+  // teammate. `mutate` does not apply ops locally, so without this every message sent
+  // before the echo (or while offline) would create another thread.
+  const pendingDirectRef = useRef<Record<Id, Id>>({})
   const cancelledRef = useRef(false)
   const unsubscribeRef = useRef<(() => void) | null>(null)
   const bootGenRef = useRef(0)
@@ -316,12 +320,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             setEntities((prev) => applyOps(prev, ops))
             for (const op of ops) if (op.seq && op.seq > lastSeqRef.current) lastSeqRef.current = op.seq
           },
+          // Each frame is the server's whole, already swept list (shared/api.md): an actor
+          // missing from it has expired, so the frame replaces what we had.
           onPresence: (entries) => {
-            setPresence((prev) => {
-              const next = { ...prev }
-              for (const p of entries) next[p.actorId] = p
-              return next
-            })
+            setPresence(Object.fromEntries(entries.map((p) => [p.actorId, p])))
           },
           // No UI surfaces typing yet (that is phase 5); the handler still has to exist to
           // satisfy the port.
@@ -614,9 +616,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         const body = action.body.trim()
         if (!body || !currentUserId || action.memberId === currentUserId) return
         const ops: AnyOp[] = []
-        let threadId = directThreadId(entities, currentUserId, action.memberId)
+        let threadId = directThreadId(entities, currentUserId, action.memberId) ?? pendingDirectRef.current[action.memberId]
         if (!threadId) {
           threadId = localId('thread')
+          pendingDirectRef.current[action.memberId] = threadId
           ops.push(makeOp(author(), 'thread.create', threadId, { kind: 'chat', visibility: 'private', participantIds: [action.memberId] }))
         }
         ops.push(makeOp(author(), 'message.create', localId('msg'), { threadId, body }))

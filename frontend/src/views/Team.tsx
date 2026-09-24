@@ -34,9 +34,14 @@ export function Team() {
     : undefined
   const liveCount = workspace.members.filter((m) => isOnline(m.state)).length
   const canChat = selected?.kind === 'human' && selected.id !== currentUserId
-  const conversation = canChat
-    ? chats.find((c) => isDirectBetween(c.participantIds, currentUserId, selected.id))
-    : undefined
+  // Every one-to-one chat with them, not just the oldest: two people starting a chat at the
+  // same time create two threads, and neither may hide its messages.
+  const messages = canChat
+    ? chats
+        .filter((c) => isDirectBetween(c.participantIds, currentUserId, selected.id))
+        .flatMap((c) => c.messages)
+        .sort((a, b) => a.at.localeCompare(b.at))
+    : []
 
   return (
     <div className="team-layout">
@@ -161,10 +166,10 @@ export function Team() {
             <section className="direct-chat">
               <h2>Messages</h2>
               <div className="direct-thread">
-                {(conversation?.messages ?? []).length === 0 && (
+                {messages.length === 0 && (
                   <div className="empty">No messages with {selected.name} yet.</div>
                 )}
-                {conversation?.messages.map((msg) => (
+                {messages.map((msg) => (
                   <DirectMessage
                     key={msg.id}
                     message={msg}

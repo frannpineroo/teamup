@@ -54,6 +54,23 @@ describe('task actions', () => {
     ])
   })
 
+  it('a checklist move shows the new order once the server echoes it', async () => {
+    const ctx = await bootWorkspace({
+      tasks: [task('task-1')],
+      checklistItems: [item('item-1', 'task-1', 0), item('item-2', 'task-1', 1), item('item-3', 'task-1', 2)],
+    })
+    const { client } = ctx
+    // `ctx.store` is a getter over the latest render; destructuring it would freeze the first one.
+    const order = () => ctx.store.workspace.tasks[0].checklist.map((c) => c.id)
+    await act(() => ctx.store.dispatch({ type: 'move-checklist-item', taskId: 'task-1', itemId: 'item-3', toIndex: 0 }))
+    await act(async () => client.echo(client.mutated.at(-1)!))
+    expect(order()).toEqual(['item-3', 'item-1', 'item-2'])
+    // The next move starts from the order on screen, not from the snapshot's.
+    await act(() => ctx.store.dispatch({ type: 'move-checklist-item', taskId: 'task-1', itemId: 'item-2', toIndex: 0 }))
+    await act(async () => client.echo(client.mutated.at(-1)!))
+    expect(order()).toEqual(['item-2', 'item-3', 'item-1'])
+  })
+
   it('unassign sends task.unassign', async () => {
     const { store, client } = await bootWorkspace({ tasks: [task('task-1')] })
     client.mutated = []

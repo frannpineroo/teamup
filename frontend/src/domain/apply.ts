@@ -230,10 +230,13 @@ function applyChecklistAdd(entities: Entities, op: Op<'checklist.add'>): Entitie
 function applyChecklistUpdate(entities: Entities, op: Op<'checklist.update'>): Entities {
   const item = entities.checklistItems[op.entityId]
   if (!item) return entities
-  return {
-    ...entities,
-    checklistItems: { ...entities.checklistItems, [item.id]: { ...item, ...op.payload } },
-  }
+  const checklistItems = { ...entities.checklistItems, [item.id]: { ...item, ...op.payload } }
+  if (op.payload.position === undefined) return { ...entities, checklistItems }
+  // A move changes positions: keep the task's list in position order, as the snapshot does.
+  const ids = [...(entities.checklistByTask[item.taskId] ?? [])].sort(
+    (a, b) => (checklistItems[a]?.position ?? 0) - (checklistItems[b]?.position ?? 0),
+  )
+  return { ...entities, checklistItems, checklistByTask: { ...entities.checklistByTask, [item.taskId]: ids } }
 }
 
 function applyChecklistRemove(entities: Entities, op: Op<'checklist.remove'>): Entities {
