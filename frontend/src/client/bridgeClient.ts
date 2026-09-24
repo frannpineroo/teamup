@@ -27,6 +27,7 @@ import {
   type SnapshotDTO,
   type SubscriptionHandlers,
   type WorkspaceClient,
+  type WorkspaceFolder,
 } from './types'
 
 type BridgeApi = {
@@ -44,7 +45,9 @@ type BridgeApi = {
   GitStatus(): Promise<GitStatus>
   GitBranches(): Promise<string[]>
   GitHead(): Promise<string>
-  OpenWorkspace(path: string): Promise<void>
+  WorkspaceFolder(): Promise<WorkspaceFolder>
+  OpenWorkspace(path: string): Promise<WorkspaceFolder>
+  CloneWorkspace(url: string, parentDir: string): Promise<WorkspaceFolder>
   PickWorkspaceFolder(): Promise<string>
   ListMembers(orgId: string): Promise<{ members: OrgMember[] }>
   ListAgents(orgId: string): Promise<{ agents: Agent[] }>
@@ -74,6 +77,29 @@ export function hasBridge(): boolean {
  * ops and presence payloads are themselves arrays, so nothing may be unwrapped here). */
 function payloadOf<T>(event: { data: unknown }): T {
   return event.data as T
+}
+
+/** Wails rejects a failed call with the Go error's JSON as `cause`; the Git screens need
+ * its code, so turn it into an ApiError. */
+export function bridgeError(err: unknown): unknown {
+  let cause = (err as { cause?: unknown } | null)?.cause
+  if (typeof cause === 'string') {
+    try {
+      cause = JSON.parse(cause)
+    } catch {
+      return err
+    }
+  }
+  if (cause && typeof cause === 'object' && 'code' in cause && 'message' in cause) {
+    return new ApiError(String(cause.code), String(cause.message))
+  }
+  return err
+}
+
+function viaBridge<T>(p: Promise<T>): Promise<T> {
+  return p.catch((err) => {
+    throw bridgeError(err)
+  })
 }
 
 export class BridgeClient implements WorkspaceClient {
@@ -172,11 +198,15 @@ export class BridgeClient implements WorkspaceClient {
   }
 
   readonly git: GitPort = {
-    tree: (ref = '') => this.api.GitTree(ref),
-    file: (path, ref = '') => this.api.GitFile(path, ref),
-    diff: (path, from = '', to = '') => this.api.GitDiff(path, from, to),
-    status: () => this.api.GitStatus(),
-    branches: () => this.api.GitBranches(),
-    head: () => this.api.GitHead(),
+    tree: (ref = '') => viaBridge(this.api.GitTree(ref)),
+    file: (path, ref = '') => viaBridge(this.api.GitFile(path, ref)),
+    diff: (path, from = '', to = '') => viaBridge(this.api.GitDiff(path, from, to)),
+    status: () => viaBridge(this.api.GitStatus()),
+    branches: () => viaBridge(this.api.GitBranches()),
+    head: () => viaBridge(this.api.GitHead()),
+    folder: () => viaBridge(this.api.WorkspaceFolder()),
+    pickFolder: () => viaBridge(this.api.PickWorkspaceFolder()),
+    link: (path) => viaBridge(this.api.OpenWorkspace(path)),
+    clone: (url, parentDir) => viaBridge(this.api.CloneWorkspace(url, parentDir)),
   }
 }

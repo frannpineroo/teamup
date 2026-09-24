@@ -12,11 +12,7 @@ import {
   type OrgMember,
   type AuthProvider,
   type ConnectionStatus,
-  type GitDiffLine,
-  type GitFile,
-  type GitFileNode,
   type GitPort,
-  type GitStatus,
   type PresenceInput,
   type Session,
   type SnapshotDTO,
@@ -45,7 +41,6 @@ export class HttpClient implements WorkspaceClient {
   private timers: number[] = []
   private attempt = 0
   private closed = false
-  private activeWorkspaceId: string | null = null
   private lastPresence: PresenceInput | null = null
 
   private readonly baseUrl: string
@@ -233,7 +228,6 @@ export class HttpClient implements WorkspaceClient {
 
   subscribe(workspaceId: string, handlers: SubscriptionHandlers): () => void {
     this.handlers = handlers
-    this.activeWorkspaceId = workspaceId
     this.closed = false
     void this.connect(workspaceId)
 
@@ -355,31 +349,25 @@ export class HttpClient implements WorkspaceClient {
     this.timers = []
     this.socket?.close()
     this.socket = null
-    this.activeWorkspaceId = null
   }
 
   // --- git ------------------------------------------------------------------
 
-  /**
-   * A browser has no clone to read, so git data comes from the server's cached view.
-   * The desktop bridge is the implementation that reads a real working tree.
-   */
+  /** Git is desktop only (shared/api.md): a browser has no clone to read. */
   readonly git: GitPort = {
-    tree: (ref) =>
-      this.get<GitFileNode>(this.gitPath('tree', ref ? { ref } : undefined)),
-    file: (path, ref) => this.get<GitFile>(this.gitPath('file', { path, ...(ref ? { ref } : {}) })),
-    diff: (path, from, to) =>
-      this.get<GitDiffLine[]>(
-        this.gitPath('diff', { path, ...(from ? { from } : {}), ...(to ? { to } : {}) }),
-      ),
-    status: () => this.get<GitStatus>(this.gitPath('status')),
-    branches: () => this.get<string[]>(this.gitPath('branches')),
-    head: () => this.get<string>(this.gitPath('head')),
+    tree: desktopOnly,
+    file: desktopOnly,
+    diff: desktopOnly,
+    status: desktopOnly,
+    branches: desktopOnly,
+    head: desktopOnly,
+    folder: desktopOnly,
+    pickFolder: desktopOnly,
+    link: desktopOnly,
+    clone: desktopOnly,
   }
+}
 
-  private gitPath(kind: string, params?: Record<string, string>): string {
-    const workspaceId = this.activeWorkspaceId ?? ''
-    const query = params ? `?${new URLSearchParams(params).toString()}` : ''
-    return `/v1/workspaces/${encodeURIComponent(workspaceId)}/git/${kind}${query}`
-  }
+function desktopOnly(): Promise<never> {
+  return Promise.reject(new ApiError('desktop_only', 'Project is available in the desktop app'))
 }

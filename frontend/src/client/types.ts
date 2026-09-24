@@ -115,15 +115,22 @@ export type GitDiffLine = {
   newLine?: number | null
 }
 
+export type GitChange = { path: string; kind: 'modified' | 'added' | 'deleted' }
+
 export type GitStatus = {
   staged: string[]
   unstaged: string[]
   untracked: string[]
+  /** One entry per path that differs from HEAD, staged or not. */
+  changes: GitChange[]
 }
 
+/** This device's link between the active workspace and a local clone. */
+export type WorkspaceFolder = { path: string; state: 'none' | 'linked' | 'missing'; branch: string }
+
 /**
- * Read-only view of the real repository. The desktop implementation reads the actual
- * clone through go-git.
+ * Read-only view of the real repository. Desktop only: the bridge reads this device's
+ * clone through go-git; the browser client rejects every call.
  */
 export type GitPort = {
   tree(ref?: string): Promise<GitFileNode>
@@ -133,6 +140,13 @@ export type GitPort = {
   status(): Promise<GitStatus>
   branches(): Promise<string[]>
   head(): Promise<string>
+  folder(): Promise<WorkspaceFolder>
+  /** System folder dialog; '' when cancelled. */
+  pickFolder(): Promise<string>
+  /** Any folder inside a clone links the clone's root. */
+  link(path: string): Promise<WorkspaceFolder>
+  /** Clones with the system git into parentDir/<repo name>, then links it. */
+  clone(url: string, parentDir: string): Promise<WorkspaceFolder>
 }
 
 export type OrgMember = { user: User; role: OrgRole }
@@ -189,4 +203,11 @@ export class ApiError extends Error {
     this.code = code
     this.status = status
   }
+}
+
+/** The api.md / bridge error code of a failure, whichever module instance of ApiError
+ * (or plain object) carries it. */
+export function errorCode(err: unknown): string | undefined {
+  const code = (err as { code?: unknown } | null)?.code
+  return typeof code === 'string' ? code : undefined
 }

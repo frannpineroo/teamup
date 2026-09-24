@@ -11,7 +11,7 @@ import {
 import { BootScreen } from '../components/BootScreen'
 import { client } from '../client'
 import { ComposerCtx, createComposerApi, useComposerFocus, type ComposerApi } from './composer'
-import type { ConnectionStatus, GitFileNode } from '../client/types'
+import { errorCode, type ConnectionStatus, type GitFileNode, type WorkspaceFolder } from '../client/types'
 import { applyOps } from '../domain/apply'
 import { localId, makeOp, type AnyOp, type OpAuthor } from '../domain/ops'
 import { fromSnapshot } from '../domain/snapshot'
@@ -36,6 +36,12 @@ import type {
   View,
   Workspace,
 } from '../types'
+
+/** This device's link to a clone of the workspace's repository (Project gates on it). */
+export type FolderState =
+  | { status: 'loading' }
+  | { status: 'ready'; folder: WorkspaceFolder }
+  | { status: 'error'; message: string }
 
 type Action =
   | { type: 'set-view'; view: View }
@@ -130,6 +136,11 @@ type Store = {
   toast: (text: string) => void
   gitTree: LoadState
   reloadGitTree: () => void
+  gitFolder: FolderState
+  reloadGit: () => void
+  pickFolder: () => Promise<string>
+  linkFolder: (path: string) => Promise<void>
+  cloneRepo: (url: string, parentDir: string) => Promise<void>
   gitFiles: GitFileCache
   reloadGitFile: (path: string) => void
   connection: ConnectionStatus
@@ -167,6 +178,11 @@ type Domain = Pick<
   | 'openPr'
   | 'toast'
   | 'gitTree'
+  | 'gitFolder'
+  | 'reloadGit'
+  | 'pickFolder'
+  | 'linkFolder'
+  | 'cloneRepo'
   | 'reloadGitTree'
   | 'gitFiles'
   | 'reloadGitFile'
@@ -198,7 +214,7 @@ const UiCtx = createContext<Ui | null>(null)
  * `UiContext`). Routing calls through a ref sidesteps that: the identity handed to consumers
  * never changes, but it always invokes whichever closure was created on the most recent
  * render, so it is never actually stale. */
-function useStableCallback<Args extends unknown[]>(fn: (...args: Args) => void): (...args: Args) => void {
+function useStableCallback<Args extends unknown[], R>(fn: (...args: Args) => R): (...args: Args) => R {
   const ref = useRef(fn)
   ref.current = fn
   return useCallback((...args: Args) => ref.current(...args), [])
@@ -214,6 +230,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [gitFiles, setGitFiles] = useState<GitFileCache>({})
   const [connection, setConnection] = useState<ConnectionStatus>('connecting')
   const [ui, setUi] = useState<UiState>(initialUi)
+  const [gitFolder, setGitFolder] = useState<FolderState>({ status: 'loading' })
+  // Read by reloadGit, whose identity must not change with every navigation.
+  const filePathRef = useRef<string | null>(null)
+  filePathRef.current = ui.filePath
   const [composerApi] = useState<ComposerApi>(() => createComposerApi())
 
   const workspaceIdRef = useRef<Id | null>(null)
@@ -267,6 +287,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       })
   }, [])
 
+  const markMissing = useCallback(() => {
+    setGitFolder((prev) =>
+      prev.status === 'ready' ? { status: 'ready', folder: { ...prev.folder, state: 'missing', branch: '' } } : prev,
+    )
+  }, [])
+
   const reloadGitTree = useCallback(() => {
     const gen = ++treeGenRef.current
     setGitTreeState({ status: 'loading' })
@@ -279,12 +305,35 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       })
       .catch((err) => {
         if (cancelledRef.current || gen !== treeGenRef.current) return
+        if (errorCode(err) === 'not_linked') {
+          markMissing()
+          return
+        }
         setGitTreeState({
           status: 'error',
           message: err instanceof Error && err.message ? err.message : 'Could not load files',
         })
       })
-  }, [])
+  }, [markMissing])
+
+  const reloadGit = useCallback(() => {
+    client.git
+      .folder()
+      .then((folder) => {
+        if (cancelledRef.current) return
+        setGitFolder({ status: 'ready', folder })
+        if (folder.state !== 'linked') return
+        reloadGitTree()
+        if (filePathRef.current) reloadGitFile(filePathRef.current)
+      })
+      .catch((err) => {
+        if (cancelledRef.current) return
+        setGitFolder({
+          status: 'error',
+          message: err instanceof Error && err.message ? err.message : 'Could not read the linked folder',
+        })
+      })
+  }, [reloadGitTree, reloadGitFile])
 
   // --- bootstrap: sign in, load the snapshot, subscribe, load the git tree --------------
   const startBoot = useCallback(() => {
@@ -334,7 +383,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           onResync: reloadSnapshot,
         })
 
-        reloadGitTree()
+        reloadGit()
         client.git.head().then((sha) => {
           if (!cancelledRef.current && gen === bootGenRef.current) headShaRef.current = sha
         })
@@ -347,7 +396,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         })
       }
     })()
-  }, [reloadGitTree])
+  }, [reloadGit])
 
   useEffect(() => {
     cancelledRef.current = false
@@ -454,6 +503,18 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
     setUi((prev) => ({ ...prev, focus: { type: 'pr', number }, paletteOpen: false }))
   })
+
+  // --- linking this workspace to a clone (Project's link screen) --------------------------
+  const applyFolder = (folder: WorkspaceFolder) => {
+    setGitFolder({ status: 'ready', folder })
+    setGitFiles({})
+    if (folder.state === 'linked') reloadGitTree()
+  }
+  const pickFolder = useStableCallback(() => client.git.pickFolder())
+  const linkFolder = useStableCallback(async (path: string) => applyFolder(await client.git.link(path)))
+  const cloneRepo = useStableCallback(async (url: string, parentDir: string) =>
+    applyFolder(await client.git.clone(url, parentDir)),
+  )
 
   const toast = useStableCallback((text: string) => {
     setUi((prev) => ({ ...prev, toasts: [...prev.toasts, { id: nid(), text }].slice(-4), prompt: null, paletteOpen: false }))
@@ -663,6 +724,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       toast,
       gitTree: gitTreeState,
       reloadGitTree,
+      gitFolder,
+      reloadGit,
+      pickFolder,
+      linkFolder,
+      cloneRepo,
       gitFiles,
       reloadGitFile,
     }
@@ -680,6 +746,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     connection,
     gitTreeState,
     reloadGitTree,
+    gitFolder,
+    reloadGit,
+    pickFolder,
+    linkFolder,
+    cloneRepo,
     gitFiles,
     reloadGitFile,
     stableDispatch,

@@ -2,14 +2,43 @@ import { useState } from 'react'
 import { highlightLine } from '../lib/highlight'
 import { useWorkspace } from '../store/workspace'
 import type { FileNode } from '../types'
+import { LinkRepo } from './LinkRepo'
 
 export function Project() {
-  const { workspace, filePath, openFile, dispatch, toast, gitTree, reloadGitTree, gitFiles, reloadGitFile } = useWorkspace()
+  const { workspace, filePath, openFile, dispatch, toast, gitTree, reloadGitTree, gitFiles, reloadGitFile, gitFolder, reloadGit } =
+    useWorkspace()
+  const [relinking, setRelinking] = useState(false)
   const fileEntry = filePath ? gitFiles[filePath] : undefined
   const file = filePath && fileEntry?.status === 'ready' ? workspace.fileContents[filePath] : undefined
   const agent = file?.agentNote
     ? workspace.members.find((m) => m.id === file.agentNote!.agentId)
     : undefined
+
+  if (gitFolder.status === 'loading') {
+    return (
+      <div className="tree-state" role="status">
+        Loading…
+      </div>
+    )
+  }
+  if (gitFolder.status === 'error') {
+    return (
+      <div className="tree-state" role="alert">
+        <p>{gitFolder.message}</p>
+        <button className="btn primary" type="button" onClick={reloadGit}>
+          Retry
+        </button>
+      </div>
+    )
+  }
+  if (relinking || gitFolder.folder.state !== 'linked') {
+    return (
+      <LinkRepo
+        missing={gitFolder.folder.state === 'missing'}
+        onCancel={relinking ? () => setRelinking(false) : undefined}
+      />
+    )
+  }
 
   return (
     <div className="tree-wrap">

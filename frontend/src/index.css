@@ -1208,3 +1208,28 @@ button:focus-visible {
   word-break: break-all;
   margin-bottom: 6px;
 }
+
+/* Linking a workspace to a local clone (fase 3b). */
+.link-repo {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 480px;
+  margin: 48px auto;
+  padding: 0 16px;
+}
+
+.link-repo section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.link-repo input {
+  width: 100%;
+}
+
+.link-error {
+  color: var(--danger, #c0392b);
+}
+

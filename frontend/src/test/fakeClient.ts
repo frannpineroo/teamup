@@ -13,6 +13,7 @@ import type {
   SnapshotDTO,
   SubscriptionHandlers,
   WorkspaceClient,
+  WorkspaceFolder,
 } from '../client/types'
 import type { AnyOp } from '../domain/ops'
 import type { Agent, Org, OrgRole } from '../domain/types'
@@ -73,7 +74,11 @@ export class FakeClient implements WorkspaceClient {
     tree: vi.fn(async (): Promise<GitFileNode> => ({ name: '', path: '', kind: 'dir', children: [{ name: 'src', path: 'src', kind: 'dir', children: [] }] })),
     file: vi.fn(async (path: string): Promise<GitFile> => ({ path, content: `contents of ${path}`, binary: false, size: 1, sha: 'sha-1' })),
     diff: vi.fn(async (): Promise<GitDiffLine[]> => []),
-    status: vi.fn(async (): Promise<GitStatus> => ({ staged: [], unstaged: [], untracked: [] })),
+    status: vi.fn(async (): Promise<GitStatus> => ({ staged: [], unstaged: [], untracked: [], changes: [] })),
+    folder: vi.fn(async (): Promise<WorkspaceFolder> => ({ path: '/repo', state: 'linked', branch: 'main' })),
+    pickFolder: vi.fn(async (): Promise<string> => ''),
+    link: vi.fn(async (path: string): Promise<WorkspaceFolder> => ({ path, state: 'linked', branch: 'main' })),
+    clone: vi.fn(async (_url: string, parentDir: string): Promise<WorkspaceFolder> => ({ path: `${parentDir}/app`, state: 'linked', branch: 'main' })),
     branches: vi.fn(async () => ['main']),
     head: vi.fn(async () => 'sha-1'),
   }

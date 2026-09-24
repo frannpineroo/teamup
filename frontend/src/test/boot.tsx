@@ -32,9 +32,10 @@ export async function freshClient(): Promise<FakeClient> {
 export async function bootWorkspace(
   overrides: Partial<SnapshotDTO> = {},
   child?: ReactNode | (() => Promise<ReactNode>),
-  opts: { role?: OrgRole; memberId?: string } = {},
+  opts: { role?: OrgRole; memberId?: string; client?: FakeClient } = {},
 ) {
-  const client = await freshClient()
+  // A test that prepares its client first passes it in; the module graph is already fresh.
+  const client = opts.client ?? (await freshClient())
   client.sessionValue = session('user-1', opts.role ?? 'owner')
   client.snapshotValue = snapshotDTO(overrides)
   const { WorkspaceProvider, useWorkspace } = await import('../store/workspace')
