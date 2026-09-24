@@ -72,22 +72,6 @@ export function Overlays() {
         run: () => dispatch({ type: 'set-prompt', prompt: 'start-agent' }),
       },
       {
-        id: 'ask',
-        label: 'Ask AI',
-        hint: 'full chat',
-        group: 'Actions',
-        run: () => {
-          openView('chat')
-          dispatch({ type: 'focus-composer' })
-        },
-      },
-      {
-        id: 'new-chat',
-        label: 'New Chat',
-        group: 'Actions',
-        run: () => dispatch({ type: 'new-chat-tab' }),
-      },
-      {
         id: 'message',
         label: 'Message teammate',
         group: 'Actions',
@@ -283,18 +267,6 @@ export function Overlays() {
           title="Switch project"
           items={[{ id: workspace.id, label: workspace.name, hint: 'this workspace' }]}
           onPick={() => toast(`Already in ${workspace.name}`)}
-          onClose={() => dispatch({ type: 'set-prompt', prompt: null })}
-        />
-      )}
-
-      {prompt === 'ask-agent' && (
-        <Picker
-          title="Ask which agent?"
-          items={agents.map((m) => ({ id: m.id, label: displayName(m), hint: m.activity }))}
-          onPick={(id) => {
-            openMember(id)
-            dispatch({ type: 'focus-composer' })
-          }}
           onClose={() => dispatch({ type: 'set-prompt', prompt: null })}
         />
       )}

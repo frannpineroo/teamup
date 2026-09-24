@@ -25,7 +25,7 @@ Casos que el spec implica y que ningún test de corte cubre por sí solo; cada u
 
 1. **Eco del server de una op optimista:** la op vuelve por `onOps` con `seq`; aplicarla dos veces no duplica tareas, ítems ni eventos (test en Tarea 1).
 2. **Título vacío o solo espacios** al crear una tarea o renombrarla: no se manda ninguna op (test en Tarea 2).
-3. **Arranque sin chats ni compañeros:** abrir la app no crea threads automáticamente, y "New chat" queda deshabilitado si no hay otras personas en el workspace (test en Tarea 4).
+3. **Arranque sin chats ni compañeros:** abrir la app no crea threads automáticamente, y Team no muestra conversación con uno mismo (test en Tarea 4).
 4. **Usuario sin rol de admin** en Team: no ve el form de crear agente ni el de invitar (test en Tarea 3).
 5. **Snapshot con listas vacías** tal como lo manda el server (`[]` en todas): `fromSnapshot` arma un estado usable y las vistas muestran estados vacíos (test en Tarea 1 y Tarea 5).
 
@@ -812,139 +812,54 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 ---
 
-### Tarea 4: Chat entre compañeros (corte 8.3)
+### Tarea 4: Chat entre compañeros, dentro de Team (corte 8.3)
 
-Reescrita el 2026-09-23: el chat es entre personas del workspace, no con un agente (los agentes serán CLIs en una terminal, en otra fase). El server ya acepta un `thread.create` de `kind: chat` sin agente y solo los participantes lo ven.
+Reescrita dos veces el 2026-09-23. Primero: el chat es entre personas del workspace, no con un agente. Después del primer check manual: la vista Chat con pestañas y split parecía un asistente de código; el chat pasa a Team como conversación 1 a 1 con el compañero elegido, y la columna derecha (ContextPanel) queda vacía.
 
 **Archivos:**
-- Modificar: `frontend/src/store/workspace.tsx` (efecto de arranque que hoy llama `newChatTab()`, `newChatTab`, acciones de chat), `frontend/src/views/Chat.tsx`, `frontend/src/components/ChatTabs.tsx`, `frontend/src/components/Overlays.tsx` (comando `new-chat-tab` y prompt nuevo), `frontend/src/types.ts` (`PromptKind`)
+- Modificar: `frontend/src/store/workspace.tsx` (sin estado ni acciones de pestañas de chat; `send-direct`, `edit-message`), `frontend/src/store/selectors.ts` (`buildChat` sin config, `directThreadId`, `teammates`), `frontend/src/views/Team.tsx` (conversación), `frontend/src/components/ContextPanel.tsx` (columna vacía), `frontend/src/components/Overlays.tsx`, `frontend/src/components/Sidebar.tsx`, `frontend/src/App.tsx`, `frontend/src/types.ts`, `frontend/src/index.css`, `frontend/src/store/workspace.test.tsx` (probes 7.7/7.8 sobre el composer de Team)
+- Borrar: `frontend/src/views/Chat.tsx`, `frontend/src/components/ChatTabs.tsx`
 - Crear: `frontend/src/store/chat.test.tsx`
 
 **Interfaces:**
-- Consume: `bootWorkspace`, `chats()`, `thread()`, `user()` (Tarea 1).
+- Consume: `bootWorkspace`, `thread()`, `user()`, `agent()` (Tarea 1).
 - Produce en `Action`:
-  - `{ type: 'new-chat-tab' }`: ya no recibe `agentId`; abre el selector (`prompt: 'new-chat'`).
-  - `{ type: 'create-chat'; participantIds: string[] }`: crea el thread.
+  - `{ type: 'send-direct'; memberId: string; body: string }`: manda a la conversación 1 a 1; si no existe, `thread.create` + `message.create` en un solo `mutate`.
   - `{ type: 'edit-message'; messageId: string; body: string }`
-  - `{ type: 'set-chat-title'; sessionId: string; title: string }`
-- Se borran las acciones `set-chat-model`, `set-chat-branch`, `set-chat-agent`, `attach-chat`, `detach-chat` y `ask-agent` si quedan sin uso, junto con sus casos en el reducer.
-- `PromptKind` suma `'new-chat'`.
+- Se borran: la vista `chat` y el foco `chat`, `activeChatId`/`splitChatIds`/`closedChatIds`, las acciones `new-chat-tab`, `select-chat-tab`, `close-chat-tab`, `split-right`, `unsplit-pane`, `ask-agent`, `set-chat-model`, `set-chat-branch`, `set-chat-agent`, `attach-chat`, `detach-chat`, `set-ask`, `send-message` y lo que quede sin uso (`ask`, `send`, `resolveAgentId`, `CHAT_MODELS`, `askDraft`).
+- `selectors.ts`: `directThreadId(entities, viewerId, memberId)`: el thread `kind: chat` cuyos participantes son exactamente esos dos.
 
-- [ ] **Paso 1: tests que fallan** (`frontend/src/store/chat.test.tsx`, con el bloque `vi.mock('../client', ...)` de la Tarea 1)
+- [ ] **Paso 1: tests que fallan** (`frontend/src/store/chat.test.tsx`)
 
-```tsx
-it('booting a workspace with no chats creates no thread', async () => {
-  const { client } = await bootWorkspace()
-  expect(client.mutated.flat().filter((o) => o.op === 'thread.create')).toEqual([])
-})
-
-it('create-chat makes a private chat with the picked people and no agent', async () => {
-  const { store, client } = await bootWorkspace({ users: [user('user-1'), user('user-2')] })
-  await act(() => store.dispatch({ type: 'create-chat', participantIds: ['user-2'] }))
-  const [op] = client.mutated.at(-1)!
-  expect(op).toMatchObject({ op: 'thread.create', payload: { kind: 'chat', visibility: 'private', participantIds: ['user-2'] } })
-  expect(op.payload).not.toHaveProperty('agentId')
-  expect(op.payload).not.toHaveProperty('model')
-})
-
-it('create-chat with nobody picked sends nothing', async () => {
-  const { store, client } = await bootWorkspace({ users: [user('user-1'), user('user-2')] })
-  await act(() => store.dispatch({ type: 'create-chat', participantIds: [] }))
-  expect(client.mutated.flat().filter((o) => o.op === 'thread.create')).toEqual([])
-})
-
-it('edit-message sends message.update with the trimmed body and ignores blanks', async () => {
-  const { store, client } = await bootWorkspace()
-  await act(() => store.dispatch({ type: 'edit-message', messageId: 'msg-1', body: '  new  ' }))
-  await act(() => store.dispatch({ type: 'edit-message', messageId: 'msg-1', body: '  ' }))
-  expect(client.mutated.flat().filter((o) => o.op === 'message.update').map((o) => [o.entityId, o.payload])).toEqual([['msg-1', { body: 'new' }]])
-})
-
-it('the chat view shows an empty state and a disabled New chat when nobody else is in the workspace', async () => {
-  await bootWorkspace({}, async () => {
-    const { Chat } = await import('../views/Chat')
-    return <Chat />
-  })
-  expect(screen.getByText('No chats yet.')).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'New chat' })).toHaveProperty('disabled', true)
-  expect(screen.getByText('Invite teammates in Team to start a chat.')).toBeTruthy()
-})
-
-it('a chat is titled with the other participants and shows no agent controls', async () => {
-  await bootWorkspace(
-    {
-      users: [user('user-1'), user('user-2', 'Ana')],
-      threads: [thread('chat-1', 'chat')],
-      threadParticipants: [
-        { threadId: 'chat-1', actorId: 'user-1', actorKind: 'user', role: 'owner' },
-        { threadId: 'chat-1', actorId: 'user-2', actorKind: 'user', role: 'watcher' },
-      ],
-    },
-    async () => {
-      const { Chat } = await import('../views/Chat')
-      return <Chat />
-    },
-  )
-  expect(screen.getByDisplayValue('Ana')).toBeTruthy()
-  expect(screen.queryByText(/Claude|Codex|Gemini|MCPs/)).toBeNull()
-})
-```
-
-Si `ThreadParticipant` o la vista no coinciden exactamente con estas formas (por ejemplo, el título se muestra en un elemento que no es input), ajustar el test a la forma real y registrar la ruling. Este archivo reemplaza los tests de chat con agente del plan anterior.
+Casos: arrancar sin chats no crea threads; `send-direct` sin conversación manda `thread.create` (`kind: chat`, `visibility: private`, `participantIds: ['user-2']`, sin `agentId`) y `message.create` con ese `threadId` en un mismo `mutate`; con conversación existente solo `message.create` a ese thread; un chat de grupo no cuenta como conversación 1 a 1; cuerpo en blanco no manda nada; `edit-message` recorta y omite blancos; Team con otra persona elegida muestra sus mensajes, el composer y `Edit` solo en los propios; Team con uno mismo o un agente elegido no muestra conversación; la columna derecha no tiene textarea ni `Ask agent`/`Send`; el sidebar no tiene `New Chat`.
 
 - [ ] **Paso 2: correr y ver que falla**
 
 Run: `cd frontend && npx vitest run src/store/chat.test.tsx`
-Expected: FAIL (el arranque crea un thread; `create-chat` y `edit-message` no existen; la vista muestra controles de agente).
+Expected: FAIL
 
-- [ ] **Paso 3: implementar el store**
+- [ ] **Paso 3: implementar** (store, selectors, Team, ContextPanel vacío, borrar Chat/ChatTabs y comandos de la paleta; adaptar los probes 7.7/7.8 al composer de Team)
 
-En `workspace.tsx`:
-- En el efecto de arranque, borrar la rama que llama `newChatTab()` cuando `visibleIds.length === 0`. Sin chats, `activeChatId` queda `null` y `splitChatIds` `[]`.
-- `new-chat-tab`: `setUi((prev) => ({ ...prev, view: 'chat', prompt: 'new-chat' }))`, sin mutar.
-- `create-chat`:
-
-```ts
-      case 'create-chat': {
-        const participantIds = action.participantIds.filter((id) => id !== currentUserId)
-        if (participantIds.length === 0) return
-        const id = localId('thread')
-        mutate([makeOp(author(), 'thread.create', id, { kind: 'chat', visibility: 'private', participantIds })])
-        setUi((prev) => ({ ...prev, view: 'chat', prompt: null, activeChatId: id, splitChatIds: [id], focus: { type: 'chat' } }))
-        return
-      }
-```
-
-(ajustar los campos de `UiState` a los reales; si `activeChatId` no admite un id que todavía no está en `visibleIds`, dejar que el efecto de arranque lo seleccione cuando llegue el eco y registrar la ruling).
-- `edit-message`: `const body = action.body.trim(); if (!body) return; mutate([makeOp(author(), 'message.update', action.messageId, { body })])`.
-- `set-chat-title`: `mutate([makeOp(author(), 'thread.update', action.sessionId, { title: action.title.trim() || null })])`.
-- Borrar `set-chat-model`, `set-chat-branch`, `set-chat-agent`, `attach-chat`, `detach-chat` y lo que quede sin uso (`resolveAgentId`, `CHAT_MODELS` si nadie lo importa). Correr `npx tsc -b` y seguir los errores hasta dejarlo limpio.
-- El título por defecto de un chat se calcula en el selector de chats (`selectors.ts`): si `thread.title` es null, los nombres de los otros participantes unidos con `, `.
-
-- [ ] **Paso 4: implementar la UI**
-
-- `Overlays.tsx`: prompt `new-chat` con la lista de personas del workspace excepto el viewer (checkboxes), y el botón `Start chat`, que despacha `create-chat` con los elegidos. El comando de la paleta `new-chat-tab` sigue abriendo este prompt.
-- `Chat.tsx`: sin chat activo, `No chats yet.` y el botón `New chat`, deshabilitado cuando no hay otras personas, con el texto `Invite teammates in Team to start a chat.`. Con chat: el título es un input editable (onBlur → `set-chat-title`); se borran los menús de modelo, rama, agente y MCPs; cada mensaje propio tiene `Edit` → textarea con `Save`/`Cancel` → `edit-message`.
-- `ChatTabs.tsx`: el botón de nuevo chat despacha `new-chat-tab` sin `agentId` y queda deshabilitado en el mismo caso que el de la vista.
-
-- [ ] **Paso 5: correr**
+- [ ] **Paso 4: correr**
 
 Run: `cd frontend && npx tsc -b && npm test -- --run`
 Expected: PASS
 
-- [ ] **Paso 6: check manual** (usuario)
+- [ ] **Paso 5: check manual** (usuario)
 
-Con una segunda cuenta en el workspace (invitación de 8.2 + `go run ./cmd/seed -owner` no alcanza; ver `docs/PENDIENTES.md` §3 sobre acceso al workspace), crear un chat con ella, mandar y editar un mensaje, reiniciar y ver todo igual. Sin segunda cuenta: abrir la app no crea ningún chat (`select count(*) from threads where kind = 'chat'` no sube) y `New chat` aparece deshabilitado con el aviso.
+Con segunda cuenta: abrirla en Team, mandar y editar un mensaje, reiniciar y verlo igual. Sin segunda cuenta: abrir la app no crea chats, Team no muestra conversación con uno mismo, la columna derecha está vacía.
 
-- [ ] **Paso 7: commit**
+- [ ] **Paso 6: commit**
 
 ```bash
-git add frontend/src
-git commit -m "feat(frontend): chat entre compañeros de equipo (fase 8.3)
+git add frontend/src docs/superpowers
+git commit -m "feat(frontend): chat entre compañeros dentro de Team (fase 8.3)
 
-- el chat nuevo elige personas del workspace; thread privado sin agente
-- no se crean chats al arrancar; estados vacíos y New chat deshabilitado si no hay compañeros
-- edición de mensajes y del título; se quitan los controles de agente/modelo/rama/MCP
+- conversación 1 a 1 en el detalle del compañero; thread privado sin agente
+- se quita la vista Chat (pestañas, split, controles de agente/modelo/rama/MCP)
+- la columna derecha queda vacía hasta definir su contenido
+- no se crean chats al arrancar; edición de mensajes propios
+- spec 8.3 y plan Tarea 4 actualizados
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
@@ -1023,7 +938,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 Run: `cd frontend && grep -rn -i "prototype\|fixture\|mock\|demo\|lorem" src --include='*.ts' --include='*.tsx' | grep -v '\.test\.' | grep -v 'src/test/'`
 Expected: lista de restos. Los comentarios que explican historia (por ejemplo "the prototype cloned the entire...") se reescriben sin la palabra si ya no aportan; los textos visibles al usuario se borran o se reescriben.
 
-- [ ] **Paso 2: `CHAT_MODELS` como lista del producto** (solo si la Tarea 4 no lo borró por quedar sin uso; si lo borró, este paso no aplica y se anota en el ledger)
+- [ ] **Paso 2: `CHAT_MODELS` como lista del producto** (no aplica: la Tarea 4 lo borró; se anota en el ledger)
 
 Mover `CHAT_MODELS` de `store/workspace.tsx` a `frontend/src/lib/models.ts`:
 

@@ -28,7 +28,7 @@ creation over REST.
 
 ## Goal
 
-After this feature, each view (Tasks, TaskDetail, Team, Chat, Overview, Activity) works
+After this feature, each view (Tasks, TaskDetail, Team with its chat, Overview, Activity) works
 end to end in the desktop app against the server on Postgres: what the user creates or
 edits persists, survives an app restart and reaches a second instance live. Empty states
 are explicit. No view shows invented data.
@@ -141,25 +141,32 @@ Changed on 2026-09-23 at the user's request: chat is between people in the works
 with an agent. Agents will run as CLIs in a terminal, designed in their own phase; until
 then the chat has no agent, model, branch or MCP controls.
 
-Ops: `thread.create` (`kind: chat`, `visibility: private`, `participantIds`, no
-`agentId`), `thread.update`, `message.create`, `message.update`. The server already
-accepts a chat without a chat config and enforces that only participants see it.
+Revised the same day after the first manual check: the editor-style Chat view (tabs,
+split panes, composer toolbar) read like a coding assistant, not a team chat. Chat now
+lives in Team, as a one-to-one conversation with the selected teammate. Group chats wait
+for their own design.
 
-- New chat opens a picker of the workspace's people, excluding the viewer. Picking one or
-  more creates a private chat with them as participants.
-- A chat shows its participants' names as its title unless a title was set; the title is
-  editable (`thread.update`).
-- With no other people in the workspace, New chat is disabled and says to invite
-  teammates in Team.
-- Send messages and edit your own.
-- Booting never creates a chat. With no chats, the view shows an empty state with New
-  chat.
-- The agent, model, branch and MCP controls are removed from the chat UI.
+Ops: `thread.create` (`kind: chat`, `visibility: private`, `participantIds: [teammate]`,
+no `agentId`), `message.create`, `message.update`. The server already accepts a chat
+without a chat config and enforces that only participants see it.
 
-Manual check: with a second account in the workspace, create a chat with it, send and
-edit a message, restart and see it unchanged. Without a second account only the empty
-states and the disabled New chat are checked, and the privacy check stays deferred
-(`docs/PENDIENTES.md`, section 3).
+- The Chat view is removed: no sidebar entry, chat tabs, Split right, or palette commands
+  for new chats or asking an agent.
+- In Team, selecting another person shows the conversation with them: the private chat
+  thread whose participants are exactly the viewer and that person. Selecting yourself or
+  an agent shows no conversation.
+- The first message to someone with no conversation yet creates the thread and the
+  message in one mutation. Later messages reuse the thread.
+- Send messages and edit your own. Blank messages are not sent.
+- Booting never creates a chat.
+- The right-hand context column stays in the layout but is empty (no thread, no composer,
+  no Ask agent / Send) until its content is designed; it may become the project's file
+  explorer.
+
+Manual check: with a second account in the workspace, open them in Team, send and edit a
+message, restart and see it unchanged. Without a second account: opening the app creates
+no chat, Team shows no conversation for yourself, and the right column is empty. The
+privacy check stays deferred (`docs/PENDIENTES.md`, section 3).
 
 ### 8.4 Overview and Activity
 
@@ -173,7 +180,7 @@ Manual check: the actions from 8.1 to 8.3 appear in Activity and Overview.
 ### 8.5 Cleanup
 
 - Remove prototype leftovers no earlier corte touched: user-facing text that mentions
-  "prototype", and `CHAT_MODELS` becomes a product list defined in one place.
+  "prototype". (`CHAT_MODELS` was deleted in 8.3 with the agent chat controls.)
 - Update `docs/ROADMAP.md` (status table, fase 8 row, fase 0 no longer on `MockClient`).
 
 ## Testing

@@ -10,7 +10,7 @@ import {
 } from 'react'
 import { BootScreen } from '../components/BootScreen'
 import { client } from '../client'
-import { ComposerCtx, createComposerApi, useComposer, type ComposerApi } from './composer'
+import { ComposerCtx, createComposerApi, useComposerFocus, type ComposerApi } from './composer'
 import type { ConnectionStatus, GitFileNode } from '../client/types'
 import { applyOps } from '../domain/apply'
 import { localId, makeOp, type AnyOp, type OpAuthor } from '../domain/ops'
@@ -21,8 +21,7 @@ import { nid } from '../lib/names'
 import {
   buildChat,
   buildWorkspace,
-  fileThreadId,
-  taskThreadId,
+  directThreadId,
   visibleChatIds,
   type GitFileCache,
   type PresenceOverrides,
@@ -49,12 +48,9 @@ type Action =
   | { type: 'set-filter'; filter: TaskStatus | 'all' }
   | { type: 'set-palette'; open: boolean }
   | { type: 'set-prompt'; prompt: PromptKind | null }
-  | { type: 'set-ask'; text: string }
   | { type: 'focus-composer' }
   | { type: 'toast'; text: string }
   | { type: 'dismiss-toast'; id: string }
-  | { type: 'send-message'; body: string; as?: string; sessionId?: string }
-  | { type: 'ask-agent'; body: string; agentId?: string; sessionId?: string }
   | { type: 'create-task'; title: string }
   | { type: 'update-task'; taskId: string; patch: { title?: string; description?: string; branch?: string | null } }
   | { type: 'assign'; taskId: string; memberId: string }
@@ -69,30 +65,18 @@ type Action =
   | { type: 'accept-file'; path: string }
   | { type: 'reject-file'; path: string }
   | { type: 'set-chat-draft'; sessionId: string; text: string }
-  | { type: 'set-chat-model'; sessionId: string; model: string }
-  | { type: 'set-chat-branch'; sessionId: string; branch: string }
-  | { type: 'set-chat-agent'; sessionId: string; agentId: string }
-  | { type: 'attach-chat'; sessionId: string; kind: 'file' | 'mcp'; value: string }
-  | { type: 'detach-chat'; sessionId: string; kind: 'file' | 'mcp'; value: string }
-  | { type: 'new-chat-tab'; agentId?: string }
-  | { type: 'select-chat-tab'; id: string }
-  | { type: 'close-chat-tab'; id: string }
-  | { type: 'split-right' }
-  | { type: 'unsplit-pane'; id: string }
+  | { type: 'send-direct'; memberId: string; body: string }
+  | { type: 'edit-message'; messageId: string; body: string }
 
-/** Stable action-dispatch identity handed to composer children (`ChatComposer`,
- * `AskComposer`) so they can mutate drafts/send messages without pulling in `useDomain()`
+/** Stable action-dispatch identity handed to composer children (`DirectComposer`) so they can mutate drafts/send messages without pulling in `useDomain()`
  * (which would tie them to every Domain change, including presence). */
 export type Dispatch = (action: Action) => void
 
-export const CHAT_MODELS = ['Claude Sonnet', 'Claude Opus', 'Codex', 'Gemini 2.5 Pro']
 export const NO_WORKSPACE = 'No workspace available'
 // Accepting an invitation grants org membership only; workspace access needs backend work
 // (docs/PENDIENTES.md, "Para próximas fases").
 const JOINED_WITHOUT_WORKSPACE = 'You joined the organization, but you have no workspace access yet.'
-const MAX_SPLITS = 5
-// Stable reference so `chatsForDomain` never depends on real drafts (see its definition).
-const EMPTY_DRAFTS: Record<string, string> = {}
+const NO_HIDDEN: ReadonlySet<Id> = new Set()
 
 /** UI-only state: navigation, drafts, ephemeral chrome. None of this is in `entities.md` —
  * it lives on this device only and is never synced. Everything that IS shared data (tasks,
@@ -108,9 +92,6 @@ type UiState = {
   paletteOpen: boolean
   prompt: PromptKind | null
   toasts: Toast[]
-  activeChatId: string | null
-  splitChatIds: string[]
-  closedChatIds: Id[]
   presenceOverrides: PresenceOverrides
 }
 
@@ -124,9 +105,6 @@ const initialUi: UiState = {
   paletteOpen: false,
   prompt: null,
   toasts: [],
-  activeChatId: null,
-  splitChatIds: [],
-  closedChatIds: [],
   presenceOverrides: {},
 }
 
@@ -140,13 +118,10 @@ type Store = {
   taskFilter: TaskStatus | 'all'
   paletteOpen: boolean
   prompt: PromptKind | null
-  askDraft: string
   toasts: Toast[]
   composerFocus: number
   currentUserId: Id
   chats: ChatSession[]
-  activeChatId: string
-  splitChatIds: string[]
   currentUser: Member
   canViewAllChats: boolean
   dispatch: (action: Action) => void
@@ -156,8 +131,6 @@ type Store = {
   openMember: (id: string) => void
   openPr: (n: number) => void
   toast: (text: string) => void
-  send: (body: string) => void
-  ask: (body: string, agentId?: string) => void
   gitTree: LoadState
   reloadGitTree: () => void
   gitFiles: GitFileCache
@@ -196,8 +169,6 @@ type Domain = Pick<
   | 'openMember'
   | 'openPr'
   | 'toast'
-  | 'send'
-  | 'ask'
   | 'gitTree'
   | 'reloadGitTree'
   | 'gitFiles'
@@ -216,83 +187,11 @@ type Ui = Pick<
   | 'paletteOpen'
   | 'prompt'
   | 'toasts'
-  | 'splitChatIds'
   | 'dispatch'
-  | 'send'
-  | 'ask'
-> & {
-  // `Store.activeChatId` is resolved with a fallback to the first visible chat; the raw UI
-  // selection can still be null right after boot, before that fallback applies.
-  activeChatId: string | null
-}
+>
 
 const DomainCtx = createContext<Domain | null>(null)
 const UiCtx = createContext<Ui | null>(null)
-
-// --- thread / agent resolution ------------------------------------------------------------
-// Mirrors the old prototype's `threadOf` + `replyFor`: which conversation does a message in
-// this focus belong to, and which agent should answer an explicit "ask". Every thread id it
-// can return already exists in `entities` (every task and the project get one thread at
-// snapshot time), so this never needs to create a thread on the fly.
-
-function projectThreadId(entities: Entities): Id | undefined {
-  return Object.values(entities.threads).find((t) => t.kind === 'project')?.id
-}
-
-function resolveThreadId(
-  ui: UiState,
-  entities: Entities,
-  presence: Record<Id, Presence>,
-): Id | undefined {
-  const { focus, view } = ui
-  if (focus.type === 'chat' || view === 'chat') return ui.activeChatId ?? undefined
-  if (focus.type === 'task') return taskThreadId(focus.id)
-  if (focus.type === 'pr') {
-    const pr = Object.values(entities.pullRequests).find((p) => p.number === focus.number)
-    return pr?.taskId ? taskThreadId(pr.taskId) : projectThreadId(entities)
-  }
-  if (focus.type === 'member') {
-    const taskId = presence[focus.id]?.currentTaskId
-    return taskId ? taskThreadId(taskId) : projectThreadId(entities)
-  }
-  if (focus.type === 'file') {
-    const taskId = Object.entries(entities.filesByTask).find(([, paths]) => paths.includes(focus.path))?.[0]
-    return taskId ? taskThreadId(taskId) : projectThreadId(entities)
-  }
-  return projectThreadId(entities)
-}
-
-function resolveAgentId(
-  explicit: Id | undefined,
-  ui: UiState,
-  entities: Entities,
-  presence: Record<Id, Presence>,
-): Id | undefined {
-  if (explicit) return explicit
-  if (ui.focus.type === 'chat' || ui.view === 'chat') {
-    const config = ui.activeChatId ? entities.chatConfigs[ui.activeChatId] : undefined
-    if (config) return config.agentId
-  }
-  if (ui.focus.type === 'member' && entities.agents[ui.focus.id]) return ui.focus.id
-  if (ui.focus.type === 'task') {
-    const agentAssignee = (entities.assigneesByTask[ui.focus.id] ?? []).find((a) => entities.agents[a.actorId])
-    if (agentAssignee) return agentAssignee.actorId
-  }
-  if (ui.focus.type === 'file') {
-    const noteThreadId = fileThreadId(ui.focus.path)
-    const authorId = (entities.messageIdsByThread[noteThreadId] ?? [])
-      .map((id) => entities.messages[id])
-      .find((m) => m && entities.agents[m.authorId])?.authorId
-    if (authorId) return authorId
-  }
-  const working = Object.values(presence).find((p) => p.state === 'working' && entities.agents[p.actorId])
-  if (working) return working.actorId
-  return Object.keys(entities.agents)[0]
-}
-
-function isParticipant(entities: Entities, threadId: Id, actorId: Id): boolean {
-  return (entities.participantsByThread[threadId] ?? []).some((p) => p.actorId === actorId)
-}
 
 /** A stable function identity that always calls the *latest* `fn` passed in on the most
  * recent render. `dispatch`/`send`/`ask` read `ui`/`entities` directly (not only through
@@ -472,31 +371,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     })
   }, [ui.focus, ui.taskId, ui.filePath, currentUserId])
 
-  // --- keep the active/split chat tabs pointed at threads the viewer can still see -------
+  // --- chats the viewer can see (Team shows the one-to-one conversation) -----------------
   const viewer = useMemo(
     () => (currentUserId ? viewerFor(entities, currentUserId) : null),
     [entities, currentUserId],
   )
   const visibleIds = useMemo(
-    () => (viewer ? visibleChatIds(entities, viewer, new Set(ui.closedChatIds)) : []),
-    [entities, viewer, ui.closedChatIds],
+    () => (viewer ? visibleChatIds(entities, viewer, NO_HIDDEN) : []),
+    [entities, viewer],
   )
-
-  useEffect(() => {
-    if (boot.status !== 'ready' || !currentUserId) return
-    if (visibleIds.length === 0) {
-      newChatTab()
-      return
-    }
-    setUi((prev) => {
-      const activeChatId = visibleIds.includes(prev.activeChatId ?? '') ? prev.activeChatId : visibleIds[0]
-      const splitChatIds = prev.splitChatIds.filter((id) => visibleIds.includes(id))
-      const nextSplit = splitChatIds.length > 0 ? splitChatIds : [activeChatId!]
-      if (activeChatId === prev.activeChatId && nextSplit.join() === prev.splitChatIds.join()) return prev
-      return { ...prev, activeChatId, splitChatIds: nextSplit }
-    })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [boot.status, currentUserId, visibleIds.join('|')])
 
   // --- op plumbing -------------------------------------------------------------------------
 
@@ -518,15 +401,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     () => buildWorkspace(entities, presence, ui.presenceOverrides, { tree: gitTree, files: gitFiles }),
     [entities, presence, ui.presenceOverrides, gitTree, gitFiles],
   )
-  // Built with a stable, empty draft map so this does not change when ComposerContext's
-  // drafts change -- that is exactly what keeps `DomainContext` (and `useDomain()` callers
-  // like Sidebar/Overview) from re-rendering on every keystroke in a composer.
-  // `useWorkspace()` reattaches real drafts from ComposerContext for consumers that need
-  // them (ChatTabs and other `useWorkspace()` callers). `Chat` and `ContextPanel` read
-  // drafts via `useChatDraft` / `useAskDraft` instead.
+  // Drafts are not part of a chat: composers read them via `useChatDraft`, so a keystroke
+  // never changes `DomainContext` (and never re-renders `useDomain()` callers).
   const chatsForDomain = useMemo(
-    () => visibleIds.map((id) => buildChat(entities, id, EMPTY_DRAFTS)).filter((c): c is ChatSession => Boolean(c)),
-    [visibleIds, entities],
+    () => visibleIds.map((id) => buildChat(entities, id, currentUserId ?? '')).filter((c): c is ChatSession => Boolean(c)),
+    [visibleIds, entities, currentUserId],
   )
   const currentUser = useMemo(
     () => workspace.members.find((m) => m.id === currentUserId) ?? workspace.members[0],
@@ -543,7 +422,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       let focus: Focus = { type: 'project' }
       if (view === 'team') focus = { type: 'member', id: memberId ?? currentUserId ?? '' }
       if (view === 'project' && prev.filePath) focus = { type: 'file', path: prev.filePath }
-      if (view === 'chat') focus = { type: 'chat' }
       return {
         ...prev,
         view,
@@ -601,60 +479,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  // --- messaging --------------------------------------------------------------------------
-
-  function send(body: string) {
-    if (ui.focus.type === 'chat' || ui.view === 'chat') {
-      const sessionId = ui.activeChatId
-      if (!sessionId) return
-      mutate([makeOp(author(), 'message.create', localId('msg'), { threadId: sessionId, body })])
-      composerApi.setAskDraft('')
-      return
-    }
-    const threadId = resolveThreadId(ui, entities, presence)
-    if (!threadId) return
-    mutate([makeOp(author(), 'message.create', localId('msg'), { threadId, body })])
-    composerApi.setAskDraft('')
-  }
-
-  function ask(body: string, agentId?: string) {
-    const inChat = ui.focus.type === 'chat' || ui.view === 'chat'
-    const threadId = inChat ? ui.activeChatId ?? undefined : resolveThreadId(ui, entities, presence)
-    if (!threadId) return
-    const targetAgent = resolveAgentId(agentId, ui, entities, presence)
-    const ops: AnyOp[] = []
-    if (targetAgent && !isParticipant(entities, threadId, targetAgent)) {
-      ops.push(makeOp(author(), 'thread.participant.add', threadId, { actorId: targetAgent, actorKind: 'agent' }))
-    }
-    ops.push(makeOp(author(), 'message.create', localId('msg'), { threadId, body }))
-    mutate(ops)
-    composerApi.setAskDraft('')
-    setUi((prev) => ({ ...prev, prompt: null }))
-  }
-
-  // --- generic dispatch for everything else ----------------------------------------------
-
-  function newChatTab(agentId?: string) {
-    const id = localId('thread')
-    const chosenAgent = resolveAgentId(agentId, ui, entities, presence)
-    mutate([
-      makeOp(author(), 'thread.create', id, {
-        kind: 'chat',
-        visibility: 'private',
-        agentId: chosenAgent,
-        model: CHAT_MODELS[0],
-        branch: entities.workspace.defaultBranch,
-      }),
-    ])
-    setUi((prev) => ({
-      ...prev,
-      view: 'chat',
-      focus: { type: 'chat' },
-      activeChatId: id,
-      splitChatIds: prev.splitChatIds.length > 1 ? prev.splitChatIds : [id],
-    }))
-  }
-
   function dispatch(action: Action) {
     switch (action.type) {
       case 'set-view':
@@ -684,9 +508,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       case 'set-prompt':
         setUi((prev) => ({ ...prev, prompt: action.prompt, paletteOpen: false }))
         return
-      case 'set-ask':
-        composerApi.setAskDraft(action.text)
-        return
       case 'focus-composer':
         composerApi.bumpComposerFocus()
         setUi((prev) => ({ ...prev, prompt: null, paletteOpen: false }))
@@ -696,12 +517,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         return
       case 'dismiss-toast':
         setUi((prev) => ({ ...prev, toasts: prev.toasts.filter((t) => t.id !== action.id) }))
-        return
-      case 'send-message':
-        send(action.body)
-        return
-      case 'ask-agent':
-        ask(action.body, action.agentId)
         return
       case 'create-task': {
         const title = action.title.trim()
@@ -798,69 +613,24 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       case 'set-chat-draft':
         composerApi.setChatDraft(action.sessionId, action.text)
         return
-      case 'set-chat-model':
-        mutate([makeOp(author(), 'thread.config.update', action.sessionId, { model: action.model })])
-        return
-      case 'set-chat-branch':
-        mutate([makeOp(author(), 'thread.config.update', action.sessionId, { branch: action.branch })])
-        return
-      case 'set-chat-agent': {
+      case 'send-direct': {
+        const body = action.body.trim()
+        if (!body || !currentUserId || action.memberId === currentUserId) return
         const ops: AnyOp[] = []
-        if (!isParticipant(entities, action.sessionId, action.agentId)) {
-          ops.push(makeOp(author(), 'thread.participant.add', action.sessionId, { actorId: action.agentId, actorKind: 'agent' }))
+        let threadId = directThreadId(entities, currentUserId, action.memberId)
+        if (!threadId) {
+          threadId = localId('thread')
+          ops.push(makeOp(author(), 'thread.create', threadId, { kind: 'chat', visibility: 'private', participantIds: [action.memberId] }))
         }
-        ops.push(makeOp(author(), 'thread.config.update', action.sessionId, { agentId: action.agentId }))
+        ops.push(makeOp(author(), 'message.create', localId('msg'), { threadId, body }))
         mutate(ops)
+        composerApi.setChatDraft(action.memberId, '')
         return
       }
-      case 'attach-chat':
-        mutate([makeOp(author(), 'thread.context.add', action.sessionId, { kind: action.kind, value: action.value })])
-        return
-      case 'detach-chat':
-        mutate([makeOp(author(), 'thread.context.remove', action.sessionId, { kind: action.kind, value: action.value })])
-        return
-      case 'new-chat-tab':
-        newChatTab(action.agentId)
-        return
-      case 'select-chat-tab': {
-        if (!visibleIds.includes(action.id)) return
-        setUi((prev) => {
-          const inSplit = prev.splitChatIds.includes(action.id)
-          const splitChatIds =
-            prev.splitChatIds.length <= 1
-              ? [action.id]
-              : inSplit
-                ? prev.splitChatIds
-                : prev.splitChatIds.map((id, i) => (id === prev.activeChatId || i === 0 ? action.id : id))
-          return { ...prev, activeChatId: action.id, splitChatIds: [...new Set(splitChatIds)] }
-        })
-        return
-      }
-      case 'close-chat-tab': {
-        const owner = (entities.participantsByThread[action.id] ?? []).find((p) => p.role === 'owner')
-        if (!owner || owner.actorId !== currentUserId) return
-        setUi((prev) => ({ ...prev, closedChatIds: [...prev.closedChatIds, action.id] }))
-        return
-      }
-      case 'split-right': {
-        if (ui.splitChatIds.length >= MAX_SPLITS) {
-          toast('Split is limited to 5 agents')
-          return
-        }
-        const unused = visibleIds.find((id) => !ui.splitChatIds.includes(id))
-        if (unused) {
-          setUi((prev) => ({ ...prev, activeChatId: unused, splitChatIds: [...prev.splitChatIds, unused], view: 'chat', focus: { type: 'chat' } }))
-        } else {
-          newChatTab()
-        }
-        return
-      }
-      case 'unsplit-pane': {
-        setUi((prev) => {
-          const splitChatIds = prev.splitChatIds.filter((id) => id !== action.id)
-          const next = splitChatIds.length > 0 ? splitChatIds : [prev.activeChatId ?? action.id]
-          return { ...prev, splitChatIds: next, activeChatId: next.includes(prev.activeChatId ?? '') ? prev.activeChatId : next[0] }
-        })
+      case 'edit-message': {
+        const body = action.body.trim()
+        if (!body) return
+        mutate([makeOp(author(), 'message.update', action.messageId, { body })])
         return
       }
     }
@@ -870,8 +640,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   // `useStableCallback` ref, so `domainValue` can list the identities as deps without
   // going stale or re-including `ui` wholesale.
   const stableDispatch = useStableCallback(dispatch)
-  const stableSend = useStableCallback(send)
-  const stableAsk = useStableCallback(ask)
 
   const domainValue = useMemo<Domain | null>(() => {
     if (boot.status !== 'ready' || !currentUserId || !currentUser) return null
@@ -893,8 +661,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       openMember,
       openPr,
       toast,
-      send: stableSend,
-      ask: stableAsk,
       gitTree: gitTreeState,
       reloadGitTree,
       gitFiles,
@@ -917,8 +683,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     gitFiles,
     reloadGitFile,
     stableDispatch,
-    stableSend,
-    stableAsk,
     openView,
     openTask,
     openFile,
@@ -943,13 +707,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       paletteOpen: ui.paletteOpen,
       prompt: ui.prompt,
       toasts: ui.toasts,
-      activeChatId: ui.activeChatId,
-      splitChatIds: ui.splitChatIds,
       dispatch: stableDispatch,
-      send: stableSend,
-      ask: stableAsk,
     }
-  }, [boot.status, currentUserId, Boolean(currentUser), ui, stableDispatch, stableSend, stableAsk])
+  }, [boot.status, currentUserId, Boolean(currentUser), ui, stableDispatch])
 
   if (!domainValue || !uiValue) {
     const screen: Exclude<LoadState, { status: 'ready' }> =
@@ -987,7 +747,6 @@ function activityLabel(focus: Focus): string {
   if (focus.type === 'file') return `Viewing ${focus.path.split('/').pop()}`
   if (focus.type === 'member') return 'Viewing a teammate'
   if (focus.type === 'pr') return `Viewing PR #${focus.number}`
-  if (focus.type === 'chat') return 'In chat'
   return 'Viewing the project'
 }
 
@@ -1006,17 +765,10 @@ export function useUi(): Ui {
 }
 
 /** Domain + UI merged: the full `Store` shape remaining `useWorkspace()` callers still read.
- * Reattaches real chat drafts from ComposerContext onto `Domain.chats` (built with an empty
- * draft map, see `chatsForDomain`) so `ChatTabs` and overlays keep seeing live drafts.
  * `App` no longer uses this merge (7.8); it calls `useDomain()` + `useUi()` only. */
 export function useWorkspace(): Store {
   const domain = useDomain()
   const ui = useUi()
-  const composer = useComposer()
-  const chats = useMemo(
-    () => domain.chats.map((c) => ({ ...c, draft: composer.chatDrafts[c.id] ?? c.draft })),
-    [domain.chats, composer.chatDrafts],
-  )
   return {
     ...domain,
     taskId: ui.taskId,
@@ -1026,57 +778,7 @@ export function useWorkspace(): Store {
     taskFilter: ui.taskFilter,
     paletteOpen: ui.paletteOpen,
     prompt: ui.prompt,
-    askDraft: composer.askDraft,
     toasts: ui.toasts,
-    composerFocus: composer.composerFocus,
-    splitChatIds: ui.splitChatIds,
-    chats,
-    activeChatId: ui.activeChatId ?? chats[0]?.id ?? '',
+    composerFocus: useComposerFocus(),
   }
-}
-
-function taskById(ws: Workspace, id: string) {
-  return ws.tasks.find((t) => t.id === id)
-}
-
-function memberById(ws: Workspace, id: string) {
-  return ws.members.find((m) => m.id === id)
-}
-
-export function messagesFor(state: Pick<Store, 'focus' | 'workspace' | 'view' | 'chats' | 'activeChatId'>) {
-  const { focus, workspace, view, chats, activeChatId } = state
-  if (focus.type === 'chat' || view === 'chat') {
-    return chats.find((c) => c.id === activeChatId)?.messages ?? []
-  }
-  if (focus.type === 'task') {
-    return taskById(workspace, focus.id)?.conversation ?? []
-  }
-  if (focus.type === 'pr') {
-    const pr = workspace.pullRequests.find((p) => p.number === focus.number)
-    if (pr?.taskId) return taskById(workspace, pr.taskId)?.conversation ?? []
-  }
-  if (focus.type === 'member') {
-    const member = memberById(workspace, focus.id)
-    if (member?.currentTaskId) {
-      return taskById(workspace, member.currentTaskId)?.conversation ?? workspace.projectThread
-    }
-  }
-  if (focus.type === 'file') {
-    const task = workspace.tasks.find((t) => t.files.includes(focus.path))
-    if (task) return task.conversation
-  }
-  return workspace.projectThread
-}
-
-export function focusTitle(state: Pick<Store, 'focus' | 'workspace'>): string {
-  const { focus, workspace } = state
-  if (focus.type === 'task') return taskById(workspace, focus.id)?.title ?? 'Task'
-  if (focus.type === 'file') return focus.path.split('/').pop() ?? focus.path
-  if (focus.type === 'member') {
-    const member = memberById(workspace, focus.id)
-    return member ? member.name : 'Teammate'
-  }
-  if (focus.type === 'pr') return `PR #${focus.number}`
-  if (focus.type === 'chat') return 'New Chat'
-  return workspace.name
 }

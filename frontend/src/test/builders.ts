@@ -62,16 +62,6 @@ export function thread(id: string, kind: Thread['kind'], createdBy = 'user-1'): 
   return { id, workspaceId: 'ws-1', kind, subjectId: null, title: null, visibility: 'private', createdBy, createdAt: at }
 }
 
-/** Snapshot overrides with private chats owned by user-1, each bound to agent-1. */
-export function chats(...ids: string[]): Partial<SnapshotDTO> {
-  return {
-    agents: [agent('agent-1')],
-    threads: ids.map((id) => thread(id, 'chat')),
-    threadParticipants: ids.map((id) => ({ threadId: id, actorId: 'user-1', actorKind: 'user' as const, role: 'owner' as const })),
-    chatConfigs: ids.map((id) => ({ threadId: id, agentId: 'agent-1', model: 'Claude Sonnet', branch: 'main' })),
-  }
-}
-
 export function task(id: string, overrides: Partial<Task> = {}): Task {
   return { id, workspaceId: 'ws-1', seq: 1, title: id, description: '', status: 'backlog', progress: 0, branch: null, createdBy: 'user-1', createdAt: at, updatedAt: at, ...overrides }
 }

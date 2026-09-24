@@ -1,14 +1,17 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { memo, useEffect, useRef, useState, type FormEvent } from 'react'
 import { client } from '../client'
 import { ApiError, type OrgMember } from '../client/types'
 import type { OrgRole } from '../domain/types'
 import { isOnline } from '../lib/privacy'
-import { displayName, memberCaption } from '../lib/names'
-import { useWorkspace } from '../store/workspace'
+import { displayName, memberCaption, relativeTime } from '../lib/names'
+import { useChatDraft, useComposerFocus } from '../store/composer'
+import { isDirectBetween } from '../store/selectors'
+import { useUi, useWorkspace } from '../store/workspace'
 import { Avatar, Bar, Presence } from '../components/ui'
+import type { Member, Message } from '../types'
 
 export function Team() {
-  const { workspace, memberId, openMember, openTask, openFile, dispatch, orgId, orgRole, toast } = useWorkspace()
+  const { workspace, memberId, openMember, openTask, openFile, dispatch, orgId, orgRole, toast, chats, currentUserId } = useWorkspace()
   const canAdmin = orgRole === 'owner' || orgRole === 'admin'
   const [roles, setRoles] = useState<Record<string, OrgRole>>({})
   useEffect(() => {
@@ -30,6 +33,10 @@ export function Team() {
     ? workspace.tasks.find((t) => t.id === selected.currentTaskId)
     : undefined
   const liveCount = workspace.members.filter((m) => isOnline(m.state)).length
+  const canChat = selected?.kind === 'human' && selected.id !== currentUserId
+  const conversation = canChat
+    ? chats.find((c) => isDirectBetween(c.participantIds, currentUserId, selected.id))
+    : undefined
 
   return (
     <div className="team-layout">
@@ -130,48 +137,147 @@ export function Team() {
           </div>
 
           {selected.kind === 'agent' && <p className="mute">Agent runs arrive in phase 6.</p>}
-          {selected.kind === 'agent' && (
+          {selected.kind === 'agent' && selected.files?.[0] && (
             <div className="actions">
               <button
-                className="btn"
+                className="btn primary"
                 type="button"
-                onClick={() => dispatch({ type: 'focus-composer' })}
+                onClick={() => dispatch({ type: 'review-file', path: selected.files![0] })}
               >
-                Ask
+                Review changes
               </button>
-              {selected.files?.[0] && (
-                <button
-                  className="btn primary"
-                  type="button"
-                  onClick={() => dispatch({ type: 'review-file', path: selected.files![0] })}
-                >
-                  Review changes
-                </button>
-              )}
             </div>
           )}
 
-          {selected.kind === 'human' && (
+          {selected.kind === 'human' && task && (
             <div className="actions">
-              <button
-                className="btn"
-                type="button"
-                onClick={() => dispatch({ type: 'focus-composer' })}
-              >
-                Message
+              <button className="btn" type="button" onClick={() => openTask(task.id)}>
+                Open task
               </button>
-              {task && (
-                <button className="btn" type="button" onClick={() => openTask(task.id)}>
-                  Open task
-                </button>
-              )}
             </div>
+          )}
+
+          {canChat && (
+            <section className="direct-chat">
+              <h2>Messages</h2>
+              <div className="direct-thread">
+                {(conversation?.messages ?? []).length === 0 && (
+                  <div className="empty">No messages with {selected.name} yet.</div>
+                )}
+                {conversation?.messages.map((msg) => (
+                  <DirectMessage
+                    key={msg.id}
+                    message={msg}
+                    author={workspace.members.find((m) => m.id === msg.authorId)}
+                    mine={msg.authorId === currentUserId}
+                  />
+                ))}
+              </div>
+              <DirectComposer memberId={selected.id} name={selected.name} />
+            </section>
           )}
         </div>
       )}
     </div>
   )
 }
+
+function DirectMessage({ message, author, mine }: { message: Message; author?: Member; mine: boolean }) {
+  const { dispatch } = useUi()
+  const [editing, setEditing] = useState(false)
+  const [body, setBody] = useState(message.body)
+
+  return (
+    <article className={`chat-msg${mine ? ' mine' : ''}`}>
+      {author && <Avatar member={author} />}
+      <div>
+        <b>{author ? displayName(author) : message.authorId}</b>
+        <time>{relativeTime(message.at)}</time>
+        {editing ? (
+          <form
+            className="chat-edit"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!body.trim()) return
+              dispatch({ type: 'edit-message', messageId: message.id, body })
+              setEditing(false)
+            }}
+          >
+            <textarea autoFocus value={body} onChange={(e) => setBody(e.target.value)} />
+            <div className="composer-row">
+              <button className="btn" type="button" onClick={() => setEditing(false)}>
+                Cancel
+              </button>
+              <button className="btn primary" type="submit">
+                Save
+              </button>
+            </div>
+          </form>
+        ) : (
+          <p>{message.body}</p>
+        )}
+        {mine && !editing && (
+          <button
+            className="chat-edit-btn"
+            type="button"
+            onClick={() => {
+              setBody(message.body)
+              setEditing(true)
+            }}
+          >
+            Edit
+          </button>
+        )}
+      </div>
+    </article>
+  )
+}
+
+/** Memoized with primitive props and reading only `useUi()` + its own draft, so presence
+ * ticks and other drafts never re-render it (7.7/7.8 composer isolation). */
+export const directComposerRenderCount = { current: 0 }
+
+const DirectComposer = memo(function DirectComposer({ memberId, name }: { memberId: string; name: string }) {
+  directComposerRenderCount.current += 1
+  const draft = useChatDraft(memberId)
+  const composerFocus = useComposerFocus()
+  const { dispatch } = useUi()
+  const ref = useRef<HTMLTextAreaElement>(null)
+
+  useEffect(() => {
+    if (composerFocus > 0) ref.current?.focus()
+  }, [composerFocus])
+
+  return (
+    <form
+      className="composer"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!draft.trim()) return
+        dispatch({ type: 'send-direct', memberId, body: draft })
+      }}
+    >
+      <textarea
+        ref={ref}
+        value={draft}
+        placeholder={`Message ${name}`}
+        onChange={(e) => dispatch({ type: 'set-chat-draft', sessionId: memberId, text: e.target.value })}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault()
+            e.currentTarget.form?.requestSubmit()
+          }
+        }}
+      />
+      <div className="composer-row">
+        <span />
+        <button className="btn primary" type="submit">
+          Send
+        </button>
+      </div>
+    </form>
+  )
+})
 
 function errorText(err: unknown): string {
   return err instanceof ApiError || err instanceof Error ? err.message : 'That did not go through'

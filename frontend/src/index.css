@@ -247,10 +247,6 @@ button:focus-visible {
   min-height: 0;
 }
 
-.body.chat-wide {
-  grid-template-columns: var(--sidebar) 1fr;
-}
-
 .sidebar {
   display: flex;
   flex-direction: column;
@@ -1076,110 +1072,17 @@ button:focus-visible {
   color: var(--brass);
 }
 
-.chat-tabs {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-  overflow-x: auto;
+.direct-chat {
+  margin-top: 22px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
 }
 
-.chat-tab {
-  display: flex;
-  align-items: center;
-  border-radius: 6px;
-  color: var(--text-2);
-}
-
-.chat-tab > button:first-child {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 6px 0 8px;
-  white-space: nowrap;
-}
-
-.chat-tab.on {
-  background: var(--bg-2);
-  color: var(--text);
-}
-
-.chat-tab.split:not(.on) {
-  box-shadow: inset 0 -1px 0 var(--brass-2);
-}
-
-.chat-tab.add {
-  width: 26px;
-  height: 26px;
-  justify-content: center;
-  padding: 0;
-}
-
-.tab-people {
-  display: flex;
-  gap: 2px;
-}
-
-.tab-people i {
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--bg-3);
-  color: var(--text-2);
-  font-size: 8px;
-  font-style: normal;
-  font-weight: 700;
-  display: grid;
-  place-items: center;
-}
-
-.tab-x {
-  color: var(--text-3);
-  padding: 0 2px;
-}
-
-.tab-x:hover { color: var(--text); }
-
-.chat-split {
-  display: grid;
-  height: 100%;
-  min-height: 0;
-}
-
-.chat-pane {
-  min-width: 0;
-  min-height: 0;
-  display: grid;
-  grid-template-rows: 1fr auto;
-  border-left: 1px solid var(--line);
-}
-
-.chat-pane:first-child {
-  border-left: 0;
-}
-
-.chat-pane.is-empty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.chat-pane.is-empty .chat-thread {
-  display: none;
-}
-
-.chat-pane.is-empty .chat-composer {
-  border-top: 0;
-  padding: 0 8px;
-}
-
-.chat-thread {
-  overflow: auto;
-  padding: 22px 24px;
+.direct-thread {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  margin: 12px 0 14px;
 }
 
 .chat-msg {
@@ -1209,123 +1112,21 @@ button:focus-visible {
   color: var(--text);
 }
 
-.chat-composer {
-  width: min(640px, calc(100% - 36px));
-  padding: 16px 18px 18px;
-  border-top: 1px solid var(--line);
-  justify-self: center;
-}
-
-.chat-label {
-  margin: 0 0 10px;
-  text-align: center;
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
-
-.chat-composer textarea {
+.chat-edit textarea {
   width: 100%;
-  min-height: 88px;
-  resize: none;
-  padding: 10px 12px;
-  font-size: 14px;
+  min-height: 60px;
+  resize: vertical;
+  margin-top: 4px;
 }
 
-.chat-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-top: 8px;
-}
-
-.chat-tools {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  flex-wrap: wrap;
-}
-
-.chat-tool {
-  position: relative;
-}
-
-.tool-btn,
-.git-mark {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  height: 24px;
-  padding: 0 7px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  color: var(--text-2);
-  background: var(--bg-2);
-  font-size: 12px;
-}
-
-.tool-btn:hover,
-.tool-btn.on,
-.git-mark:hover {
-  color: var(--text);
-  border-color: var(--line-2);
-}
-
-.tool-btn.compact {
-  width: 24px;
-  padding: 0;
-  justify-content: center;
-}
-
-.tool-menu {
-  position: absolute;
-  left: 0;
-  bottom: calc(100% + 6px);
-  min-width: 196px;
-  max-height: 240px;
-  overflow: auto;
-  background: var(--bg-1);
-  border: 1px solid var(--line-2);
-  border-radius: 8px;
-  padding: 4px;
-  z-index: 8;
-}
-
-.tool-menu button {
-  display: block;
-  width: 100%;
-  text-align: left;
-  padding: 6px 8px;
-  border-radius: 5px;
-  color: var(--text-2);
-}
-
-.tool-menu button:hover {
-  background: var(--bg-3);
-  color: var(--text);
-}
-
-.wheel {
-  width: 16px;
-  height: 16px;
-}
-
-.wheel circle {
-  fill: none;
-  stroke: var(--line-2);
-  stroke-width: 2;
-}
-
-.wheel .used {
-  stroke: var(--brass);
-  transform: rotate(-90deg);
-  transform-origin: 8px 8px;
-}
-
-.git-mark {
+.chat-edit-btn {
+  margin-top: 2px;
   color: var(--text-3);
+  font-size: 11px;
+}
+
+.chat-edit-btn:hover {
+  color: var(--text);
 }
 
 @media (prefers-reduced-motion: reduce) {

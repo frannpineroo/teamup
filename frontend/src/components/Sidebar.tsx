@@ -4,7 +4,6 @@ import type { View } from '../types'
 
 const NAV: { id: View; label: string }[] = [
   { id: 'overview', label: 'Overview' },
-  { id: 'chat', label: 'New Chat' },
   { id: 'tasks', label: 'Tasks' },
   { id: 'project', label: 'Project' },
   { id: 'team', label: 'Team' },

@@ -165,29 +165,35 @@ export function visibleChatIds(entities: Entities, viewer: Viewer, hiddenIds: Re
     .map((t) => t.id)
 }
 
-export function buildChat(entities: Entities, threadId: Id, drafts: Record<Id, string>): ChatSession | undefined {
+export function buildChat(entities: Entities, threadId: Id, viewerId: Id): ChatSession | undefined {
   const thread = entities.threads[threadId]
-  const config = entities.chatConfigs[threadId]
-  if (!thread || thread.kind !== 'chat' || !config) return undefined
+  if (!thread || thread.kind !== 'chat') return undefined
   const participants = entities.participantsByThread[threadId] ?? []
-  const owner = participants.find((p) => p.role === 'owner')
-  const contexts = entities.contextsByThread[threadId] ?? []
+  const others = participants
+    .filter((p) => p.actorId !== viewerId)
+    .map((p) => entities.users[p.actorId]?.name ?? entities.agents[p.actorId]?.name)
+    .filter((name): name is string => Boolean(name))
 
   return {
     id: thread.id,
-    title: thread.title ?? 'New Chat',
-    agentId: config.agentId,
-    model: config.model,
-    branch: config.branch,
-    draft: drafts[thread.id] ?? '',
+    title: thread.title ?? (others.length > 0 ? others.join(', ') : 'New Chat'),
     messages: threadMessages(entities, threadId),
-    files: contexts.filter((c) => c.kind === 'file').map((c) => c.value),
-    mcps: contexts.filter((c) => c.kind === 'mcp').map((c) => c.value),
-    ownerId: owner?.actorId ?? thread.createdBy,
-    watcherIds: participants
-      .filter((p) => p.role === 'watcher' && p.actorId !== config.agentId)
-      .map((p) => p.actorId),
+    participantIds: participants.map((p) => p.actorId),
   }
+}
+
+/** True when `participantIds` are exactly `a` and `b`: a one-to-one chat, not a group. */
+export function isDirectBetween(participantIds: Id[], a: Id, b: Id): boolean {
+  return participantIds.length === 2 && participantIds.includes(a) && participantIds.includes(b)
+}
+
+/** The one-to-one conversation: the chat thread whose participants are exactly the viewer
+ * and `memberId`. A group chat that includes both is not it. */
+export function directThreadId(entities: Entities, viewerId: Id, memberId: Id): Id | undefined {
+  return Object.values(entities.threads)
+    .filter((t) => t.kind === 'chat')
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    .find((t) => isDirectBetween((entities.participantsByThread[t.id] ?? []).map((p) => p.actorId), viewerId, memberId))?.id
 }
 
 /** `usedByTaskIds` / `modifierId` / `pr` / `agentNote` are product-level annotations the

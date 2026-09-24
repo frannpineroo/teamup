@@ -1,13 +1,11 @@
 import { memo } from 'react'
 import type { ConnectionStatus } from './client/types'
-import { ChatTabs } from './components/ChatTabs'
 import { ContextPanel } from './components/ContextPanel'
 import { Overlays } from './components/Overlays'
 import { Sidebar } from './components/Sidebar'
 import { displayName } from './lib/names'
 import { useDomain, useUi } from './store/workspace'
 import { Activity } from './views/Activity'
-import { Chat } from './views/Chat'
 import { Overview } from './views/Overview'
 import { Project } from './views/Project'
 import { Tasks } from './views/Tasks'
@@ -22,18 +20,16 @@ const CONNECTION_LABEL: Record<ConnectionStatus, string> = {
 }
 
 // Keep the exported functions callable for 7.6/7.7 probes (`Sidebar()`, `Overview()`,
-// `Chat()`, `ContextPanel()`). Wrap at App so a presence-driven App re-render does not
-// mint new host element identities (protects the 7.7 composer slot).
+// `ContextPanel()`). Wrap at App so a presence-driven App re-render does not mint new host
+// element identities.
 const MemoSidebar = memo(Sidebar)
 const MemoOverview = memo(Overview)
-const MemoChat = memo(Chat)
 const MemoContextPanel = memo(ContextPanel)
 const MemoTasks = memo(Tasks)
 const MemoProject = memo(Project)
 const MemoTeam = memo(Team)
 const MemoActivity = memo(Activity)
 const MemoOverlays = memo(Overlays)
-const MemoChatTabs = memo(ChatTabs)
 
 export default function App() {
   const { view, workspace, openView, currentUser, dispatch, connection } = useDomain()
@@ -62,29 +58,25 @@ export default function App() {
           </span>
           <strong>teamup</strong>
         </div>
-        {view === 'chat' ? (
-          <MemoChatTabs />
-        ) : (
-          <nav className="crumbs">
-            <button type="button" onClick={() => openView('overview')}>
-              {workspace.name}
-            </button>
-            {view !== 'overview' && (
-              <>
-                <span className="sep">/</span>
-                <button type="button" className={crumb ? '' : 'here'} onClick={() => openView(view)}>
-                  {label(view)}
-                </button>
-              </>
-            )}
-            {crumb && (
-              <>
-                <span className="sep">/</span>
-                <span className="here">{crumb}</span>
-              </>
-            )}
-          </nav>
-        )}
+        <nav className="crumbs">
+          <button type="button" onClick={() => openView('overview')}>
+            {workspace.name}
+          </button>
+          {view !== 'overview' && (
+            <>
+              <span className="sep">/</span>
+              <button type="button" className={crumb ? '' : 'here'} onClick={() => openView(view)}>
+                {label(view)}
+              </button>
+            </>
+          )}
+          {crumb && (
+            <>
+              <span className="sep">/</span>
+              <span className="here">{crumb}</span>
+            </>
+          )}
+        </nav>
         <div className="title-actions">
           <span
             className={`connection-chip connection-chip-${connection}`}
@@ -94,15 +86,6 @@ export default function App() {
             <i className="connection-dot" aria-hidden />
             {CONNECTION_LABEL[connection]}
           </span>
-          {view === 'chat' && (
-            <button
-              className="kbd-btn"
-              type="button"
-              onClick={() => dispatch({ type: 'split-right' })}
-            >
-              Split right
-            </button>
-          )}
           <button
             className="kbd-btn"
             type="button"
@@ -117,17 +100,16 @@ export default function App() {
           </div>
         </div>
       </header>
-      <div className={`body${view === 'chat' ? ' chat-wide' : ''}`}>
+      <div className="body">
         <MemoSidebar />
         <main className="main">
           {view === 'overview' && <MemoOverview />}
-          {view === 'chat' && <MemoChat />}
           {view === 'tasks' && <MemoTasks />}
           {view === 'project' && <MemoProject />}
           {view === 'team' && <MemoTeam />}
           {view === 'activity' && <MemoActivity />}
         </main>
-        {view !== 'chat' && <MemoContextPanel />}
+        <MemoContextPanel />
       </div>
       <MemoOverlays />
     </div>
@@ -135,7 +117,6 @@ export default function App() {
 }
 
 function label(view: string) {
-  if (view === 'chat') return 'New Chat'
   if (view === 'tasks') return 'Tasks'
   if (view === 'project') return 'Project'
   if (view === 'team') return 'Team'

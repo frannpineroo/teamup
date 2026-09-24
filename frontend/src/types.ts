@@ -1,4 +1,4 @@
-export type View = 'overview' | 'chat' | 'tasks' | 'project' | 'team' | 'activity'
+export type View = 'overview' | 'tasks' | 'project' | 'team' | 'activity'
 
 export type MemberKind = 'human' | 'agent'
 
@@ -19,7 +19,6 @@ export type PromptKind =
   | 'assign-person'
   | 'assign-agent'
   | 'start-agent'
-  | 'ask-agent'
   | 'message'
   | 'switch-project'
 
@@ -29,7 +28,6 @@ export type Focus =
   | { type: 'file'; path: string }
   | { type: 'member'; id: string }
   | { type: 'pr'; number: number }
-  | { type: 'chat' }
 
 export type Member = {
   id: string
@@ -144,15 +142,8 @@ export type Toast = {
 export type ChatSession = {
   id: string
   title: string
-  agentId: string
-  model: string
-  branch: string
-  draft: string
   messages: Message[]
-  files: string[]
-  mcps: string[]
-  ownerId: string
-  watcherIds: string[]
+  participantIds: string[]
 }
 
 export type Workspace = {

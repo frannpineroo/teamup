@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ConnectionStatus, SubscriptionHandlers } from '../client/types'
 import { bootWorkspace, freshClient, Probe, type Store } from '../test/boot'
-import { chats, serverOp, snapshotDTO } from '../test/builders'
+import { at, serverOp, snapshotDTO, user } from '../test/builders'
+import type { FakeClient } from '../test/fakeClient'
 
 vi.mock('../client', async () => (await import('../test/fakeClient')).clientMockFactory())
 
@@ -284,8 +285,8 @@ describe('WorkspaceProvider', () => {
     }
   })
 
-  // useWorkspace consumers (product): App, Sidebar, ChatTabs, ContextPanel, Overlays,
-  // Overview, Chat (+ ChatPane), Tasks, Project, Team, Activity, TaskDetail.
+  // useWorkspace consumers (product): App, Sidebar, ContextPanel, Overlays,
+  // Overview, Tasks, Project, Team, Activity, TaskDetail.
   // Store stays in workspace.tsx — extracting it to types.ts would not help this
   // baseline (no context split yet; that is corte 7.6).
   it('does not re-render Sidebar or Overview when set-chat-draft fires (7.6 inverts the 7.5 baseline)', async () => {
@@ -331,7 +332,7 @@ describe('WorkspaceProvider', () => {
     expect(sidebarRendersAfterBoot).toBeGreaterThan(0)
     expect(overviewRendersAfterBoot).toBeGreaterThan(0)
 
-    const sessionId = latest!.activeChatId || 'baseline-chat'
+    const sessionId = 'user-2'
     await act(() => {
       latest!.dispatch({
         type: 'set-chat-draft',
@@ -383,7 +384,7 @@ describe('WorkspaceProvider', () => {
     expect(activityRendersAfterBoot).toBeGreaterThan(0)
     expect(tasksRendersAfterBoot).toBeGreaterThan(0)
 
-    const sessionId = latest!.activeChatId || 'baseline-chat'
+    const sessionId = 'user-2'
     await act(() => {
       latest!.dispatch({
         type: 'set-chat-draft',
@@ -396,71 +397,12 @@ describe('WorkspaceProvider', () => {
     expect(tasksRenders).toBe(tasksRendersAfterBoot)
   })
 
-  // 7.7: the composer must sit nested under a `useDomain()` consumer (ChatPane /
-  // ContextPanel inner frames), matching the real tree -- not as a sibling of `Probe`.
-  // A sibling hook probe only proves ComposerContext isolation; it misses the parent
-  // re-creating `<ChatComposer>` / `<AskComposer>` on every presence tick.
-  // Function-call wrappers keep the 7.6 probe shape on the *hosts*; the exported
-  // counters increment inside the nested composer function bodies themselves.
-  it('does not re-render the composer when presence publishes (7.7)', async () => {
-    ;(await freshClient()).snapshotValue = snapshotDTO(chats('chat-1', 'chat-2'))
-    Element.prototype.scrollIntoView = vi.fn()
-    const { WorkspaceProvider, useWorkspace } = await import('./workspace')
-    const { Chat, chatComposerRenderCount } = await import('../views/Chat')
-    const { ContextPanel, askComposerRenderCount } = await import('../components/ContextPanel')
-    const { client } = await import('../client')
-    let latest: Store | null = null
-    let chatHostRenders = 0
-    let panelHostRenders = 0
-    function CountedChat() {
-      chatHostRenders += 1
-      return Chat()
-    }
-    function CountedContextPanel() {
-      panelHostRenders += 1
-      return ContextPanel()
-    }
-    render(
-      <WorkspaceProvider>
-        <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
-        <CountedChat />
-        <CountedContextPanel />
-      </WorkspaceProvider>,
-    )
-
-    await waitFor(() => expect(latest).not.toBeNull())
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 10))
-    })
-    const chatHostAfterBoot = chatHostRenders
-    const panelHostAfterBoot = panelHostRenders
-    const chatComposerAfterBoot = chatComposerRenderCount.current
-    const askComposerAfterBoot = askComposerRenderCount.current
-    expect(chatHostAfterBoot).toBeGreaterThan(0)
-    expect(panelHostAfterBoot).toBeGreaterThan(0)
-    expect(chatComposerAfterBoot).toBeGreaterThan(0)
-    expect(askComposerAfterBoot).toBeGreaterThan(0)
-
-    // Ruling 10: trigger via `client.publishPresence` directly (MockClient defers
-    // `onPresence` with a 0ms timeout); do not rely on the slower peer-simulation interval.
-    await act(async () => {
-      client.publishPresence(latest!.workspace.id, { state: 'active', activity: 'Testing' })
-      await new Promise((resolve) => setTimeout(resolve, 10))
-    })
-
-    expect(chatHostRenders).toBe(chatHostAfterBoot)
-    expect(panelHostRenders).toBe(panelHostAfterBoot)
-    expect(chatComposerRenderCount.current).toBe(chatComposerAfterBoot)
-    expect(askComposerRenderCount.current).toBe(askComposerAfterBoot)
-  })
-
-  // 7.7: two sessions' composers must be mutually isolated -- a single ComposerContext
-  // value holding the whole `chatDrafts` map would not be enough (ruling 7), so this
-  // exercises the per-session subscription (`useChatDraft`) directly. `CountedSessionB` is
-  // mounted (via `rerender`) only once real session A/B ids exist, so its own render count
-  // is never polluted by not-yet-knowing-the-id renders.
+  // 7.7: two drafts must be mutually isolated -- a single ComposerContext value holding
+  // the whole `chatDrafts` map would not be enough (ruling 7), so this exercises the
+  // per-key subscription (`useChatDraft`) directly. `CountedSessionB` is mounted (via
+  // `rerender`) after boot, so its own render count is not polluted by boot renders.
   it('does not re-render session B composer when session A draft changes (7.7)', async () => {
-    ;(await freshClient()).snapshotValue = snapshotDTO(chats('chat-1', 'chat-2'))
+    await freshClient()
     const { WorkspaceProvider, useWorkspace } = await import('./workspace')
     const { useChatDraft } = await import('./composer')
     let latest: Store | null = null
@@ -481,13 +423,9 @@ describe('WorkspaceProvider', () => {
       await new Promise((resolve) => setTimeout(resolve, 10))
     })
 
-    // Open a second chat tab so there really are two distinct session ids to isolate.
-    await act(() => {
-      latest!.dispatch({ type: 'new-chat-tab' })
-    })
-    const sessionA = latest!.activeChatId
-    const sessionB = latest!.chats.find((c) => c.id !== sessionA)!.id
-    expect(sessionA).not.toBe(sessionB)
+    // Drafts are keyed by the teammate a message goes to (8.3).
+    const sessionA = 'user-2'
+    const sessionB = 'user-3'
 
     rerender(
       <WorkspaceProvider>
@@ -510,8 +448,7 @@ describe('WorkspaceProvider', () => {
   })
 
   // 7.8: App must not subscribe to ComposerContext. `useWorkspace()` merges composer +
-  // domain, so a keystroke used to re-invoke App and mint new <Chat /> / <ContextPanel />
-  // hosts — the 7.7 slot cannot save that. Probe the real App default export the same way
+  // domain, so a keystroke used to re-invoke App and mint new view hosts. Probe the real App default export the same way
   // 7.6 probes Sidebar: call App() so its hooks live on this counted wrapper.
   it('does not re-render App when set-chat-draft fires (7.8)', async () => {
     await freshClient()
@@ -537,7 +474,7 @@ describe('WorkspaceProvider', () => {
     const appRendersAfterBoot = appRenders
     expect(appRendersAfterBoot).toBeGreaterThan(0)
 
-    const sessionId = latest!.activeChatId || 'baseline-chat'
+    const sessionId = 'user-2'
     await act(() => {
       latest!.dispatch({
         type: 'set-chat-draft',
@@ -549,20 +486,20 @@ describe('WorkspaceProvider', () => {
     expect(appRenders).toBe(appRendersAfterBoot)
   })
 
-  // 7.8 leftover from 7.7: presence rebuilds DomainContext and re-invokes App (App reads
-  // useDomain). Without memo'd Chat/ContextPanel hosts, App mints new composer elements
-  // even though Chat/ContextPanel themselves only use useUi(). Exercise the real App
-  // tree (overview → ContextPanel, then chat → Chat), not the 7.7 Chat-only sibling tree.
-  it('does not re-render composers when presence publishes with App as parent (7.8)', async () => {
-    ;(await freshClient()).snapshotValue = snapshotDTO(chats('chat-1', 'chat-2'))
-    Element.prototype.scrollIntoView = vi.fn()
+  // 7.7/7.8: presence rebuilds DomainContext and re-invokes App and Team (both read the
+  // domain). Team's one-to-one composer is memoized with primitive props and reads only
+  // `useUi()` plus its own draft, so a presence tick must not re-render it. Exercise the real
+  // App tree with the teammate open in Team.
+  it('does not re-render the Team composer when presence publishes with App as parent (7.8)', async () => {
+    ;(await freshClient()).snapshotValue = snapshotDTO({ users: [user('user-1'), user('user-2')] })
     const { WorkspaceProvider, useWorkspace } = await import('./workspace')
     const { default: App } = await import('../App')
-    const { chatComposerRenderCount } = await import('../views/Chat')
-    const { askComposerRenderCount } = await import('../components/ContextPanel')
-    const { client } = await import('../client')
+    const { directComposerRenderCount } = await import('../views/Team')
+    const client = (await import('../client')).client as unknown as FakeClient
     let latest: Store | null = null
+    let appRenders = 0
     function CountedApp() {
+      appRenders += 1
       return App()
     }
     render(
@@ -573,32 +510,24 @@ describe('WorkspaceProvider', () => {
     )
 
     await waitFor(() => expect(latest).not.toBeNull())
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 10))
-    })
-    const askComposerAfterBoot = askComposerRenderCount.current
-    expect(askComposerAfterBoot).toBeGreaterThan(0)
-
-    await act(async () => {
-      client.publishPresence(latest!.workspace.id, { state: 'active', activity: 'Testing' })
-      await new Promise((resolve) => setTimeout(resolve, 10))
-    })
-    expect(askComposerRenderCount.current).toBe(askComposerAfterBoot)
-
     await act(() => {
-      latest!.openView('chat')
+      latest!.openMember('user-2')
     })
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 10))
     })
-    const chatComposerAfterOpen = chatComposerRenderCount.current
-    expect(chatComposerAfterOpen).toBeGreaterThan(0)
+    const composerAfterOpen = directComposerRenderCount.current
+    expect(composerAfterOpen).toBeGreaterThan(0)
 
+    // A teammate's presence changes: DomainContext rebuilds, App and Team re-render.
+    const appRendersBefore = appRenders
     await act(async () => {
-      client.publishPresence(latest!.workspace.id, { state: 'active', activity: 'Testing again' })
-      await new Promise((resolve) => setTimeout(resolve, 10))
+      client.handlers!.onPresence([
+        { workspaceId: 'ws-1', actorId: 'user-2', actorKind: 'user', state: 'active', activity: 'Testing', updatedAt: at },
+      ])
     })
-    expect(chatComposerRenderCount.current).toBe(chatComposerAfterOpen)
+    expect(appRenders).toBeGreaterThan(appRendersBefore)
+    expect(directComposerRenderCount.current).toBe(composerAfterOpen)
   })
 })
 
