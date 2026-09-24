@@ -55,6 +55,7 @@ export function Activity() {
         </div>
       </div>
       <section className="live">
+        {events.length === 0 && <div className="empty">No activity yet.</div>}
         {events.map((event) => (
           <ActivityRow
             key={event.id}

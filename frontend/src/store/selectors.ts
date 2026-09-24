@@ -82,7 +82,7 @@ function memberBase(
   override: PresenceOverride | undefined,
 ): Pick<Member, 'state' | 'activity' | 'progress' | 'currentTaskId' | 'files'> {
   return {
-    state: override?.state ?? presence?.state ?? 'idle',
+    state: override?.state ?? presence?.state ?? 'offline',
     activity: override?.activity ?? presence?.activity ?? '',
     progress: presence?.progress ?? undefined,
     currentTaskId: presence?.currentTaskId ?? undefined,

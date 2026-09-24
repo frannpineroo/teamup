@@ -3,6 +3,7 @@ export type View = 'overview' | 'tasks' | 'project' | 'team' | 'activity'
 export type MemberKind = 'human' | 'agent'
 
 export type MemberState =
+  | 'offline'
   | 'active'
   | 'away'
   | 'idle'

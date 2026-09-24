@@ -6,9 +6,8 @@ import { Bar, Presence } from '../components/ui'
 export function Overview() {
   const { workspace, openTask, openMember } = useDomain()
   const moving = workspace.tasks.filter((t) => t.status === 'in_progress' || t.status === 'review')
-  const people = workspace.members.filter((m) => m.kind === 'human')
-  const agents = workspace.members.filter((m) => m.kind === 'agent')
-  const liveCount = workspace.members.filter((m) => isOnline(m.state)).length
+  const online = workspace.members.filter((m) => isOnline(m.state))
+  const onlineNow = [...online.filter((m) => m.kind === 'human'), ...online.filter((m) => m.kind === 'agent')]
   const events = workspace.events.filter(isWorkEvent)
 
   return (
@@ -17,7 +16,7 @@ export function Overview() {
         <div>
           <h1>{workspace.name}</h1>
           <p>
-            {liveCount} online · {moving.length} tasks in motion
+            {online.length} online · {moving.length} tasks in motion
           </p>
         </div>
         <span className="mute">{workspace.branch}</span>
@@ -25,8 +24,9 @@ export function Overview() {
 
       <section className="online">
         <h2>Online now</h2>
+        {onlineNow.length === 0 && <div className="empty">Nobody online.</div>}
         <div className="online-grid">
-          {[...people, ...agents].map((member) => {
+          {onlineNow.map((member) => {
             const task = member.currentTaskId
               ? workspace.tasks.find((t) => t.id === member.currentTaskId)
               : undefined
@@ -51,6 +51,7 @@ export function Overview() {
 
       <section className="motion">
         <h2>In motion</h2>
+        {moving.length === 0 && <div className="empty">No tasks in motion.</div>}
         {moving.map((task) => (
           <button key={task.id} className="task-row" type="button" onClick={() => openTask(task.id)}>
             <div>
@@ -68,6 +69,7 @@ export function Overview() {
 
       <section className="live">
         <h2>Live activity</h2>
+        {events.length === 0 && <div className="empty">No activity yet.</div>}
         {events.slice(0, 8).map((event) => {
           const actor = workspace.members.find((m) => m.id === event.actorId)
           return (
