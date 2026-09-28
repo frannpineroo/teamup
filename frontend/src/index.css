@@ -76,7 +76,7 @@ button:focus-visible {
   height: 100%;
   display: grid;
   grid-template-rows: var(--title) 1fr;
-  min-width: 1080px;
+  min-width: 760px;
 }
 
 .boot-screen {
@@ -245,6 +245,34 @@ button:focus-visible {
   display: grid;
   grid-template-columns: var(--sidebar) 1fr var(--context);
   min-height: 0;
+}
+
+.body.no-panel {
+  grid-template-columns: var(--sidebar) 1fr;
+}
+
+.icon-btn {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text-2);
+}
+
+.icon-btn:hover,
+.icon-btn[aria-pressed='true'] {
+  border-color: var(--line-2);
+  color: var(--text);
+}
+
+.icon-btn svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.5;
 }
 
 .sidebar {
@@ -1269,3 +1297,32 @@ button:focus-visible {
   margin-top: 14px;
 }
 
+
+/* Narrow windows (7.10). The main column is the dominant region: the context panel narrows
+ * first, then the sidebar collapses to icons. The titlebar column tracks --sidebar, so the
+ * brand collapses with it. */
+@media (max-width: 1100px) {
+  :root {
+    --context: 260px;
+  }
+}
+
+@media (max-width: 960px) {
+  :root {
+    --sidebar: 52px;
+    --context: 220px;
+  }
+
+  .nav button {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .nav-label,
+  .side-block,
+  .brand strong,
+  .lights,
+  .kbd-btn .kbd {
+    display: none;
+  }
+}
