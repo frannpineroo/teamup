@@ -817,6 +817,24 @@ button:focus-visible {
   overflow: auto;
 }
 
+.code-virtual {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.code-list {
+  position: relative;
+}
+
+/* Fixed height: the virtual list positions lines by index. Keep in sync with CODE_LINE. */
+.code-list .code-line {
+  position: absolute;
+  left: 0;
+  min-width: 100%;
+  width: max-content;
+  height: 19px;
+}
+
 .code-line {
   display: grid;
   grid-template-columns: 40px 1fr;

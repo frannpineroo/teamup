@@ -5,6 +5,7 @@ import { useVirtualList } from '../lib/virtual'
 import { useWorkspace } from '../store/workspace'
 import type { GitChange } from '../client/types'
 import type { FileNode } from '../types'
+import { CodeLines } from './CodeLines'
 import { LinkRepo } from './LinkRepo'
 
 export function Project() {
@@ -147,14 +148,7 @@ export function Project() {
             {file.deleted ? (
               <p className="mute">Deleted in your working copy.</p>
             ) : (
-              <pre className="code">
-                {file.content.split('\n').map((line, i) => (
-                  <div className="code-line" key={`${file.path}-${i}`}>
-                    <span className="gutter">{i + 1}</span>
-                    <span className="code-src">{highlightLine(line)}</span>
-                  </div>
-                ))}
-              </pre>
+              <CodeLines path={file.path} content={file.content} />
             )}
 
             {file.diff && (
