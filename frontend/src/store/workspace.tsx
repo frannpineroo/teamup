@@ -20,10 +20,11 @@ import { viewerFor } from '../domain/visibility'
 import { nid } from '../lib/names'
 import {
   buildChat,
-  buildWorkspace,
+  createWorkspaceBuilder,
   directThreadId,
   visibleChatIds,
   type GitFileCache,
+  type WorkspaceIndex,
 } from './selectors'
 import type { LoadState } from './status'
 import type {
@@ -113,6 +114,8 @@ const initialUi: UiState = {
 
 type Store = {
   workspace: Workspace
+  /** O(1) id lookups over `workspace` (members, tasks, PRs); use instead of `.find` per row. */
+  index: WorkspaceIndex
   view: View
   taskId: string | null
   filePath: string | null
@@ -165,6 +168,7 @@ type Domain = Pick<
   | 'orgRole'
   | 'reloadSnapshot'
   | 'workspace'
+  | 'index'
   | 'view'
   | 'currentUserId'
   | 'currentUser'
@@ -480,8 +484,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
 
   // --- derived, view-model data --------------------------------------------------------
-  const workspace = useMemo(
-    () => buildWorkspace(entities, presence, { tree: gitTree, files: gitFiles }),
+  const buildWorkspaceRef = useRef(createWorkspaceBuilder())
+  const { workspace, index } = useMemo(
+    () => buildWorkspaceRef.current(entities, presence, { tree: gitTree, files: gitFiles }),
     [entities, presence, gitTree, gitFiles],
   )
   // Drafts are not part of a chat: composers read them via `useChatDraft`, so a keystroke
@@ -744,6 +749,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (boot.status !== 'ready' || !currentUserId || !currentUser) return null
     return {
       workspace,
+      index,
       view: ui.view,
       currentUserId,
       currentUser,
@@ -776,6 +782,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     currentUserId,
     currentUser,
     workspace,
+    index,
     ui.view,
     entities.org.licenseKind,
     entities.org.id,

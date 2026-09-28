@@ -43,7 +43,7 @@ const ActivityRow = memo(function ActivityRow({
 })
 
 export function Activity() {
-  const { workspace, openTask, openFile, openMember } = useDomain()
+  const { workspace, index, openTask, openFile, openMember } = useDomain()
   const events = workspace.events.filter(isWorkEvent)
 
   return (
@@ -60,7 +60,7 @@ export function Activity() {
           <ActivityRow
             key={event.id}
             event={event}
-            actor={workspace.members.find((m) => m.id === event.actorId)}
+            actor={index.membersById.get(event.actorId)}
             openFile={openFile}
             openTask={openTask}
             openMember={openMember}

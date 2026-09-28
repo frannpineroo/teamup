@@ -39,11 +39,11 @@ const TaskRow = memo(function TaskRow({
 })
 
 export function Tasks() {
-  const { workspace, dispatch, openTask } = useDomain()
+  const { workspace, index, dispatch, openTask } = useDomain()
   const { taskId, taskFilter } = useUi()
 
   if (taskId) {
-    const task = workspace.tasks.find((t) => t.id === taskId)
+    const task = index.tasksById.get(taskId)
     if (task) return <TaskDetail task={task} />
   }
 
@@ -83,7 +83,7 @@ export function Tasks() {
           task={task}
           assigneeLabel={
             task.participantIds
-              .map((id) => workspace.members.find((m) => m.id === id)?.name)
+              .map((id) => index.membersById.get(id)?.name)
               .filter(Boolean)
               .join(' · ') || 'Unassigned'
           }

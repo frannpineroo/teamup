@@ -11,7 +11,7 @@ import { Avatar, Bar, Presence } from '../components/ui'
 import type { Member, Message } from '../types'
 
 export function Team() {
-  const { workspace, memberId, openMember, openTask, openFile, dispatch, orgId, orgRole, toast, chats, currentUserId } = useWorkspace()
+  const { workspace, index, memberId, openMember, openTask, openFile, dispatch, orgId, orgRole, toast, chats, currentUserId } = useWorkspace()
   const canAdmin = orgRole === 'owner' || orgRole === 'admin'
   const [roles, setRoles] = useState<Record<string, OrgRole>>({})
   useEffect(() => {
@@ -28,9 +28,9 @@ export function Team() {
   }, [orgId])
   const people = workspace.members.filter((m) => m.kind === 'human')
   const agents = workspace.members.filter((m) => m.kind === 'agent')
-  const selected = workspace.members.find((m) => m.id === (memberId ?? people[0]?.id))
+  const selected = index.membersById.get(memberId ?? people[0]?.id ?? '')
   const task = selected?.currentTaskId
-    ? workspace.tasks.find((t) => t.id === selected.currentTaskId)
+    ? index.tasksById.get(selected.currentTaskId)
     : undefined
   const liveCount = workspace.members.filter((m) => isOnline(m.state)).length
   const canChat = selected?.kind === 'human' && selected.id !== currentUserId
@@ -173,7 +173,7 @@ export function Team() {
                   <DirectMessage
                     key={msg.id}
                     message={msg}
-                    author={workspace.members.find((m) => m.id === msg.authorId)}
+                    author={index.membersById.get(msg.authorId)}
                     mine={msg.authorId === currentUserId}
                   />
                 ))}
