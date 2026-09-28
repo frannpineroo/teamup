@@ -37,9 +37,7 @@ Tomadas durante la reescritura; la spec no las fija o las cambié.
 - [ ] **Plazos:** refresh token 30 días (deslizante), invitación 7 días.
 - [ ] **Vinculación de cuentas por email verificado:** si alguien entra con GitHub o Google y el
       email coincide con un usuario existente, se vincula a ese usuario.
-- [ ] **`POST /v1/auth/dev-login`:** fuera de la spec. Se mantuvo porque `httpClient.ts` lo usa.
-      Solo existe con store en memoria y sin OAuth configurado. Decidir si se documenta en
-      `api.md` o se elimina.
+- [x] **`POST /v1/auth/dev-login`:** eliminado junto con `HttpClient` (no hay versión web).
 - [ ] **Reuso de refresh token tras logout** también revoca la cadena del dispositivo.
 - [ ] **Revocación con retraso:** un access token sigue valiendo hasta 15 min después de revocar
       la sesión, y el claim `orgs` puede quedar desactualizado ese tiempo (por diseño del `sid`,
@@ -82,7 +80,7 @@ go run ./cmd/server          # migra al arrancar
 go run ./cmd/seed            # datos de demo, idempotente
 go run ./cmd/migrate status
 
-# Server sin base (memoria + dev-login)
+# Server sin base (memoria)
 cd server && env -u TEAMUP_DB_URL -u TEAMUP_JWT_SECRET -u TEAMUP_ENCRYPTION_KEY go run ./cmd/server
 
 # Tests (TEAMUP_TEST_DB_URL en .env incluye los de Postgres)

@@ -35,8 +35,7 @@ npm run build
 
 Go version is pinned in `server/go.mod`. Router chi, Postgres driver pgx, migrations goose.
 
-Without a database the server uses the in-memory store, which starts empty, and enables
-`POST /v1/auth/dev-login` (it needs the id of an existing user):
+Without a database the server uses the in-memory store, which starts empty:
 
 ```bash
 cd server && go run ./cmd/server     # http://localhost:8787

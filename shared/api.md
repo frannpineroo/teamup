@@ -263,13 +263,13 @@ Rules:
 
 ## Local-first client contract
 
-The frontend never calls HTTP or WS directly. It talks to a `WorkspaceClient` port with
-two implementations. There is no in-memory mock: without the bridge or `VITE_API_URL`
-the frontend fails to start instead of showing made-up data.
+The frontend never calls HTTP or WS directly. It talks to a `WorkspaceClient` port whose only
+implementation is the desktop bridge (teamup has no web version of the workspace). There is
+no in-memory mock: without the bridge the frontend fails to start instead of showing
+made-up data.
 
 | Implementation | Used by | Backing |
 | --- | --- | --- |
-| `HttpClient` | browser against a real server | `fetch` + `WebSocket` |
 | `BridgeClient` | Wails desktop | Go bindings -> SQLite + `SyncService` |
 
 The port:
@@ -298,8 +298,7 @@ interface WorkspaceClient {
 }
 ```
 
-Git is desktop only: the desktop reads the device's own clone; `HttpClient` rejects every
-`git` call with "Project is available in the desktop app".
+Git is desktop only: the desktop reads the device's own clone.
 
 ```ts
 type WorkspaceFolder = { path: string; state: 'none' | 'linked' | 'missing'; branch: string }

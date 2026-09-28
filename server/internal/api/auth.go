@@ -494,28 +494,3 @@ func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
-
-// handleDevLogin is POST /v1/auth/dev-login. It is only routed when config.DevLoginEnabled
-// holds (in-memory store and no OAuth credentials), which no real deployment satisfies.
-func (s *Server) handleDevLogin(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		UserID   string `json:"userId"`
-		DeviceID string `json:"deviceId"`
-	}
-	if !decodeJSON(w, r, &req) {
-		return
-	}
-	if req.UserID == "" {
-		writeError(w, http.StatusBadRequest, CodeBadRequest, "userId is required")
-		return
-	}
-	if req.DeviceID == "" {
-		req.DeviceID = "dev-browser"
-	}
-	user, err := s.store.GetUser(r.Context(), req.UserID)
-	if err != nil {
-		s.storeError(w, r, err, "user not found", "conflict")
-		return
-	}
-	s.issueSession(w, r, user, req.DeviceID, domain.Ptr("Development login"), nil)
-}

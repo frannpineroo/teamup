@@ -19,7 +19,7 @@ func TestMemstoreDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !cfg.UsingMemStore() || !cfg.DevLoginEnabled() || cfg.Addr != ":8787" {
+	if !cfg.UsingMemStore() || cfg.Addr != ":8787" {
 		t.Fatalf("defaults = %+v", cfg)
 	}
 }
@@ -41,7 +41,7 @@ func TestDatabaseRequiresRealSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.UsingMemStore() || cfg.DevLoginEnabled() {
+	if cfg.UsingMemStore() {
 		t.Fatalf("database config = %+v", cfg)
 	}
 }

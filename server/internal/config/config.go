@@ -41,16 +41,11 @@ type Config struct {
 	usingDevEncryptionKey bool
 }
 
-// UsingMemStore reports whether the in-memory store will be used. Several dev-only
-// affordances (dev-login) are gated on it.
+// UsingMemStore reports whether the in-memory store will be used.
 func (c *Config) UsingMemStore() bool { return c.DatabaseURL == "" }
 
 // OAuthConfigured reports whether at least one real OAuth client is available.
 func (c *Config) OAuthConfigured() bool { return c.GitHub.Configured() || c.Google.Configured() }
-
-// DevLoginEnabled gates POST /v1/auth/dev-login. It is impossible to turn on in a
-// deployment that has either a database or OAuth credentials, which is every real one.
-func (c *Config) DevLoginEnabled() bool { return c.UsingMemStore() && !c.OAuthConfigured() }
 
 // Load reads the environment. It never fails on a missing optional value; it only fails
 // when a value that is present is malformed.
@@ -114,10 +109,6 @@ func (c *Config) LogWarnings(log *slog.Logger) {
 	}
 	if c.UsingMemStore() {
 		log.Warn("TEAMUP_DB_URL is not set; running against the in-memory store. All data is lost on restart.")
-	}
-	if c.DevLoginEnabled() {
-		log.Warn("POST /v1/auth/dev-login is ENABLED (memstore + no OAuth credentials). " +
-			"Anyone who can reach this server can mint a token for any existing user.")
 	}
 }
 

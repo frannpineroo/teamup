@@ -391,19 +391,6 @@ func TestAccessTokenValidation(t *testing.T) {
 	}
 }
 
-func TestDevLoginOnlyWithoutOAuth(t *testing.T) {
-	withOAuth := newHarness(t, true)
-	withOAuth.expect(withOAuth.do("POST", "/v1/auth/dev-login", "", map[string]string{}), http.StatusNotFound)
-
-	dev := newHarness(t, false)
-	dev.expect(dev.do("POST", "/v1/auth/dev-login", "", map[string]string{}), http.StatusBadRequest)
-	res := dev.expect(dev.do("POST", "/v1/auth/dev-login", "", map[string]string{"userId": testfixture.DefaultUserID}), http.StatusOK)
-	if str(res.body, "user", "id") != testfixture.DefaultUserID || str(res.body, "refreshToken") == "" {
-		t.Fatalf("dev login = %v", res.body)
-	}
-	dev.expect(dev.refresh(str(res.body, "refreshToken")), http.StatusOK)
-}
-
 func TestCORSAndErrorShape(t *testing.T) {
 	h := newHarness(t, true)
 	preflight := func(origin string) *http.Response {
