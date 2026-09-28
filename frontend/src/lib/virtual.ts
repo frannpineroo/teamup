@@ -102,17 +102,48 @@ export function useVirtualList({ count, estimateSize, getKey, overscan = 6 }: Op
   const items: VirtualItem[] = []
   for (let i = from; i < to; i++) items.push({ index: i, key: getKey(i), start: offsets[i] })
 
-  /** Ref callback for a rendered row; records its real height. */
+  const record = useCallback((key: string, el: HTMLElement) => {
+    const height = el.getBoundingClientRect().height
+    if (height > 0 && Math.abs((measured.current.get(key) ?? 0) - height) > 0.5) {
+      measured.current.set(key, height)
+      bump()
+    }
+  }, [])
+
+  // A row can grow after it renders (an edit form opens, an image loads): watch, don't just read once.
+  const rows = useRef(new Map<string, HTMLElement>())
+  const rowObserver = useRef<ResizeObserver | null>(null)
+  const observer = () => {
+    if (!rowObserver.current && typeof ResizeObserver !== 'undefined') {
+      rowObserver.current = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          const key = (entry.target as HTMLElement).dataset.vkey
+          if (key) record(key, entry.target as HTMLElement)
+        }
+      })
+    }
+    return rowObserver.current
+  }
+  useEffect(() => () => rowObserver.current?.disconnect(), [])
+
+  /** Ref callback for a rendered row: records its real height now and whenever it changes. */
   const measure = useCallback(
     (key: string) => (el: HTMLElement | null) => {
-      if (!el) return
-      const height = el.getBoundingClientRect().height
-      if (height > 0 && Math.abs((measured.current.get(key) ?? 0) - height) > 0.5) {
-        measured.current.set(key, height)
-        bump()
+      const prev = rows.current.get(key)
+      if (!el) {
+        if (prev) rowObserver.current?.unobserve(prev)
+        rows.current.delete(key)
+        return
       }
+      if (prev === el) return
+      if (prev) rowObserver.current?.unobserve(prev)
+      el.dataset.vkey = key
+      rows.current.set(key, el)
+      observer()?.observe(el)
+      record(key, el)
     },
-    [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [record],
   )
 
   /** Scroll the minimum needed to bring row `index` into view. */

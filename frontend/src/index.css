@@ -433,6 +433,25 @@ button:focus-visible {
   border-top: 0;
 }
 
+/* Virtual lists (7.14): rows sit in absolute wrappers, so "first" is the first *index*. */
+.vlist {
+  position: relative;
+}
+
+.vrow {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+
+.vrow > .live-item {
+  border-top: 1px solid var(--line);
+}
+
+.vrow[data-first] > .live-item {
+  border-top: 0;
+}
+
 .dot {
   width: 7px;
   height: 7px;
@@ -1139,10 +1158,11 @@ button:focus-visible {
 }
 
 .direct-thread {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
   margin: 12px 0 14px;
+}
+
+.direct-thread .vrow {
+  padding-bottom: 16px;
 }
 
 .chat-msg {

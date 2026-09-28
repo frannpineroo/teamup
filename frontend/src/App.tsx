@@ -120,7 +120,7 @@ export default function App() {
       </header>
       <div className={panelOpen ? 'body' : 'body no-panel'}>
         <MemoSidebar />
-        <main className="main">
+        <main className="main" data-scroll-root>
           {view === 'overview' && <MemoOverview />}
           {view === 'tasks' && <MemoTasks />}
           {view === 'project' && <MemoProject />}
