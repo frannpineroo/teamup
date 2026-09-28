@@ -1,7 +1,6 @@
 import { memo } from 'react'
-import { statusLabel } from '../lib/names'
 import { useDomain, useUi } from '../store/workspace'
-import { Bar } from '../components/ui'
+import { Bar, StatusBadge } from '../components/ui'
 import { TaskDetail } from './TaskDetail'
 import type { Task, TaskStatus } from '../types'
 
@@ -27,7 +26,7 @@ const TaskRow = memo(function TaskRow({
       <div>
         <div className="t-title">{task.title}</div>
         <div className="t-meta">
-          <span>{statusLabel(task.status)}</span>
+          <StatusBadge status={task.status} />
           <span>{assigneeLabel}</span>
           {task.pr ? <span>PR #{task.pr.number}</span> : task.branch ? <span>{task.branch}</span> : null}
         </div>
@@ -39,11 +38,11 @@ const TaskRow = memo(function TaskRow({
 })
 
 export function Tasks() {
-  const { workspace, dispatch, openTask } = useDomain()
+  const { workspace, index, dispatch, openTask } = useDomain()
   const { taskId, taskFilter } = useUi()
 
   if (taskId) {
-    const task = workspace.tasks.find((t) => t.id === taskId)
+    const task = index.tasksById.get(taskId)
     if (task) return <TaskDetail task={task} />
   }
 
@@ -61,11 +60,13 @@ export function Tasks() {
         </button>
       </div>
 
-      <div className="tabs">
+      <div className="tabs" role="tablist" aria-label="Filter tasks">
         {FILTERS.map((f) => (
           <button
             key={f.id}
             className={taskFilter === f.id ? 'on' : ''}
+            role="tab"
+            aria-selected={taskFilter === f.id}
             type="button"
             onClick={() => dispatch({ type: 'set-filter', filter: f.id })}
           >
@@ -83,7 +84,7 @@ export function Tasks() {
           task={task}
           assigneeLabel={
             task.participantIds
-              .map((id) => workspace.members.find((m) => m.id === id)?.name)
+              .map((id) => index.membersById.get(id)?.name)
               .filter(Boolean)
               .join(' · ') || 'Unassigned'
           }

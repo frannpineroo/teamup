@@ -1,5 +1,6 @@
-import type { Member } from '../types'
-import { displayName } from '../lib/names'
+import type { ReactNode } from 'react'
+import type { Member, TaskStatus } from '../types'
+import { displayName, statusLabel } from '../lib/names'
 
 export function Avatar({ member, large }: { member: Member; large?: boolean }) {
   return (
@@ -13,7 +14,7 @@ export function Presence({ member }: { member: Member }) {
   const live = member.state === 'active' || member.state === 'working' || member.state === 'review'
   const away = member.state === 'away' || member.state === 'paused'
   const cls = member.kind === 'agent' ? 'dot agent' : live ? 'dot live' : away ? 'dot away' : 'dot'
-  return <i className={cls} aria-hidden />
+  return <i className={cls} role="img" aria-label={member.state} />
 }
 
 export function Bar({ value }: { value: number }) {
@@ -80,4 +81,38 @@ export function TestMark({ status }: { status: string }) {
   if (status === 'fail') return <span className="mute">fail</span>
   if (status === 'running') return <span className="mute">running</span>
   return <span className="mute">queued</span>
+}
+
+const STATUS_ICON: Record<TaskStatus, ReactNode> = {
+  backlog: <circle cx="8" cy="8" r="5.5" strokeDasharray="2.4 2.4" />,
+  in_progress: (
+    <>
+      <circle cx="8" cy="8" r="5.5" />
+      <path d="M8 4.5a3.5 3.5 0 0 1 0 7z" fill="currentColor" stroke="none" />
+    </>
+  ),
+  review: (
+    <>
+      <path d="M1.8 8S4 3.8 8 3.8 14.2 8 14.2 8 12 12.2 8 12.2 1.8 8 1.8 8z" />
+      <circle cx="8" cy="8" r="1.7" />
+    </>
+  ),
+  completed: (
+    <>
+      <circle cx="8" cy="8" r="5.5" />
+      <path d="M5.4 8.2l1.8 1.8 3.4-3.6" />
+    </>
+  ),
+}
+
+/** Task status as icon + text. The tone (`data-status`) only reinforces it. */
+export function StatusBadge({ status }: { status: TaskStatus }) {
+  return (
+    <span className="status" data-status={status}>
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        {STATUS_ICON[status]}
+      </svg>
+      {statusLabel(status)}
+    </span>
+  )
 }

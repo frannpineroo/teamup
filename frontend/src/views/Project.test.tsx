@@ -212,3 +212,45 @@ describe('Project with a linked folder', () => {
     expect(await screen.findByText('The linked folder is missing.')).toBeTruthy()
   })
 })
+
+describe('Project tree virtualization (7.12)', () => {
+  const big = {
+    name: '',
+    path: '',
+    kind: 'dir' as const,
+    children: [
+      {
+        name: 'src',
+        path: 'src',
+        kind: 'dir' as const,
+        children: Array.from({ length: 20000 }, (_, i) => ({ name: `f${i}.ts`, path: `src/f${i}.ts`, kind: 'file' as const })),
+      },
+    ],
+  }
+
+  it('renders only the rows near the viewport for a repository with tens of thousands of files', async () => {
+    await bootWith((c) => {
+      c.git.folder.mockResolvedValue({ path: '/code/app', state: 'linked', branch: 'main' })
+      c.git.tree.mockResolvedValue(big)
+    })
+    await screen.findByText('f0.ts')
+    const rendered = document.querySelectorAll('.tree-row').length
+    expect(rendered).toBeGreaterThan(0)
+    expect(rendered).toBeLessThan(80)
+    expect(screen.queryByText('f19999.ts')).toBeNull()
+  })
+
+  it('collapses and expands a directory', async () => {
+    await bootWith((c) => {
+      c.git.folder.mockResolvedValue({ path: '/code/app', state: 'linked', branch: 'main' })
+      c.git.tree.mockResolvedValue(tree)
+    })
+    const src = await screen.findByRole('button', { name: /src/ })
+    expect(src.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByText('a.ts')).toBeTruthy()
+    fireEvent.click(src)
+    expect(screen.queryByText('a.ts')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /src/ }))
+    expect(screen.getByText('a.ts')).toBeTruthy()
+  })
+})

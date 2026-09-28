@@ -1,8 +1,11 @@
-import { useState } from 'react'
+import { memo, useCallback, useMemo, useState } from 'react'
+import { flattenTree } from '../lib/files'
 import { highlightLine } from '../lib/highlight'
+import { useVirtualList } from '../lib/virtual'
 import { useWorkspace } from '../store/workspace'
 import type { GitChange } from '../client/types'
 import type { FileNode } from '../types'
+import { CodeLines } from './CodeLines'
 import { LinkRepo } from './LinkRepo'
 
 export function Project() {
@@ -58,7 +61,7 @@ export function Project() {
 
   return (
     <div className="tree-wrap">
-      <div className="tree">
+      <div className="tree" data-scroll-root>
         <div className="tree-head">
           <h2>Project</h2>
           <span className="branch" title="Current branch">
@@ -92,7 +95,7 @@ export function Project() {
           </div>
         )}
         {gitTree.status === 'ready' && (
-          <Tree node={workspace.files} depth={0} selected={filePath} kinds={kinds} onOpen={openFile} />
+          <Tree root={workspace.files} selected={filePath} kinds={kinds} onOpen={openFile} />
         )}
         {deleted.length > 0 && (
           <div className="deleted-files">
@@ -111,7 +114,7 @@ export function Project() {
           </div>
         )}
       </div>
-      <div className="code-view">
+      <div className="code-view" data-scroll-root>
         {!filePath && (
           <div className="empty">Select a file to inspect it in context. This is not an editor.</div>
         )}
@@ -145,14 +148,7 @@ export function Project() {
             {file.deleted ? (
               <p className="mute">Deleted in your working copy.</p>
             ) : (
-              <pre className="code">
-                {file.content.split('\n').map((line, i) => (
-                  <div className="code-line" key={`${file.path}-${i}`}>
-                    <span className="gutter">{i + 1}</span>
-                    <span className="code-src">{highlightLine(line)}</span>
-                  </div>
-                ))}
-              </pre>
+              <CodeLines path={file.path} content={file.content} />
             )}
 
             {file.diff && (
@@ -216,47 +212,93 @@ export function Project() {
 
 const MARK: Record<GitChange['kind'], string> = { modified: 'M', added: 'A', deleted: 'D' }
 
+const TREE_ROW = 24
+
+/** Directories open by default down to this depth; `toggled` holds the ones flipped from it. */
+const DEFAULT_OPEN_DEPTH = 2
+
 function Tree({
-  node,
-  depth,
+  root,
   selected,
   kinds,
   onOpen,
 }: {
-  node: FileNode
-  depth: number
+  root: FileNode
   selected: string | null
   kinds: Record<string, GitChange['kind']>
   onOpen: (path: string) => void
 }) {
-  const [open, setOpen] = useState(depth < 2)
-
-  if (node.kind === 'file') {
-    return (
-      <button
-        type="button"
-        className={`pad-${Math.min(depth, 3)}${selected === node.path ? ' on' : ''}`}
-        onClick={() => onOpen(node.path)}
-      >
-        {node.name}
-        {kinds[node.path] && <span className={`git-mark ${kinds[node.path]}`}>{MARK[kinds[node.path]]}</span>}
-      </button>
-    )
-  }
+  const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set())
+  const rows = useMemo(
+    () => flattenTree(root, (node, depth) => (depth < DEFAULT_OPEN_DEPTH) !== toggled.has(node.path)),
+    [root, toggled],
+  )
+  const estimateSize = useCallback(() => TREE_ROW, [])
+  const getKey = useCallback((i: number) => rows[i].node.path, [rows])
+  const { listRef, items, totalSize } = useVirtualList({ count: rows.length, estimateSize, getKey })
+  const toggle = useCallback(
+    (path: string) =>
+      setToggled((prev) => {
+        const next = new Set(prev)
+        if (next.has(path)) next.delete(path)
+        else next.add(path)
+        return next
+      }),
+    [],
+  )
 
   return (
-    <div>
-      <button
-        type="button"
-        className={`pad-${Math.min(depth, 3)}`}
-        onClick={() => setOpen((v) => !v)}
-      >
-        {open ? '▾' : '▸'} {node.name}
-      </button>
-      {open &&
-        node.children?.map((child) => (
-          <Tree key={child.path} node={child} depth={depth + 1} selected={selected} kinds={kinds} onOpen={onOpen} />
-        ))}
+    <div ref={listRef} className="tree-list" style={{ height: totalSize }}>
+      {items.map(({ index, key, start }) => {
+        const { node, depth } = rows[index]
+        const open = (depth < DEFAULT_OPEN_DEPTH) !== toggled.has(node.path)
+        return (
+          <div key={key} className="tree-row" style={{ top: start, height: TREE_ROW }}>
+            <TreeRowButton
+              node={node}
+              depth={depth}
+              open={open}
+              selected={selected === node.path}
+              kind={kinds[node.path]}
+              onOpen={onOpen}
+              onToggle={toggle}
+            />
+          </div>
+        )
+      })}
     </div>
   )
 }
+
+const TreeRowButton = memo(function TreeRowButton({
+  node,
+  depth,
+  open,
+  selected,
+  kind,
+  onOpen,
+  onToggle,
+}: {
+  node: FileNode
+  depth: number
+  open: boolean
+  selected: boolean
+  kind: GitChange['kind'] | undefined
+  onOpen: (path: string) => void
+  onToggle: (path: string) => void
+}) {
+  const pad = `pad-${Math.min(depth, 3)}`
+  if (node.kind === 'file') {
+    return (
+      <button type="button" className={`${pad}${selected ? ' on' : ''}`} onClick={() => onOpen(node.path)}>
+        {node.name}
+        {kind && <span className={`git-mark ${kind}`}>{MARK[kind]}</span>}
+      </button>
+    )
+  }
+  return (
+    <button type="button" className={pad} aria-expanded={open} onClick={() => onToggle(node.path)}>
+      {open ? '▾' : '▸'} {node.name}
+    </button>
+  )
+})

@@ -1,8 +1,9 @@
-import { memo } from 'react'
+import { memo, useCallback, useMemo } from 'react'
 import { isWorkEvent } from '../lib/privacy'
 import { displayName, relativeTime } from '../lib/names'
 import { useDomain } from '../store/workspace'
 import { Presence } from '../components/ui'
+import { VirtualList } from '../components/VirtualList'
 import type { ActivityEvent, Member } from '../types'
 
 const ActivityRow = memo(function ActivityRow({
@@ -42,9 +43,25 @@ const ActivityRow = memo(function ActivityRow({
   )
 })
 
+const ROW_ESTIMATE = 44
+
 export function Activity() {
-  const { workspace, openTask, openFile, openMember } = useDomain()
-  const events = workspace.events.filter(isWorkEvent)
+  const { workspace, index, openTask, openFile, openMember } = useDomain()
+  const events = useMemo(() => workspace.events.filter(isWorkEvent), [workspace.events])
+  const getKey = useCallback((i: number) => events[i].id, [events])
+  const estimateSize = useCallback(() => ROW_ESTIMATE, [])
+  const renderRow = useCallback(
+    (i: number) => (
+      <ActivityRow
+        event={events[i]}
+        actor={index.membersById.get(events[i].actorId)}
+        openFile={openFile}
+        openTask={openTask}
+        openMember={openMember}
+      />
+    ),
+    [events, index, openFile, openTask, openMember],
+  )
 
   return (
     <div className="page">
@@ -56,16 +73,7 @@ export function Activity() {
       </div>
       <section className="live">
         {events.length === 0 && <div className="empty">No activity yet.</div>}
-        {events.map((event) => (
-          <ActivityRow
-            key={event.id}
-            event={event}
-            actor={workspace.members.find((m) => m.id === event.actorId)}
-            openFile={openFile}
-            openTask={openTask}
-            openMember={openMember}
-          />
-        ))}
+        <VirtualList count={events.length} getKey={getKey} estimateSize={estimateSize} renderRow={renderRow} />
       </section>
     </div>
   )

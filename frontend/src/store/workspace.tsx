@@ -20,10 +20,11 @@ import { viewerFor } from '../domain/visibility'
 import { nid } from '../lib/names'
 import {
   buildChat,
-  buildWorkspace,
+  createWorkspaceBuilder,
   directThreadId,
   visibleChatIds,
   type GitFileCache,
+  type WorkspaceIndex,
 } from './selectors'
 import type { LoadState } from './status'
 import type {
@@ -113,6 +114,8 @@ const initialUi: UiState = {
 
 type Store = {
   workspace: Workspace
+  /** O(1) id lookups over `workspace` (members, tasks, PRs); use instead of `.find` per row. */
+  index: WorkspaceIndex
   view: View
   taskId: string | null
   filePath: string | null
@@ -165,6 +168,7 @@ type Domain = Pick<
   | 'orgRole'
   | 'reloadSnapshot'
   | 'workspace'
+  | 'index'
   | 'view'
   | 'currentUserId'
   | 'currentUser'
@@ -268,14 +272,24 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const unsubscribeRef = useRef<(() => void) | null>(null)
   const bootGenRef = useRef(0)
   const treeGenRef = useRef(0)
+  // Per path: which request is the current one. An older one that resolves late is ignored
+  // (the bridge call itself cannot be aborted), and `inflightFiles` lets `openFile` skip a path
+  // that is already loading.
+  const fileGenRef = useRef(new Map<string, number>())
+  const inflightFiles = useRef(new Set<string>())
 
   const reloadGitFile = useCallback((path: string, changes?: GitChange[]) => {
     // A file already on screen stays there while it refreshes (focus reloads).
     setGitFiles((prev) => (prev[path]?.status === 'ready' ? prev : { ...prev, [path]: { status: 'loading' } }))
     // A file deleted since HEAD is not on disk: only its diff can be read.
     const deleted = (changes ?? gitChangesRef.current).some((c) => c.path === path && c.kind === 'deleted')
+    const gen = (fileGenRef.current.get(path) ?? 0) + 1
+    fileGenRef.current.set(path, gen)
+    inflightFiles.current.add(path)
     Promise.all([deleted ? null : client.git.file(path), client.git.diff(path)])
       .then(([file, diff]) => {
+        if (fileGenRef.current.get(path) !== gen) return
+        inflightFiles.current.delete(path)
         setGitFiles((prev) => ({
           ...prev,
           [path]: {
@@ -287,6 +301,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         }))
       })
       .catch((err) => {
+        if (fileGenRef.current.get(path) !== gen) return
+        inflightFiles.current.delete(path)
         setGitFiles((prev) => ({
           ...prev,
           [path]: {
@@ -480,8 +496,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
 
   // --- derived, view-model data --------------------------------------------------------
-  const workspace = useMemo(
-    () => buildWorkspace(entities, presence, { tree: gitTree, files: gitFiles }),
+  const buildWorkspaceRef = useRef(createWorkspaceBuilder())
+  const { workspace, index } = useMemo(
+    () => buildWorkspaceRef.current(entities, presence, { tree: gitTree, files: gitFiles }),
     [entities, presence, gitTree, gitFiles],
   )
   // Drafts are not part of a chat: composers read them via `useChatDraft`, so a keystroke
@@ -523,7 +540,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const openFile = useStableCallback((path: string) => {
     setUi((prev) => ({ ...prev, view: 'project', filePath: path, focus: { type: 'file', path }, paletteOpen: false, prompt: null }))
-    if (!gitFiles[path]) reloadGitFile(path)
+    if (!gitFiles[path] && !inflightFiles.current.has(path)) reloadGitFile(path)
   })
 
   const openMember = useStableCallback((id: string) => {
@@ -744,6 +761,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (boot.status !== 'ready' || !currentUserId || !currentUser) return null
     return {
       workspace,
+      index,
       view: ui.view,
       currentUserId,
       currentUser,
@@ -776,6 +794,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     currentUserId,
     currentUser,
     workspace,
+    index,
     ui.view,
     entities.org.licenseKind,
     entities.org.id,

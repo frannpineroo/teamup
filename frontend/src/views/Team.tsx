@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type FormEvent } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { client } from '../client'
 import { ApiError, type OrgMember } from '../client/types'
 import type { OrgRole } from '../domain/types'
@@ -8,10 +8,11 @@ import { useChatDraft, useComposerFocus } from '../store/composer'
 import { isDirectBetween } from '../store/selectors'
 import { useUi, useWorkspace } from '../store/workspace'
 import { Avatar, Bar, Presence } from '../components/ui'
+import { VirtualList } from '../components/VirtualList'
 import type { Member, Message } from '../types'
 
 export function Team() {
-  const { workspace, memberId, openMember, openTask, openFile, dispatch, orgId, orgRole, toast, chats, currentUserId } = useWorkspace()
+  const { workspace, index, memberId, openMember, openTask, openFile, dispatch, orgId, orgRole, toast, chats, currentUserId } = useWorkspace()
   const canAdmin = orgRole === 'owner' || orgRole === 'admin'
   const [roles, setRoles] = useState<Record<string, OrgRole>>({})
   useEffect(() => {
@@ -28,20 +29,37 @@ export function Team() {
   }, [orgId])
   const people = workspace.members.filter((m) => m.kind === 'human')
   const agents = workspace.members.filter((m) => m.kind === 'agent')
-  const selected = workspace.members.find((m) => m.id === (memberId ?? people[0]?.id))
+  const selected = index.membersById.get(memberId ?? people[0]?.id ?? '')
   const task = selected?.currentTaskId
-    ? workspace.tasks.find((t) => t.id === selected.currentTaskId)
+    ? index.tasksById.get(selected.currentTaskId)
     : undefined
   const liveCount = workspace.members.filter((m) => isOnline(m.state)).length
   const canChat = selected?.kind === 'human' && selected.id !== currentUserId
   // Every one-to-one chat with them, not just the oldest: two people starting a chat at the
   // same time create two threads, and neither may hide its messages.
-  const messages = canChat
-    ? chats
-        .filter((c) => isDirectBetween(c.participantIds, currentUserId, selected.id))
-        .flatMap((c) => c.messages)
-        .sort((a, b) => a.at.localeCompare(b.at))
-    : []
+  const selectedId = selected?.id
+  const messages = useMemo(
+    () =>
+      canChat && selectedId
+        ? chats
+            .filter((c) => isDirectBetween(c.participantIds, currentUserId, selectedId))
+            .flatMap((c) => c.messages)
+            .sort((a, b) => a.at.localeCompare(b.at))
+        : [],
+    [canChat, selectedId, chats, currentUserId],
+  )
+  const messageKey = useCallback((i: number) => messages[i].id, [messages])
+  const messageEstimate = useCallback(() => MESSAGE_ESTIMATE, [])
+  const renderMessage = useCallback(
+    (i: number) => (
+      <DirectMessage
+        message={messages[i]}
+        author={index.membersById.get(messages[i].authorId)}
+        mine={messages[i].authorId === currentUserId}
+      />
+    ),
+    [messages, index, currentUserId],
+  )
 
   return (
     <div className="team-layout">
@@ -169,14 +187,12 @@ export function Team() {
                 {messages.length === 0 && (
                   <div className="empty">No messages with {selected.name} yet.</div>
                 )}
-                {messages.map((msg) => (
-                  <DirectMessage
-                    key={msg.id}
-                    message={msg}
-                    author={workspace.members.find((m) => m.id === msg.authorId)}
-                    mine={msg.authorId === currentUserId}
-                  />
-                ))}
+                <VirtualList
+                  count={messages.length}
+                  getKey={messageKey}
+                  estimateSize={messageEstimate}
+                  renderRow={renderMessage}
+                />
               </div>
               <DirectComposer memberId={selected.id} name={selected.name} />
             </section>
@@ -186,6 +202,8 @@ export function Team() {
     </div>
   )
 }
+
+const MESSAGE_ESTIMATE = 72
 
 function DirectMessage({ message, author, mine }: { message: Message; author?: Member; mine: boolean }) {
   const { dispatch } = useUi()
@@ -208,7 +226,7 @@ function DirectMessage({ message, author, mine }: { message: Message; author?: M
               setEditing(false)
             }}
           >
-            <textarea autoFocus value={body} onChange={(e) => setBody(e.target.value)} />
+            <textarea autoFocus aria-label="Edit message" value={body} onChange={(e) => setBody(e.target.value)} />
             <div className="composer-row">
               <button className="btn" type="button" onClick={() => setEditing(false)}>
                 Cancel
@@ -265,6 +283,7 @@ const DirectComposer = memo(function DirectComposer({ memberId, name }: { member
       <textarea
         ref={ref}
         value={draft}
+        aria-label={`Message ${name}`}
         placeholder={`Message ${name}`}
         onChange={(e) => dispatch({ type: 'set-chat-draft', sessionId: memberId, text: e.target.value })}
         onKeyDown={(e) => {

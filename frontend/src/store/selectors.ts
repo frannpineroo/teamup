@@ -108,11 +108,19 @@ export function buildMembers(entities: Entities, presence: Record<Id, Presence>)
   return [...users, ...agents]
 }
 
-export function buildTask(entities: Entities, taskId: Id): Task | undefined {
+/** Per-task lookups `buildWorkspace` precomputes once so `buildTask` does not scan every PR
+ * and every event for every task. Omitted, `buildTask` falls back to the scans. */
+type TaskLookups = {
+  pr: Entities['pullRequests'][Id] | undefined
+  events: Entities['events']
+}
+
+export function buildTask(entities: Entities, taskId: Id, lookups?: TaskLookups): Task | undefined {
   const task = entities.tasks[taskId]
   if (!task) return undefined
   const threadId = taskThreadId(task.id)
-  const pr = Object.values(entities.pullRequests).find((p) => p.taskId === task.id)
+  const pr = lookups ? lookups.pr : Object.values(entities.pullRequests).find((p) => p.taskId === task.id)
+  const taskEvents = lookups ? lookups.events : entities.events.filter((e) => e.taskId === task.id)
   const checklist = (entities.checklistByTask[task.id] ?? [])
     .map((id) => entities.checklistItems[id])
     .filter(Boolean)
@@ -130,7 +138,7 @@ export function buildTask(entities: Entities, taskId: Id): Task | undefined {
     pr: pr ? toLegacyPr(pr) : undefined,
     checklist,
     conversation: threadMessages(entities, threadId),
-    activity: entities.events.filter((e) => e.taskId === task.id).map(toActivityEvent),
+    activity: taskEvents.map(toActivityEvent),
     changes: (entities.changesByTask[task.id] ?? []).map((c): Change => ({
       file: c.filePath,
       summary: c.summary,
@@ -242,26 +250,120 @@ function buildFileContents(
   )
 }
 
-export function buildWorkspace(
-  entities: Entities,
-  presence: Record<Id, Presence>,
-  git: GitCache,
-): Workspace {
-  return {
-    id: entities.workspace.id,
-    name: entities.workspace.name,
-    repo: entities.workspace.repoUrl ?? '',
-    branch: entities.workspace.defaultBranch,
-    members: buildMembers(entities, presence),
-    tasks: entities.taskOrder.map((id) => buildTask(entities, id)).filter((t): t is Task => Boolean(t)),
-    files: (git.tree as FileNode | null) ?? EMPTY_TREE,
-    fileContents: buildFileContents(entities, presence, git.files),
-    events: entities.events.map(toActivityEvent),
-    projectThread: threadMessages(entities, projectThreadId(entities)),
-    pullRequests: Object.values(entities.pullRequests).map(toLegacyPr),
-    integrations: entities.integrations.map((i): Integration => ({ id: i.id, name: i.name, detail: i.detail ?? '' })),
-    license: { kind: entities.org.licenseKind },
+/** Read-only lookups over one built `Workspace`, so a view resolves an id in O(1) instead of
+ * scanning `workspace.members` / `workspace.tasks` once per row. */
+export type WorkspaceIndex = {
+  membersById: ReadonlyMap<Id, Member>
+  tasksById: ReadonlyMap<Id, Task>
+  prsByTaskId: ReadonlyMap<Id, PullRequest>
+}
+
+type TaskMemo = { inputs: readonly unknown[]; task: Task }
+
+function sameRefs(a: readonly unknown[], b: readonly unknown[]): boolean {
+  return a.length === b.length && a.every((v, i) => v === b[i])
+}
+
+/** Every normalized slice `buildTask` reads for one task. If each is reference-equal to the
+ * previous build, the previous `Task` view model is still correct (`applyOps` never mutates
+ * an entity it does not change). */
+function taskInputs(entities: Entities, task: Entities['tasks'][Id], lookups: TaskLookups): unknown[] {
+  const checklistIds = entities.checklistByTask[task.id] ?? []
+  const messageIds = entities.messageIdsByThread[taskThreadId(task.id)] ?? []
+  return [
+    task,
+    entities.assigneesByTask[task.id],
+    entities.filesByTask[task.id],
+    entities.changesByTask[task.id],
+    entities.testsByTask[task.id],
+    lookups.pr,
+    checklistIds.length,
+    ...checklistIds.map((id) => entities.checklistItems[id]),
+    messageIds.length,
+    ...messageIds.map((id) => entities.messages[id]),
+    ...lookups.events,
+  ]
+}
+
+/** A `buildWorkspace` that remembers the last `Task` it built per task id, so an op on one
+ * task, or a presence tick, does not rebuild the view model of the rest. */
+export function createWorkspaceBuilder() {
+  const memo = new Map<Id, TaskMemo>()
+  let lastTasks: Task[] = []
+
+  return function build(
+    entities: Entities,
+    presence: Record<Id, Presence>,
+    git: GitCache,
+  ): { workspace: Workspace; index: WorkspaceIndex } {
+    const prByTaskId = new Map<Id, Entities['pullRequests'][Id]>()
+    for (const p of Object.values(entities.pullRequests)) {
+      if (p.taskId && !prByTaskId.has(p.taskId)) prByTaskId.set(p.taskId, p)
+    }
+    const eventsByTaskId = new Map<Id, Entities['events']>()
+    for (const e of entities.events) {
+      if (!e.taskId) continue
+      const list = eventsByTaskId.get(e.taskId)
+      if (list) list.push(e)
+      else eventsByTaskId.set(e.taskId, [e])
+    }
+
+    const seen = new Set<Id>()
+    const built: Task[] = []
+    for (const id of entities.taskOrder) {
+      const entity = entities.tasks[id]
+      if (!entity) continue
+      seen.add(id)
+      const lookups: TaskLookups = { pr: prByTaskId.get(id), events: eventsByTaskId.get(id) ?? [] }
+      const inputs = taskInputs(entities, entity, lookups)
+      const hit = memo.get(id)
+      if (hit && sameRefs(hit.inputs, inputs)) {
+        built.push(hit.task)
+        continue
+      }
+      const task = buildTask(entities, id, lookups)
+      if (!task) continue
+      memo.set(id, { inputs, task })
+      built.push(task)
+    }
+    for (const id of memo.keys()) if (!seen.has(id)) memo.delete(id)
+    const tasks = sameRefs(lastTasks, built) ? lastTasks : built
+    lastTasks = tasks
+
+    const members = buildMembers(entities, presence)
+    const pullRequests = Object.values(entities.pullRequests).map(toLegacyPr)
+    const prsByTaskId = new Map<Id, PullRequest>()
+    for (const pr of pullRequests) {
+      if (pr.taskId && !prsByTaskId.has(pr.taskId)) prsByTaskId.set(pr.taskId, pr)
+    }
+
+    const workspace: Workspace = {
+      id: entities.workspace.id,
+      name: entities.workspace.name,
+      repo: entities.workspace.repoUrl ?? '',
+      branch: entities.workspace.defaultBranch,
+      members,
+      tasks,
+      files: (git.tree as FileNode | null) ?? EMPTY_TREE,
+      fileContents: buildFileContents(entities, presence, git.files),
+      events: entities.events.map(toActivityEvent),
+      projectThread: threadMessages(entities, projectThreadId(entities)),
+      pullRequests,
+      integrations: entities.integrations.map((i): Integration => ({ id: i.id, name: i.name, detail: i.detail ?? '' })),
+      license: { kind: entities.org.licenseKind },
+    }
+    const index: WorkspaceIndex = {
+      membersById: new Map(members.map((m) => [m.id, m])),
+      tasksById: new Map(tasks.map((t) => [t.id, t])),
+      prsByTaskId,
+    }
+    return { workspace, index }
   }
+}
+
+/** One-shot build with no memory between calls. */
+export function buildWorkspace(entities: Entities, presence: Record<Id, Presence>, git: GitCache): Workspace {
+  return createWorkspaceBuilder()(entities, presence, git).workspace
 }
 
 export { viewerFor }

@@ -4,7 +4,7 @@ import { useDomain } from '../store/workspace'
 import { Bar, Presence } from '../components/ui'
 
 export function Overview() {
-  const { workspace, openTask, openMember } = useDomain()
+  const { workspace, index, openTask, openMember } = useDomain()
   const moving = workspace.tasks.filter((t) => t.status === 'in_progress' || t.status === 'review')
   const online = workspace.members.filter((m) => isOnline(m.state))
   const onlineNow = [...online.filter((m) => m.kind === 'human'), ...online.filter((m) => m.kind === 'agent')]
@@ -28,7 +28,7 @@ export function Overview() {
         <div className="online-grid">
           {onlineNow.map((member) => {
             const task = member.currentTaskId
-              ? workspace.tasks.find((t) => t.id === member.currentTaskId)
+              ? index.tasksById.get(member.currentTaskId)
               : undefined
             return (
               <button
@@ -57,7 +57,7 @@ export function Overview() {
             <div>
               <div className="t-title">{task.title}</div>
               <div className="t-meta">
-                {task.participantIds.map((id) => workspace.members.find((m) => m.id === id)?.name).join(' · ')}
+                {task.participantIds.map((id) => index.membersById.get(id)?.name).join(' · ')}
                 {task.pr ? ` · PR #${task.pr.number}` : null}
               </div>
             </div>
@@ -71,7 +71,7 @@ export function Overview() {
         <h2>Live activity</h2>
         {events.length === 0 && <div className="empty">No activity yet.</div>}
         {events.slice(0, 8).map((event) => {
-          const actor = workspace.members.find((m) => m.id === event.actorId)
+          const actor = index.membersById.get(event.actorId)
           return (
             <button
               key={event.id}

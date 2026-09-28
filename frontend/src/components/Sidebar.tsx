@@ -21,10 +21,13 @@ export function Sidebar() {
             key={item.id}
             className={view === item.id ? 'on' : ''}
             onClick={() => openView(item.id)}
+            aria-label={item.label}
+            aria-current={view === item.id ? 'page' : undefined}
+            title={item.label}
             type="button"
           >
             {icons[item.id]}
-            {item.label}
+            <span className="nav-label">{item.label}</span>
           </button>
         ))}
       </nav>

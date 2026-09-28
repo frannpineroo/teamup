@@ -1,12 +1,11 @@
-import { statusLabel } from '../lib/names'
 import { useWorkspace } from '../store/workspace'
-import { Bar, MemberChip, TestMark } from '../components/ui'
+import { Bar, MemberChip, StatusBadge, TestMark } from '../components/ui'
 import type { Task, TaskStatus } from '../types'
 
 const NEXT: TaskStatus[] = ['backlog', 'in_progress', 'review', 'completed']
 
 export function TaskDetail({ task }: { task: Task }) {
-  const { workspace, dispatch, openFile, openMember, openPr } = useWorkspace()
+  const { index, dispatch, openFile, openMember, openPr } = useWorkspace()
 
   return (
     <div className="page">
@@ -35,7 +34,7 @@ export function TaskDetail({ task }: { task: Task }) {
                 type="button"
                 onClick={() => dispatch({ type: 'set-status', taskId: task.id, status })}
               >
-                {statusLabel(status)}
+                <StatusBadge status={status} />
               </button>
             ))}
             <input
@@ -86,7 +85,7 @@ export function TaskDetail({ task }: { task: Task }) {
         <h2>Participants</h2>
         <div className="people">
           {task.participantIds.map((id) => {
-            const member = workspace.members.find((m) => m.id === id)
+            const member = index.membersById.get(id)
             if (!member) return null
             return (
               <span key={id} className="assignee">
@@ -215,7 +214,7 @@ export function TaskDetail({ task }: { task: Task }) {
         {task.activity.map((event) => (
           <div className="file-meta-row" key={event.id}>
             <span>
-              <b>{workspace.members.find((m) => m.id === event.actorId)?.name ?? event.actorId}</b>{' '}
+              <b>{index.membersById.get(event.actorId)?.name ?? event.actorId}</b>{' '}
               <span className="mute">{event.text}</span>
             </span>
           </div>

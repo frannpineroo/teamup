@@ -1,9 +1,10 @@
-import { memo } from 'react'
+import { memo, useState } from 'react'
 import type { ConnectionStatus } from './client/types'
 import { ContextPanel } from './components/ContextPanel'
 import { Overlays } from './components/Overlays'
 import { Sidebar } from './components/Sidebar'
 import { displayName } from './lib/names'
+import { loadPanelOpen, savePanelOpen } from './lib/panelPref'
 import { useDomain, useUi } from './store/workspace'
 import { Activity } from './views/Activity'
 import { Overview } from './views/Overview'
@@ -34,6 +35,11 @@ const MemoOverlays = memo(Overlays)
 export default function App() {
   const { view, workspace, openView, currentUser, dispatch, connection } = useDomain()
   const { focus, taskId, filePath } = useUi()
+  const [panelOpen, setPanelOpen] = useState(loadPanelOpen)
+  const togglePanel = () => {
+    setPanelOpen(!panelOpen)
+    savePanelOpen(!panelOpen)
+  }
   const task = taskId ? workspace.tasks.find((t) => t.id === taskId) : undefined
   const focusedMember = focus.type === 'member' ? workspace.members.find((m) => m.id === focus.id) : undefined
   const crumb =
@@ -87,6 +93,18 @@ export default function App() {
             {CONNECTION_LABEL[connection]}
           </span>
           <button
+            className="icon-btn"
+            type="button"
+            aria-label="Toggle side panel"
+            aria-pressed={panelOpen}
+            onClick={togglePanel}
+          >
+            <svg viewBox="0 0 16 16" aria-hidden>
+              <rect x="2" y="3" width="12" height="10" rx="1.5" />
+              <path d="M10 3v10" />
+            </svg>
+          </button>
+          <button
             className="kbd-btn"
             type="button"
             onClick={() => dispatch({ type: 'set-palette', open: true })}
@@ -100,16 +118,16 @@ export default function App() {
           </div>
         </div>
       </header>
-      <div className="body">
+      <div className={panelOpen ? 'body' : 'body no-panel'}>
         <MemoSidebar />
-        <main className="main">
+        <main className="main" data-scroll-root>
           {view === 'overview' && <MemoOverview />}
           {view === 'tasks' && <MemoTasks />}
           {view === 'project' && <MemoProject />}
           {view === 'team' && <MemoTeam />}
           {view === 'activity' && <MemoActivity />}
         </main>
-        <MemoContextPanel />
+        {panelOpen && <MemoContextPanel />}
       </div>
       <MemoOverlays />
     </div>

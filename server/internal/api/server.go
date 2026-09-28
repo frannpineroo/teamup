@@ -115,9 +115,6 @@ func (s *Server) Handler() http.Handler {
 		r.Get("/auth/{provider}/callback", s.handleAuthCallback)
 		r.Post("/auth/token", s.handleAuthToken)
 		r.Post("/auth/logout", s.handleAuthLogout)
-		if s.cfg.DevLoginEnabled() {
-			r.Post("/auth/dev-login", s.handleDevLogin)
-		}
 
 		r.Get("/workspaces/{id}/stream", s.handleStream)
 
