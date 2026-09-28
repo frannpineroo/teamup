@@ -22,6 +22,7 @@ export function Sidebar() {
             className={view === item.id ? 'on' : ''}
             onClick={() => openView(item.id)}
             aria-label={item.label}
+            aria-current={view === item.id ? 'page' : undefined}
             title={item.label}
             type="button"
           >

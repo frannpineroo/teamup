@@ -60,11 +60,13 @@ export function Tasks() {
         </button>
       </div>
 
-      <div className="tabs">
+      <div className="tabs" role="tablist" aria-label="Filter tasks">
         {FILTERS.map((f) => (
           <button
             key={f.id}
             className={taskFilter === f.id ? 'on' : ''}
+            role="tab"
+            aria-selected={taskFilter === f.id}
             type="button"
             onClick={() => dispatch({ type: 'set-filter', filter: f.id })}
           >

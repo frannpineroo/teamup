@@ -226,7 +226,7 @@ function DirectMessage({ message, author, mine }: { message: Message; author?: M
               setEditing(false)
             }}
           >
-            <textarea autoFocus value={body} onChange={(e) => setBody(e.target.value)} />
+            <textarea autoFocus aria-label="Edit message" value={body} onChange={(e) => setBody(e.target.value)} />
             <div className="composer-row">
               <button className="btn" type="button" onClick={() => setEditing(false)}>
                 Cancel
@@ -283,6 +283,7 @@ const DirectComposer = memo(function DirectComposer({ memberId, name }: { member
       <textarea
         ref={ref}
         value={draft}
+        aria-label={`Message ${name}`}
         placeholder={`Message ${name}`}
         onChange={(e) => dispatch({ type: 'set-chat-draft', sessionId: memberId, text: e.target.value })}
         onKeyDown={(e) => {

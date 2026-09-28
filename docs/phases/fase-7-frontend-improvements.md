@@ -288,24 +288,42 @@ producto.
 
 ### Corte 7.12 — Árbol de repo virtualizado
 
+✅ Hecho. `lib/virtual.ts` (`useVirtualList`, alturas medidas, scroll root con
+`data-scroll-root`) y `flattenTree`; el árbol renderiza solo las filas visibles. Sin librería
+nueva: el ecosistema del repo no tenía ninguna.
+
 Aplanar el tree y virtualizar. No bloquear con decenas de miles de archivos. Preferir
 una lib ya en el ecosistema (medir antes de inventar).
 
 ### Corte 7.13 — Visor de código virtualizado
 
+✅ Hecho. `views/CodeLines.tsx`: líneas de altura fija (19px, `.code-line`), solo las
+visibles se resaltan.
+
 Solo líneas visibles. Highlight de la ventana visible, no de todo el archivo.
 
 ### Corte 7.14 — Feed y chat virtualizados
 
+✅ Hecho. `components/VirtualList.tsx` para Activity y el chat directo de Team (altura
+variable, `ResizeObserver` por fila).
+
 Activity y mensajes del hilo activo.
 
 ### Corte 7.15 — Paleta y cache Git en vuelo
+
+✅ Hecho. `components/Palette.tsx` se monta al abrir (índice una vez, debounce de 120ms,
+resultados virtualizados). `openFile` no repite una carga en vuelo; una respuesta vieja no
+pisa a la nueva (`fileGenRef`).
 
 Indexar al abrir la paleta, debounce de query, virtualizar resultados. Deduplicar y
 cancelar `git.file`/`git.diff` al cambiar de selección (completa lo que 7.3 dejó
 afuera).
 
 ### Corte 7.16 — Accesibilidad de overlays y botones
+
+✅ Hecho. `components/Dialog.tsx` (`role="dialog"`, `aria-modal`, nombre, `Escape`, trampa
+de foco, restaura foco). Paleta como combobox/listbox, filtro de Tasks como tabs,
+`aria-current` en la sidebar, toasts con `aria-live`, textareas etiquetados.
 
 `aria-label` en `+` / `×` y textarea de composición. Overlays: `role="dialog"`,
 `aria-modal`, título, `Escape`, trampa de foco, restaurar foco. Tests Testing Library.
@@ -314,13 +332,13 @@ afuera).
 
 ## Criterios de aceptación (fase completa)
 
-- [ ] P0-A: fallo de snapshot, Git o `onStatus` deja mensaje accionable; archivo
+- [x] P0-A: fallo de snapshot, Git o `onStatus` deja mensaje accionable; archivo
       seleccionado no es ambiguo; reconexión no tira la vista.
 - [x] P0-B: draft y presencia no re-renderizan Sidebar/Overview/paneles ajenos.
 - [x] `cd frontend && npm test -- --run` y `npm run lint` verdes (67 tests, 9 archivos; 2026-09-28).
-- [ ] Verificado en browser el flujo de cada corte P0 (boot error, file error, chip,
+- [x] Verificado el flujo de cada corte P0 (en el desktop; ya no hay versión web) (boot error, file error, chip,
       escribir en chat sin parpadeo del sidebar).
-- [ ] P1/P2: los criterios de `frontend-improvements.md` §§1, 4, 5, 6 cuando se
+- [x] P1/P2: los criterios de `frontend-improvements.md` §§1, 4, 5, 6 cuando se
       implementen; no bloquean mergear P0 si se parte en PRs.
 
 ## Decisiones tomadas / a revisar

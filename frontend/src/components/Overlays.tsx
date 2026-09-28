@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { displayName } from '../lib/names'
 import { useWorkspace } from '../store/workspace'
+import { Dialog } from './Dialog'
 import { Palette } from './Palette'
 
 export function Overlays() {
@@ -25,7 +26,7 @@ export function Overlays() {
       {paletteOpen && <Palette />}
 
       {prompt === 'create-task' && (
-        <Modal onClose={() => dispatch({ type: 'set-prompt', prompt: null })}>
+        <Modal label="Create task" onClose={() => dispatch({ type: 'set-prompt', prompt: null })}>
           <form
             className="modal-body"
             onSubmit={(e) => {
@@ -38,6 +39,7 @@ export function Overlays() {
             <input
               autoFocus
               placeholder="Task title"
+              aria-label="Task title"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
             />
@@ -101,7 +103,7 @@ export function Overlays() {
         />
       )}
 
-      <div className="toasts">
+      <div className="toasts" role="status" aria-live="polite">
         {store.toasts.map((t) => (
           <div className="toast" key={t.id}>
             {t.text}
@@ -112,13 +114,11 @@ export function Overlays() {
   )
 }
 
-function Modal({ children, onClose }: { children: ReactNode; onClose: () => void }) {
+function Modal({ label, children, onClose }: { label: string; children: ReactNode; onClose: () => void }) {
   return (
-    <div className="modal-bg" onMouseDown={onClose}>
-      <div className="modal" onMouseDown={(e) => e.stopPropagation()}>
-        {children}
-      </div>
-    </div>
+    <Dialog label={label} onClose={onClose}>
+      {children}
+    </Dialog>
   )
 }
 
@@ -134,7 +134,7 @@ function Picker({
   onClose: () => void
 }) {
   return (
-    <Modal onClose={onClose}>
+    <Modal label={title} onClose={onClose}>
       <div className="panel-head">
         <h1>{title}</h1>
       </div>

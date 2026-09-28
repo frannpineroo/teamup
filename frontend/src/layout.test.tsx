@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { freshClient } from './test/boot'
 
@@ -54,3 +54,23 @@ describe('context panel toggle (7.10)', () => {
     vi.restoreAllMocks()
   })
 })
+
+describe('navigation semantics (7.16)', () => {
+  it('marks the current view in the sidebar', async () => {
+    await renderApp()
+    const nav = within(document.querySelector<HTMLElement>('.sidebar')!)
+    expect(nav.getByRole('button', { name: 'Overview' }).getAttribute('aria-current')).toBe('page')
+    expect(nav.getByRole('button', { name: 'Tasks' }).getAttribute('aria-current')).toBeNull()
+    fireEvent.click(nav.getByRole('button', { name: 'Tasks' }))
+    expect(nav.getByRole('button', { name: 'Tasks' }).getAttribute('aria-current')).toBe('page')
+  })
+
+  it('exposes the task filter as tabs', async () => {
+    await renderApp()
+    fireEvent.click(within(document.querySelector<HTMLElement>('.sidebar')!).getByRole('button', { name: 'Tasks' }))
+    const tabs = screen.getAllByRole('tab')
+    expect(tabs.map((t) => t.textContent)).toContain('Backlog')
+    expect(tabs.filter((t) => t.getAttribute('aria-selected') === 'true')).toHaveLength(1)
+  })
+})
+

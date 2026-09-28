@@ -23,7 +23,7 @@ este documento no las reemplaza, solo secuencia el trabajo sobre ellas.
 | 1 | Dominio y store (Postgres + memoria) | ✅ Hecha | `cursor/full-stack-implementation-be09` |
 | 2 | Auth OAuth/PKCE + tenancy (orgs, agentes) | ✅ Hecha | `cursor/full-stack-implementation-be09` |
 | 0 | Cliente de frontend (`WorkspaceClient` real) | ✅ Hecha; el mock se eliminó en fase 8 | `cursor/full-stack-implementation-be09`, ver `docs/phases/fase-0-frontend-cliente.md` |
-| 7 | Mejoras de frontend (UX, rendimiento, escalabilidad) | 🚧 En curso (P0) | `fase-7-frontend-improvements`, ver `docs/phases/fase-7-frontend-improvements.md` |
+| 7 | Mejoras de frontend (UX, rendimiento, escalabilidad) | ✅ Hecha (P0, P1 y P2) | `fase-7-p1-p2`, ver `docs/phases/fase-7-frontend-improvements.md` |
 | 4 | Sync en tiempo real (ops, endpoints, WebSocket) | ✅ Hecha | `fase-4-sync`, ver [`docs/specs/realtime-sync.md`](specs/realtime-sync.md) |
 | 3 | Desktop local-first (Wails, SQLite, outbox, Git) | ✅ Hecha (3a y 3b) | `docs/specs/desktop-local-first.md`, `docs/superpowers/specs/2026-09-23-desktop-git-design.md` |
 | 8 | Componentes de punta a punta (Tasks, Team con chat entre compañeros, Overview, Activity) | ✅ Hecha | `fase-8-componentes`, ver `docs/superpowers/specs/2026-09-23-componentes-e2e-design.md` |
@@ -116,7 +116,7 @@ los view models que las vistas ya consumían. Se borraron `frontend/src/data/wor
 `frontend/src/lib/client.ts` (la interfaz inventada, sin uso real).
 
 ### Fase 7 — Mejoras de frontend (UX, rendimiento, escalabilidad)
-🚧 En curso. Desglose de cortes en
+✅ Hecha (cortes 7.1–7.16). Desglose de cortes en
 [`docs/phases/fase-7-frontend-improvements.md`](phases/fase-7-frontend-improvements.md).
 Producto y criterios en [`docs/frontend-improvements.md`](frontend-improvements.md). No cambia
 `shared/api.md` ni `shared/entities.md` — es trabajo sobre el frontend existente

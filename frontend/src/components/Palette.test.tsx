@@ -83,4 +83,22 @@ describe('command palette (7.15)', () => {
     })
     expect(screen.getByText('No matches')).toBeTruthy()
   })
+
+  it('is an accessible dialog: named, with a combobox over a listbox of options', async () => {
+    await openPalette(3)
+    expect(screen.getByRole('dialog', { name: 'Command palette' })).toBeTruthy()
+    const box = screen.getByRole('combobox', { name: 'Search or run a command' })
+    expect(box.getAttribute('aria-controls')).toBe('palette-results')
+    expect(screen.getByRole('listbox', { name: 'Results' })).toBeTruthy()
+    const selected = screen.getAllByRole('option').filter((o) => o.getAttribute('aria-selected') === 'true')
+    expect(selected).toHaveLength(1)
+    expect(box.getAttribute('aria-activedescendant')).toBe(selected[0].id)
+  })
+
+  it('closes on Escape', async () => {
+    const ctx = await openPalette(3)
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Escape' })
+    expect(ctx.store.paletteOpen).toBe(false)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
 })

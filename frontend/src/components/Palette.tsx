@@ -3,6 +3,7 @@ import { walkFiles } from '../lib/files'
 import { useDebounced } from '../lib/useDebounced'
 import { useVirtualList } from '../lib/virtual'
 import { useWorkspace } from '../store/workspace'
+import { Dialog } from './Dialog'
 
 type Command = {
   id: string
@@ -103,41 +104,53 @@ export function Palette() {
   }
 
   return (
-    <div className="palette-bg" onMouseDown={() => dispatch({ type: 'set-palette', open: false })}>
-      <div className="palette" onMouseDown={(e) => e.stopPropagation()}>
-        <input
-          autoFocus
-          placeholder="Search or run a command"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={onKey}
-        />
-        <div className="palette-list" data-scroll-root>
-          {results.length === 0 && <div className="empty">No matches</div>}
-          <div ref={listRef} className="vlist" style={{ height: totalSize }}>
-            {items.map(({ index: i, key, start }) => {
-              const row = rows[i]
-              return (
-                <div key={key} className="vrow" style={{ top: start }} ref={measure(key)}>
-                  {row.kind === 'group' ? (
-                    <div className="group-label">{row.group}</div>
-                  ) : (
-                    <button
-                      type="button"
-                      className={row.position === cursor ? 'on' : ''}
-                      onMouseEnter={() => setCursor(row.position)}
-                      onClick={() => row.command.run()}
-                    >
-                      <span>{row.command.label}</span>
-                      {row.command.hint && <span className="mute">{row.command.hint}</span>}
-                    </button>
-                  )}
-                </div>
-              )
-            })}
-          </div>
+    <Dialog
+      label="Command palette"
+      backdropClass="palette-bg"
+      boxClass="palette"
+      onClose={() => dispatch({ type: 'set-palette', open: false })}
+    >
+      <input
+        autoFocus
+        role="combobox"
+        aria-expanded="true"
+        aria-controls="palette-results"
+        aria-activedescendant={results[cursor] ? `palette-${results[cursor].id}` : undefined}
+        aria-label="Search or run a command"
+        placeholder="Search or run a command"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={onKey}
+      />
+      <div className="palette-list" id="palette-results" role="listbox" aria-label="Results" data-scroll-root>
+        {results.length === 0 && <div className="empty">No matches</div>}
+        <div ref={listRef} className="vlist" style={{ height: totalSize }}>
+          {items.map(({ index: i, key, start }) => {
+            const row = rows[i]
+            return (
+              <div key={key} className="vrow" style={{ top: start }} ref={measure(key)}>
+                {row.kind === 'group' ? (
+                  <div className="group-label">{row.group}</div>
+                ) : (
+                  <button
+                    type="button"
+                    id={`palette-${row.command.id}`}
+                    role="option"
+                    aria-selected={row.position === cursor}
+                    tabIndex={-1}
+                    className={row.position === cursor ? 'on' : ''}
+                    onMouseEnter={() => setCursor(row.position)}
+                    onClick={() => row.command.run()}
+                  >
+                    <span>{row.command.label}</span>
+                    {row.command.hint && <span className="mute">{row.command.hint}</span>}
+                  </button>
+                )}
+              </div>
+            )
+          })}
         </div>
       </div>
-    </div>
+    </Dialog>
   )
 }
