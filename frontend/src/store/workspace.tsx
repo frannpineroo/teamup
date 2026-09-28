@@ -272,14 +272,24 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const unsubscribeRef = useRef<(() => void) | null>(null)
   const bootGenRef = useRef(0)
   const treeGenRef = useRef(0)
+  // Per path: which request is the current one. An older one that resolves late is ignored
+  // (the bridge call itself cannot be aborted), and `inflightFiles` lets `openFile` skip a path
+  // that is already loading.
+  const fileGenRef = useRef(new Map<string, number>())
+  const inflightFiles = useRef(new Set<string>())
 
   const reloadGitFile = useCallback((path: string, changes?: GitChange[]) => {
     // A file already on screen stays there while it refreshes (focus reloads).
     setGitFiles((prev) => (prev[path]?.status === 'ready' ? prev : { ...prev, [path]: { status: 'loading' } }))
     // A file deleted since HEAD is not on disk: only its diff can be read.
     const deleted = (changes ?? gitChangesRef.current).some((c) => c.path === path && c.kind === 'deleted')
+    const gen = (fileGenRef.current.get(path) ?? 0) + 1
+    fileGenRef.current.set(path, gen)
+    inflightFiles.current.add(path)
     Promise.all([deleted ? null : client.git.file(path), client.git.diff(path)])
       .then(([file, diff]) => {
+        if (fileGenRef.current.get(path) !== gen) return
+        inflightFiles.current.delete(path)
         setGitFiles((prev) => ({
           ...prev,
           [path]: {
@@ -291,6 +301,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         }))
       })
       .catch((err) => {
+        if (fileGenRef.current.get(path) !== gen) return
+        inflightFiles.current.delete(path)
         setGitFiles((prev) => ({
           ...prev,
           [path]: {
@@ -528,7 +540,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const openFile = useStableCallback((path: string) => {
     setUi((prev) => ({ ...prev, view: 'project', filePath: path, focus: { type: 'file', path }, paletteOpen: false, prompt: null }))
-    if (!gitFiles[path]) reloadGitFile(path)
+    if (!gitFiles[path] && !inflightFiles.current.has(path)) reloadGitFile(path)
   })
 
   const openMember = useStableCallback((id: string) => {
