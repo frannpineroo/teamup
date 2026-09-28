@@ -681,7 +681,8 @@ button:focus-visible {
 .tree-wrap {
   display: grid;
   grid-template-columns: 240px 1fr;
-  min-height: 100%;
+  height: 100%;
+  min-height: 0;
 }
 
 .tree {
@@ -689,6 +690,17 @@ button:focus-visible {
   padding: 14px 10px;
   background: var(--bg);
   overflow: auto;
+  min-height: 0;
+}
+
+.tree-list {
+  position: relative;
+}
+
+.tree-row {
+  position: absolute;
+  left: 0;
+  right: 0;
 }
 
 .tree button {
@@ -777,6 +789,8 @@ button:focus-visible {
 .code-view {
   padding: 16px 18px 28px;
   min-width: 0;
+  min-height: 0;
+  overflow: auto;
 }
 
 .code-view header {
