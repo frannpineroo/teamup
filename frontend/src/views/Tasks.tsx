@@ -1,7 +1,6 @@
 import { memo } from 'react'
-import { statusLabel } from '../lib/names'
 import { useDomain, useUi } from '../store/workspace'
-import { Bar } from '../components/ui'
+import { Bar, StatusBadge } from '../components/ui'
 import { TaskDetail } from './TaskDetail'
 import type { Task, TaskStatus } from '../types'
 
@@ -27,7 +26,7 @@ const TaskRow = memo(function TaskRow({
       <div>
         <div className="t-title">{task.title}</div>
         <div className="t-meta">
-          <span>{statusLabel(task.status)}</span>
+          <StatusBadge status={task.status} />
           <span>{assigneeLabel}</span>
           {task.pr ? <span>PR #{task.pr.number}</span> : task.branch ? <span>{task.branch}</span> : null}
         </div>

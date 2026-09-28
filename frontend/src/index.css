@@ -7,7 +7,7 @@
   --line-2: #3d4354;
   --text: #eceef3;
   --text-2: #9aa1b2;
-  --text-3: #6d7486;
+  --text-3: #8a92a6;
   --brass: #c9a15b;
   --brass-2: #8d703c;
   --agent: #6d9aa6;
@@ -64,7 +64,7 @@ textarea {
 input:focus,
 textarea:focus,
 button:focus-visible {
-  outline: 1px solid var(--brass-2);
+  outline: 2px solid var(--brass);
   outline-offset: 1px;
 }
 
@@ -510,7 +510,7 @@ button:focus-visible {
 .task-row:hover,
 .person-row:hover,
 .live-item:hover {
-  background: transparent;
+  background: var(--bg-2);
 }
 
 .task-row:hover .t-title,
@@ -1297,6 +1297,41 @@ button:focus-visible {
   margin-top: 14px;
 }
 
+
+/* Task status (7.11): icon + label carry the meaning; the tone only reinforces it. */
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-2);
+}
+
+.status svg {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 auto;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.status[data-status='in_progress'] {
+  color: var(--brass);
+}
+
+.status[data-status='review'] {
+  color: var(--agent);
+}
+
+.status[data-status='completed'] {
+  color: var(--live);
+}
+
+.pill.on .status {
+  color: inherit;
+}
 
 /* Narrow windows (7.10). The main column is the dominant region: the context panel narrows
  * first, then the sidebar collapses to icons. The titlebar column tracks --sidebar, so the

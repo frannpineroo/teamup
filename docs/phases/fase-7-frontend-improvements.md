@@ -251,6 +251,10 @@ draft del pane activo.
 
 ### Corte 7.9 — Índices memoizados
 
+✅ Hecho. `createWorkspaceBuilder` (`selectors.ts`) reutiliza el `Task` de cada id mientras
+sus entidades no cambien y expone `index` (`membersById`, `tasksById`, `prsByTaskId`) por
+`useDomain()`. Tests en `store/selectors.test.ts`.
+
 `membersById`, `tasksById`, `prsByTaskId` en `selectors.ts`. Una op sobre una tarea no
 reconstruye el view-model de todas. Tests en `selectors.test.ts` para
 tarea–miembro–PR y visibilidad de chats. Las vistas dejan de hacer `.find` por fila
@@ -259,11 +263,20 @@ una.
 
 ### Corte 7.10 — Layout a 900px
 
+✅ Hecho. `min-width` 760px, botón de panel en la titlebar (estado en `localStorage`,
+`lib/panelPref.ts`), sidebar de iconos bajo 960px. Verificado sin scroll horizontal a 760,
+900 y 1100px. Tests en `layout.test.tsx`.
+
 Hoy `min-width: 1080px` (verificar en `index.css` / `App.tsx`). Intermedio: ocultar
 ContextPanel bajo demanda y recordar el estado. Mínimo: sidebar compacta o overlay.
 Criterio: navegación, tareas y chat a 900px sin corte horizontal global.
 
 ### Corte 7.11 — Jerarquía visual de estados
+
+✅ Hecho. `StatusBadge` (icono + texto) en Tasks y TaskDetail; `--text-3` sube a AA;
+foco de 2px y hover en filas. El modelo no tiene `Bloqueada` ni `Requiere respuesta`, así que
+solo cubre los cuatro estados de tarea existentes. Tests: `StatusBadge.test.tsx`,
+`contrast.test.ts`.
 
 Etiqueta + icono, no solo color (`En revisión`, `Bloqueada`, `Requiere respuesta`).
 Contraste AA en metadatos chicos. Hover/foco/selección visibles. Sin rediseñar el
@@ -304,7 +317,7 @@ afuera).
 - [ ] P0-A: fallo de snapshot, Git o `onStatus` deja mensaje accionable; archivo
       seleccionado no es ambiguo; reconexión no tira la vista.
 - [x] P0-B: draft y presencia no re-renderizan Sidebar/Overview/paneles ajenos.
-- [ ] `cd frontend && npm test -- --run` y `npm run lint` verdes.
+- [x] `cd frontend && npm test -- --run` y `npm run lint` verdes (67 tests, 9 archivos; 2026-09-28).
 - [ ] Verificado en browser el flujo de cada corte P0 (boot error, file error, chip,
       escribir en chat sin parpadeo del sidebar).
 - [ ] P1/P2: los criterios de `frontend-improvements.md` §§1, 4, 5, 6 cuando se

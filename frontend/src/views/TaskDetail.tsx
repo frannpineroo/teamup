@@ -1,6 +1,5 @@
-import { statusLabel } from '../lib/names'
 import { useWorkspace } from '../store/workspace'
-import { Bar, MemberChip, TestMark } from '../components/ui'
+import { Bar, MemberChip, StatusBadge, TestMark } from '../components/ui'
 import type { Task, TaskStatus } from '../types'
 
 const NEXT: TaskStatus[] = ['backlog', 'in_progress', 'review', 'completed']
@@ -35,7 +34,7 @@ export function TaskDetail({ task }: { task: Task }) {
                 type="button"
                 onClick={() => dispatch({ type: 'set-status', taskId: task.id, status })}
               >
-                {statusLabel(status)}
+                <StatusBadge status={status} />
               </button>
             ))}
             <input
