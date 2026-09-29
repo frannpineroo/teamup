@@ -206,11 +206,12 @@ export function buildUnread(
   for (const threadId of threadIds) {
     const thread = entities.threads[threadId]
     if (!thread) continue
-    const lastRead = (entities.readsByThread[threadId] ?? []).find((r) => r.userId === viewerId)?.lastReadAt ?? ''
+    // Instants, not strings: the server trims trailing zeros (`.1Z` vs `.123Z`).
+    const lastRead = Date.parse((entities.readsByThread[threadId] ?? []).find((r) => r.userId === viewerId)?.lastReadAt ?? '') || 0
     let unread = NO_UNREAD
     for (const id of entities.messageIdsByThread[threadId] ?? []) {
       const m = entities.messages[id]
-      if (!m || m.authorId === viewerId || m.createdAt <= lastRead) continue
+      if (!m || m.authorId === viewerId || Date.parse(m.createdAt) <= lastRead) continue
       unread = { count: unread.count + 1, mentioned: unread.mentioned || mentions(m.body, viewerId) }
     }
     byThread[threadId] = unread

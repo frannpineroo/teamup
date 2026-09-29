@@ -845,7 +845,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           const last = ids.length ? entities.messages[ids[ids.length - 1]]?.createdAt : undefined
           const read = (entities.readsByThread[threadId] ?? []).find((r) => r.userId === currentUserId)?.lastReadAt ?? ''
           const key = `${threadId}@${last}`
-          if (last && last > read && !pendingReadRef.current.has(key)) {
+          if (last && Date.parse(last) > (Date.parse(read) || 0) && !pendingReadRef.current.has(key)) {
             pendingReadRef.current.add(key)
             ops.push(makeOp(author(), 'thread.read', threadId, { lastReadAt: last }))
           }

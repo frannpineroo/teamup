@@ -268,7 +268,9 @@ Rules:
   own by matching `clientId`, and use the `seq` to replace the optimistic entry.
 - Ping/pong every 20 s. A connection with no pong for 60 s is closed.
 - Catch-up and live `ops` frames are filtered with the same thread visibility rule as
-  snapshot: thread and message ops reach only viewers who can see the thread. Task,
+  snapshot: thread and message ops reach only viewers who can see the thread. The one
+  exception is a `thread.participant.remove` op, which also reaches the person it removes, so
+  their device can drop the thread. Task,
   checklist, review and `agent.run` ops are visible to every workspace member.
 - Rate limit: 100 ops/s and 20 presence frames/s per connection (`typing` counts as a
   presence frame). A `mutate` over the limit is rejected whole, nothing applied, with an

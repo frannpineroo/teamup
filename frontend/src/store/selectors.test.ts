@@ -230,4 +230,18 @@ describe('buildUnread', () => {
     const others = { ...e, readsByThread: { g: [{ threadId: 'g', userId: 'user-2', lastReadAt: '2027-01-01T00:00:00Z' }] } }
     expect(buildUnread(others, ['g'], 'user-1', () => false).byThread.g.count).toBe(2)
   })
+
+  it('compares times as instants, not as text (Go trims trailing zeros)', () => {
+    const e = entitiesWith({
+      users: [user('user-1'), user('user-2')],
+      threads: [thread('g', 'chat')],
+      threadParticipants: [{ threadId: 'g', actorId: 'user-1', actorKind: 'user', role: 'owner' }],
+      messages: [
+        { id: 'a', threadId: 'g', authorId: 'user-2', authorKind: 'user', body: 'x', createdAt: '2026-01-01T00:00:02.1Z' },
+        { id: 'b', threadId: 'g', authorId: 'user-2', authorKind: 'user', body: 'y', createdAt: '2026-01-01T00:00:03Z' },
+      ],
+      threadReads: [{ threadId: 'g', userId: 'user-1', lastReadAt: '2026-01-01T00:00:02.123Z' }],
+    })
+    expect(buildUnread(e, ['g'], 'user-1', () => false).byThread.g.count).toBe(1)
+  })
 })

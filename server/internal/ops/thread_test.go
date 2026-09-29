@@ -132,3 +132,25 @@ func TestThreadUpdateTitleRules(t *testing.T) {
 		t.Fatalf("any participant renames: %v", err)
 	}
 }
+
+func TestRemovedPersonReceivesTheirRemoval(t *testing.T) {
+	st := group(t)
+	applied, _ := apply(t, st, testfixture.DefaultUserID,
+		op("op-kick", domain.OpThreadParticipantRemove, "group-1", `{"actorId":"user-2"}`),
+		op("op-msg-after", domain.OpMessageCreate, "msg-after", `{"threadId":"group-1","body":"after"}`),
+	)
+	vis, err := ops.VisibleOps(context.Background(), st, testfixture.WorkspaceID, "user-2", applied)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(vis) != 1 || vis[0].ID != "op-kick" {
+		t.Fatalf("user-2 sees %+v, want only their removal", vis)
+	}
+	other, err := ops.VisibleOps(context.Background(), st, testfixture.WorkspaceID, "user-3", applied)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(other) != 0 {
+		t.Fatalf("an outsider sees %+v", other)
+	}
+}
