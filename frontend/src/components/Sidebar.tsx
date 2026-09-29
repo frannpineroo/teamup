@@ -1,5 +1,5 @@
 import { useDomain } from '../store/workspace'
-import { icons } from './ui'
+import { icons, UnreadBadge } from './ui'
 import type { View } from '../types'
 
 const NAV: { id: View; label: string }[] = [
@@ -11,7 +11,7 @@ const NAV: { id: View; label: string }[] = [
 ]
 
 export function Sidebar() {
-  const { view, openView, openPr, workspace, toast, dispatch } = useDomain()
+  const { view, openView, openPr, workspace, toast, dispatch, unread } = useDomain()
 
   return (
     <aside className="sidebar">
@@ -28,6 +28,7 @@ export function Sidebar() {
           >
             {icons[item.id]}
             <span className="nav-label">{item.label}</span>
+            {item.id === 'team' && <UnreadBadge unread={unread.total} />}
           </button>
         ))}
       </nav>

@@ -1385,6 +1385,130 @@ button:focus-visible {
   color: inherit;
 }
 
+/* Channels in Team (fase 5). */
+.channel-mark {
+  width: 16px;
+  text-align: center;
+  color: var(--text-3);
+  font-weight: 600;
+}
+
+.channel-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.channel-head .btn {
+  margin-left: auto;
+}
+
+.channels-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pick-people {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0;
+  padding: 0 14px;
+  border: 0;
+}
+
+.pick-people legend {
+  color: var(--text-3);
+  font-size: 11px;
+  margin-bottom: 4px;
+}
+
+.pick-people label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Unread badges (fase 5). */
+.badge {
+  margin-left: auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  display: inline-grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--bg-3);
+  color: var(--text-2);
+}
+
+.badge.mention {
+  background: var(--brass);
+  color: var(--bg);
+}
+
+/* Mentions (fase 5). */
+.composer {
+  position: relative;
+}
+
+.mention-list {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 0;
+  min-width: 200px;
+  padding: 4px;
+  background: var(--bg-1);
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  box-shadow: 0 12px 32px #0008;
+  z-index: 5;
+}
+
+.mention-list button {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 6px;
+  text-align: left;
+  color: var(--text-2);
+}
+
+.mention-list button.on {
+  background: var(--bg-3);
+  color: var(--text);
+}
+
+.mention {
+  color: var(--agent);
+  font-weight: 550;
+}
+
+.mention.me {
+  color: var(--brass);
+  background: color-mix(in srgb, var(--brass) 14%, transparent);
+  border-radius: 4px;
+  padding: 0 2px;
+}
+
+/* Typing and live messages (fase 5). */
+.typing-line {
+  min-height: 18px;
+  color: var(--text-3);
+  font-size: 12px;
+  margin: 4px 0;
+}
+
+.new-messages {
+  position: sticky;
+  bottom: 8px;
+  display: block;
+  margin: 0 auto 8px;
+}
+
 /* Narrow windows (7.10). The main column is the dominant region: the context panel narrows
  * first, then the sidebar collapses to icons. The titlebar column tracks --sidebar, so the
  * brand collapses with it. */
@@ -1403,6 +1527,14 @@ button:focus-visible {
   .nav button {
     justify-content: center;
     padding: 0;
+    position: relative;
+  }
+
+  .nav .badge {
+    position: absolute;
+    top: 2px;
+    right: 4px;
+    margin: 0;
   }
 
   .nav-label,

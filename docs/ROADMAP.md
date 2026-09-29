@@ -27,7 +27,7 @@ este documento no las reemplaza, solo secuencia el trabajo sobre ellas.
 | 4 | Sync en tiempo real (ops, endpoints, WebSocket) | ✅ Hecha | `fase-4-sync`, ver [`docs/specs/realtime-sync.md`](specs/realtime-sync.md) |
 | 3 | Desktop local-first (Wails, SQLite, outbox, Git) | ✅ Hecha (3a y 3b) | `docs/specs/desktop-local-first.md`, `docs/superpowers/specs/2026-09-23-desktop-git-design.md` |
 | 8 | Componentes de punta a punta (Tasks, Team con chat entre compañeros, Overview, Activity) | ✅ Hecha | `fase-8-componentes`, ver `docs/superpowers/specs/2026-09-23-componentes-e2e-design.md` |
-| 5 | Colaboración en vivo (typing, no leídos, menciones) | ⬜ No empezada | — |
+| 5 | Colaboración en vivo (General, grupos, no leídos, menciones, typing) | ✅ Hecha | `fase-5-colaboracion`, ver `docs/superpowers/specs/2026-09-28-colaboracion-en-vivo-design.md` |
 | 6 | Agentes (`agent_runs`, eventos, worktrees) | ⬜ No empezada | — |
 | — | Endurecimiento (OAuth real e2e, rate limit, limpieza de sesiones, invitaciones por email) | ⬜ No empezada | — |
 
@@ -147,6 +147,11 @@ Wails como contenedor del frontend (`BridgeClient`); esquema SQLite espejo de
 ### Fase 5 — Colaboración en vivo
 Mensajes en vivo, indicador de "escribiendo", no leídos (`thread_reads`), menciones — todo
 sobre la infraestructura de ops/WebSocket de fase 4.
+
+✅ Hecha. Team suma Canales: General (un hilo `project` por workspace, que crea el server) y
+grupos privados libres con dueño. No leídos por conversación y en la sidebar, menciones `@`
+dentro del texto del mensaje, indicador de escritura y auto-scroll. Quedó afuera:
+notificaciones del sistema, `@todos`, grupos abiertos al equipo, transferir o borrar grupos.
 
 ### Fase 6 — Agentes
 Tabla `agent_runs` (ya creada), eventos `agent.run.start` / `agent.run.update`, worktree por

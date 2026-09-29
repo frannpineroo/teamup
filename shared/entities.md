@@ -312,6 +312,15 @@ Constraints: `unique (workspace_id, kind, subject_id)` for the non-chat kinds, s
 or file has exactly one canonical thread. Chat threads have a null `subject_id` and are
 identified by id. `index (workspace_id, kind)`.
 
+Every workspace has exactly one `project` thread, its General channel: id
+`thread-general-<workspaceId>`, title `General`, visibility `team`, `created_by` the
+workspace owner. The server creates it (the seed for new workspaces, migration 00006 for
+existing ones); clients never create it. Being a workspace member is being in General: it
+has no participants to manage.
+
+A `chat` thread with a title is a group; without a title it is a one-to-one chat between
+exactly two people.
+
 ### `thread_participants`
 
 Primary key `(thread_id, actor_id)`; columns `actor_kind`, `role`, `created_at`.

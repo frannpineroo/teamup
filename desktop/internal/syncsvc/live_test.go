@@ -108,3 +108,30 @@ func TestReconnectAfterDrop(t *testing.T) {
 		t.Fatalf("head = %d", h)
 	}
 }
+
+func TestParticipantAddRefreshesSnapshot(t *testing.T) {
+	srv, w, rec, _ := setup(t)
+	must(t, w.Resume(ctx, 0))
+	rec.waitStatus(t, "live")
+	before := srv.SnapshotCalls()
+	srv.Push(raw(`{"id":"p1","seq":1,"op":"thread.participant.add","entityId":"group-1","payload":{"actorId":"user-9"}}`))
+	rec.waitFor(t, "resync status", func(e event) bool {
+		s, ok := e.data.(syncsvc.Status)
+		return ok && s.Resync
+	})
+	if srv.SnapshotCalls() <= before {
+		t.Fatal("snapshot was not refetched")
+	}
+}
+
+func TestOtherOpsDoNotRefreshSnapshot(t *testing.T) {
+	srv, w, rec, _ := setup(t)
+	must(t, w.Resume(ctx, 0))
+	rec.waitStatus(t, "live")
+	before := srv.SnapshotCalls()
+	srv.Push(raw(`{"id":"m1","seq":1,"op":"message.create","entityId":"msg-1","payload":{}}`))
+	rec.waitEvent(t, syncsvc.EventOps)
+	if srv.SnapshotCalls() != before {
+		t.Fatal("a plain op refetched the snapshot")
+	}
+}

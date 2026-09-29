@@ -3,7 +3,7 @@ import { applyOps } from '../domain/apply'
 import { fromSnapshot } from '../domain/snapshot'
 import { viewerFor } from '../domain/visibility'
 import { agent, item, serverOp, snapshotDTO, task, thread, user } from '../test/builders'
-import { buildWorkspace, createWorkspaceBuilder, visibleChatIds } from './selectors'
+import { buildChannels, buildUnread, buildWorkspace, createWorkspaceBuilder, directThreadId, generalThreadId, visibleChatIds } from './selectors'
 
 const viewer = { userId: 'user-1', orgRole: 'owner' as const }
 const noGit = { tree: null, files: {} }
@@ -119,5 +119,129 @@ describe('visibleChatIds', () => {
     const member = viewerFor(fromSnapshot(snapshotDTO(), { userId: 'user-1', orgRole: 'member' }), 'user-1')
     expect(visibleChatIds(entities, member, new Set())).toEqual(['chat-a'])
     expect(visibleChatIds(entities, member, new Set(['chat-a']))).toEqual([])
+  })
+})
+
+describe('buildChannels', () => {
+  const participants = (threadId: string, ...ids: string[]) =>
+    ids.map((actorId, i) => ({ threadId, actorId, actorKind: 'user' as const, role: i === 0 ? ('owner' as const) : ('watcher' as const) }))
+
+  it('puts General first, then only titled chats the viewer can see, oldest first', () => {
+    const general = { ...thread(generalThreadId('ws-1'), 'project'), title: 'General', visibility: 'team' as const }
+    const entities = entitiesWith({
+      users: [user('user-1'), user('user-2'), user('user-3')],
+      threads: [
+        { ...thread('group-b', 'chat'), title: 'B', createdAt: '2026-01-02T00:00:00Z' },
+        { ...thread('group-a', 'chat'), title: 'A', createdAt: '2026-01-01T00:00:00Z' },
+        thread('direct-1', 'chat'),
+        { ...thread('group-hidden', 'chat', 'user-2'), title: 'Hidden' },
+        general,
+      ],
+      threadParticipants: [
+        ...participants('group-a', 'user-1', 'user-2'),
+        ...participants('group-b', 'user-1'),
+        ...participants('direct-1', 'user-1', 'user-2'),
+        ...participants('group-hidden', 'user-2', 'user-3'),
+      ],
+    })
+    const viewer = viewerFor(entities, 'user-1')
+    const channels = buildChannels(entities, viewer)
+    expect(channels.map((c) => [c.id, c.kind, c.title])).toEqual([
+      [generalThreadId('ws-1'), 'general', 'General'],
+      ['group-a', 'group', 'A'],
+      ['group-b', 'group', 'B'],
+    ])
+    expect(channels[1].participantIds).toEqual(['user-1', 'user-2'])
+    expect(channels[1].ownerIds).toEqual(['user-1'])
+  })
+
+  it('General lists every workspace member and nobody owns it', () => {
+    const general = { ...thread(generalThreadId('ws-1'), 'project'), title: 'General', visibility: 'team' as const }
+    const entities = entitiesWith({ users: [user('user-1'), user('user-2')], threads: [general] })
+    const [channel] = buildChannels(entities, viewerFor(entities, 'user-1'))
+    expect(channel.participantIds.sort()).toEqual(['user-1', 'user-2'])
+    expect(channel.ownerIds).toEqual([])
+  })
+
+  it('no General in the snapshot means no General channel', () => {
+    const entities = entitiesWith({})
+    expect(buildChannels(entities, viewerFor(entities, 'user-1'))).toEqual([])
+  })
+})
+
+describe('directThreadId', () => {
+  it('ignores a titled chat between the same two people', () => {
+    const entities = entitiesWith({
+      users: [user('user-1'), user('user-2')],
+      threads: [{ ...thread('group-1', 'chat'), title: 'Pair', createdAt: '2026-01-01T00:00:00Z' }, { ...thread('direct-1', 'chat'), createdAt: '2026-01-02T00:00:00Z' }],
+      threadParticipants: [
+        { threadId: 'group-1', actorId: 'user-1', actorKind: 'user', role: 'owner' },
+        { threadId: 'group-1', actorId: 'user-2', actorKind: 'user', role: 'watcher' },
+        { threadId: 'direct-1', actorId: 'user-1', actorKind: 'user', role: 'owner' },
+        { threadId: 'direct-1', actorId: 'user-2', actorKind: 'user', role: 'watcher' },
+      ],
+    })
+    expect(directThreadId(entities, 'user-1', 'user-2')).toBe('direct-1')
+  })
+})
+
+describe('buildUnread', () => {
+  const msg = (id: string, threadId: string, authorId: string, createdAt: string, body = 'hi') => ({ id, threadId, authorId, authorKind: 'user' as const, body, createdAt })
+  const base = () =>
+    entitiesWith({
+      users: [user('user-1'), user('user-2')],
+      threads: [thread('g', 'chat'), thread('d', 'chat')],
+      threadParticipants: [
+        { threadId: 'g', actorId: 'user-1', actorKind: 'user', role: 'owner' },
+        { threadId: 'd', actorId: 'user-1', actorKind: 'user', role: 'owner' },
+        { threadId: 'd', actorId: 'user-2', actorKind: 'user', role: 'watcher' },
+      ],
+      messages: [
+        msg('m1', 'g', 'user-2', '2026-01-01T00:00:01Z'),
+        msg('m2', 'g', 'user-1', '2026-01-01T00:00:02Z'),
+        msg('m3', 'g', 'user-2', '2026-01-01T00:00:03Z'),
+        msg('m4', 'd', 'user-2', '2026-01-01T00:00:04Z'),
+      ],
+      threadReads: [{ threadId: 'g', userId: 'user-1', lastReadAt: '2026-01-01T00:00:01Z' }],
+    })
+
+  it('counts only other people messages after my last read', () => {
+    const u = buildUnread(base(), ['g', 'd'], 'user-1', () => false)
+    expect(u.byThread.g).toEqual({ count: 1, mentioned: false })
+    expect(u.byThread.d).toEqual({ count: 1, mentioned: false })
+    expect(u.total).toEqual({ count: 2, mentioned: false })
+  })
+
+  it('attributes a one-to-one chat to the other person', () => {
+    const u = buildUnread(base(), ['g', 'd'], 'user-1', () => false)
+    expect(u.byMember['user-2']).toEqual({ count: 1, mentioned: false })
+    expect(u.byMember['user-1']).toBeUndefined()
+  })
+
+  it('flags a mention and never counts my own messages', () => {
+    const u = buildUnread(base(), ['g'], 'user-1', (body) => body === 'hi')
+    expect(u.byThread.g.mentioned).toBe(true)
+    const onlyMine = buildUnread(base(), ['g'], 'user-2', () => true)
+    expect(onlyMine.byThread.g).toEqual({ count: 1, mentioned: true })
+  })
+
+  it('ignores reads of other people', () => {
+    const e = base()
+    const others = { ...e, readsByThread: { g: [{ threadId: 'g', userId: 'user-2', lastReadAt: '2027-01-01T00:00:00Z' }] } }
+    expect(buildUnread(others, ['g'], 'user-1', () => false).byThread.g.count).toBe(2)
+  })
+
+  it('compares times as instants, not as text (Go trims trailing zeros)', () => {
+    const e = entitiesWith({
+      users: [user('user-1'), user('user-2')],
+      threads: [thread('g', 'chat')],
+      threadParticipants: [{ threadId: 'g', actorId: 'user-1', actorKind: 'user', role: 'owner' }],
+      messages: [
+        { id: 'a', threadId: 'g', authorId: 'user-2', authorKind: 'user', body: 'x', createdAt: '2026-01-01T00:00:02.1Z' },
+        { id: 'b', threadId: 'g', authorId: 'user-2', authorKind: 'user', body: 'y', createdAt: '2026-01-01T00:00:03Z' },
+      ],
+      threadReads: [{ threadId: 'g', userId: 'user-1', lastReadAt: '2026-01-01T00:00:02.123Z' }],
+    })
+    expect(buildUnread(e, ['g'], 'user-1', () => false).byThread.g.count).toBe(1)
   })
 })

@@ -1,6 +1,7 @@
 // Package seed creates the minimum a fresh database needs before the app is usable: one
 // organization and one workspace, with existing users as members. It never invents
-// content (tasks, threads, messages, agents): everything else is created from the app.
+// content (tasks, messages, agents): the only thread it creates is the workspace's General
+// channel, which is structure, not content. Everything else is created from the app.
 //
 // Nothing runs it automatically: only cmd/seed and tests call it.
 package seed
@@ -20,6 +21,7 @@ const (
 	WorkspaceID   = "ws-principal"
 	OrgName       = "Mi organización"
 	WorkspaceName = "Espacio principal"
+	GeneralTitle  = "General"
 )
 
 // Run makes ownerID the owner of the seed org and workspace and adds memberIDs as members,
@@ -67,5 +69,22 @@ func Run(ctx context.Context, s store.Store, now time.Time, ownerID string, memb
 			return err
 		}
 	}
-	return nil
+	return ensureGeneral(ctx, s, ownerID, now)
+}
+
+// ensureGeneral creates the workspace's General channel unless it exists already.
+func ensureGeneral(ctx context.Context, s store.Store, ownerID string, now time.Time) error {
+	id := domain.GeneralThreadID(WorkspaceID)
+	return s.Apply(ctx, WorkspaceID, func(ctx context.Context, tx store.Tx) error {
+		if _, err := tx.GetThread(ctx, id); err == nil {
+			return nil
+		} else if !errors.Is(err, store.ErrNotFound) {
+			return fmt.Errorf("seed: check general: %w", err)
+		}
+		title := GeneralTitle
+		return tx.PutThread(ctx, &domain.Thread{
+			ID: id, WorkspaceID: WorkspaceID, Kind: domain.ThreadProject, Title: &title,
+			Visibility: domain.VisibilityTeam, CreatedBy: ownerID, CreatedAt: now, UpdatedAt: now,
+		})
+	})
 }

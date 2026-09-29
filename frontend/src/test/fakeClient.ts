@@ -51,7 +51,10 @@ export class FakeClient implements WorkspaceClient {
   publishPresence(_workspaceId: string, presence: PresenceInput) {
     this.presence.push(presence)
   }
-  typing(_workspaceId: string, _threadId: string) {}
+  typingCalls: string[] = []
+  typing(_workspaceId: string, threadId: string) {
+    this.typingCalls.push(threadId)
+  }
   async listMembers(_orgId: string): Promise<OrgMember[]> {
     return []
   }

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { Member, TaskStatus } from '../types'
+import type { Member, TaskStatus, Unread } from '../types'
 import { displayName, statusLabel } from '../lib/names'
 
 export function Avatar({ member, large }: { member: Member; large?: boolean }) {
@@ -113,6 +113,23 @@ export function StatusBadge({ status }: { status: TaskStatus }) {
         {STATUS_ICON[status]}
       </svg>
       {statusLabel(status)}
+    </span>
+  )
+}
+
+/** Unread count for a conversation, or `@` when one of those messages mentions the viewer. */
+export function UnreadBadge({ unread }: { unread: Unread | undefined }) {
+  if (!unread || unread.count === 0) return null
+  if (unread.mentioned) {
+    return (
+      <span className="badge mention" aria-label={`${unread.count} unread, mentions you`}>
+        @
+      </span>
+    )
+  }
+  return (
+    <span className="badge" aria-label={`${unread.count} unread`}>
+      {unread.count}
     </span>
   )
 }

@@ -17,9 +17,13 @@ import { localId, makeOp, type AnyOp, type OpAuthor } from '../domain/ops'
 import { fromSnapshot } from '../domain/snapshot'
 import { emptyEntities, type Entities, type Id, type OrgRole, type Presence } from '../domain/types'
 import { viewerFor } from '../domain/visibility'
+import { mentionsUser } from '../lib/mentions'
 import { nid } from '../lib/names'
 import {
+  buildChannels,
   buildChat,
+  buildUnread,
+  generalThreadId,
   createWorkspaceBuilder,
   directThreadId,
   visibleChatIds,
@@ -27,13 +31,16 @@ import {
   type WorkspaceIndex,
 } from './selectors'
 import type { LoadState } from './status'
+import { createTypingApi, TYPING_THROTTLE_MS, TypingCtx } from './typing'
 import type {
+  Channel,
   ChatSession,
   Focus,
   Member,
   PromptKind,
   TaskStatus,
   Toast,
+  UnreadIndex,
   View,
   Workspace,
 } from '../types'
@@ -73,6 +80,14 @@ type Action =
   | { type: 'set-chat-draft'; sessionId: string; text: string }
   | { type: 'send-direct'; memberId: string; body: string }
   | { type: 'edit-message'; messageId: string; body: string }
+  | { type: 'open-channel'; id: string }
+  | { type: 'send-message'; threadId: string; body: string }
+  | { type: 'create-group'; title: string; memberIds: string[] }
+  | { type: 'rename-group'; threadId: string; title: string }
+  | { type: 'add-group-member'; threadId: string; memberId: string }
+  | { type: 'remove-group-member'; threadId: string; memberId: string }
+  | { type: 'mark-read'; threadIds: string[] }
+  | { type: 'typing'; threadId: string }
 
 /** Stable action-dispatch identity handed to composer children (`DirectComposer`) so they can mutate drafts/send messages without pulling in `useDomain()`
  * (which would tie them to every Domain change, including presence). */
@@ -93,6 +108,7 @@ type UiState = {
   taskId: string | null
   filePath: string | null
   memberId: string | null
+  channelId: string | null
   focus: Focus
   taskFilter: TaskStatus | 'all'
   paletteOpen: boolean
@@ -105,6 +121,7 @@ const initialUi: UiState = {
   taskId: null,
   filePath: null,
   memberId: null,
+  channelId: null,
   focus: { type: 'project' },
   taskFilter: 'all',
   paletteOpen: false,
@@ -120,6 +137,7 @@ type Store = {
   taskId: string | null
   filePath: string | null
   memberId: string | null
+  channelId: string | null
   focus: Focus
   taskFilter: TaskStatus | 'all'
   paletteOpen: boolean
@@ -128,6 +146,11 @@ type Store = {
   composerFocus: number
   currentUserId: Id
   chats: ChatSession[]
+  /** General first, then the viewer's groups. */
+  channels: Channel[]
+  openChannel: (id: string) => void
+  /** Unread messages per conversation, per teammate (1:1) and in total. */
+  unread: UnreadIndex
   currentUser: Member
   canViewAllChats: boolean
   dispatch: (action: Action) => void
@@ -174,6 +197,9 @@ type Domain = Pick<
   | 'currentUser'
   | 'canViewAllChats'
   | 'chats'
+  | 'channels'
+  | 'openChannel'
+  | 'unread'
   | 'connection'
   | 'dispatch'
   | 'openView'
@@ -201,6 +227,7 @@ type Ui = Pick<
   | 'taskId'
   | 'filePath'
   | 'memberId'
+  | 'channelId'
   | 'focus'
   | 'taskFilter'
   | 'paletteOpen'
@@ -245,6 +272,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const filePathRef = useRef<string | null>(null)
   filePathRef.current = ui.filePath
   const [composerApi] = useState<ComposerApi>(() => createComposerApi())
+  const [typingApi] = useState(() => createTypingApi())
+  // Last `typing` frame sent per thread, for the 3 s throttle.
+  const lastTypingRef = useRef(new Map<string, number>())
 
   const workspaceIdRef = useRef<Id | null>(null)
   const lastSeqRef = useRef(0)
@@ -268,6 +298,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   // teammate. `mutate` does not apply ops locally, so without this every message sent
   // before the echo (or while offline) would create another thread.
   const pendingDirectRef = useRef<Record<Id, Id>>({})
+  // Reads sent and not yet echoed, as `threadId@lastReadAt`, so a re-render does not resend.
+  const pendingReadRef = useRef(new Set<string>())
   const cancelledRef = useRef(false)
   const unsubscribeRef = useRef<(() => void) | null>(null)
   const bootGenRef = useRef(0)
@@ -409,6 +441,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         unsubscribeRef.current = client.subscribe(workspaceId, {
           lastSeq: () => lastSeqRef.current,
           onOps: (ops) => {
+            // A message from someone ends their "is typing" at once.
+            for (const op of ops) {
+              if (op.op === 'message.create') typingApi.clear((op.payload as { threadId: string }).threadId, op.actorId)
+            }
             setEntities((prev) => applyOps(prev, ops))
             for (const op of ops) if (op.seq && op.seq > lastSeqRef.current) lastSeqRef.current = op.seq
           },
@@ -417,9 +453,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           onPresence: (entries) => {
             setPresence(Object.fromEntries(entries.map((p) => [p.actorId, p])))
           },
-          // No UI surfaces typing yet (that is phase 5); the handler still has to exist to
-          // satisfy the port.
-          onTyping: () => {},
+          onTyping: (threadId, actorId) => typingApi.note(threadId, actorId),
           onStatus: (status) => {
             setConnection(status)
           },
@@ -507,6 +541,17 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     () => visibleIds.map((id) => buildChat(entities, id, currentUserId ?? '')).filter((c): c is ChatSession => Boolean(c)),
     [visibleIds, entities, currentUserId],
   )
+  const channels = useMemo(() => (viewer ? buildChannels(entities, viewer) : []), [entities, viewer])
+  const conversationIds = useMemo(
+    () => [...channels.map((c) => c.id), ...visibleIds.filter((id) => !channels.some((c) => c.id === id))],
+    [channels, visibleIds],
+  )
+  const unread = useMemo(
+    () => buildUnread(entities, conversationIds, currentUserId ?? '', mentionsUser),
+    // Messages and reads only: presence and UI changes never recount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [entities.messages, entities.messageIdsByThread, entities.readsByThread, entities.participantsByThread, conversationIds, currentUserId],
+  )
   const currentUser = useMemo(
     () => workspace.members.find((m) => m.id === currentUserId) ?? workspace.members[0],
     [workspace.members, currentUserId],
@@ -518,9 +563,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const openView = useStableCallback((view: View) => {
     setUi((prev) => {
-      const memberId = view === 'team' ? prev.memberId ?? currentUserId : prev.memberId
+      const onChannel = view === 'team' && prev.channelId !== null
+      const memberId = view === 'team' ? (onChannel ? null : prev.memberId ?? currentUserId) : prev.memberId
       let focus: Focus = { type: 'project' }
-      if (view === 'team') focus = { type: 'member', id: memberId ?? currentUserId ?? '' }
+      if (view === 'team') {
+        focus = onChannel ? { type: 'channel', id: prev.channelId! } : { type: 'member', id: memberId ?? currentUserId ?? '' }
+      }
       if (view === 'project' && prev.filePath) focus = { type: 'file', path: prev.filePath }
       return {
         ...prev,
@@ -544,7 +592,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   })
 
   const openMember = useStableCallback((id: string) => {
-    setUi((prev) => ({ ...prev, view: 'team', memberId: id, focus: { type: 'member', id }, paletteOpen: false, prompt: null }))
+    setUi((prev) => ({ ...prev, view: 'team', memberId: id, channelId: null, focus: { type: 'member', id }, paletteOpen: false, prompt: null }))
+  })
+
+  const openChannel = useStableCallback((id: string) => {
+    setUi((prev) => ({ ...prev, view: 'team', channelId: id, memberId: null, focus: { type: 'channel', id }, paletteOpen: false, prompt: null }))
   })
 
   const openPr = useStableCallback((number: number) => {
@@ -743,6 +795,64 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         composerApi.setChatDraft(action.memberId, '')
         return
       }
+      case 'open-channel':
+        openChannel(action.id)
+        return
+      case 'send-message': {
+        const body = action.body.trim()
+        if (!body) return
+        mutate([makeOp(author(), 'message.create', localId('msg'), { threadId: action.threadId, body })])
+        composerApi.setChatDraft(action.threadId, '')
+        return
+      }
+      case 'create-group': {
+        const title = action.title.trim()
+        if (!title || !currentUserId) return
+        const threadId = localId('thread')
+        const participantIds = action.memberIds.filter((id) => id !== currentUserId && entities.users[id])
+        mutate([makeOp(author(), 'thread.create', threadId, { kind: 'chat', title, visibility: 'private', participantIds })])
+        openChannel(threadId)
+        return
+      }
+      case 'rename-group': {
+        const title = action.title.trim()
+        if (!title) return
+        mutate([makeOp(author(), 'thread.update', action.threadId, { title })])
+        return
+      }
+      case 'add-group-member':
+        mutate([makeOp(author(), 'thread.participant.add', action.threadId, { actorId: action.memberId, actorKind: 'user' })])
+        return
+      case 'remove-group-member': {
+        mutate([makeOp(author(), 'thread.participant.remove', action.threadId, { actorId: action.memberId })])
+        if (action.memberId === currentUserId) openChannel(generalThreadId(entities.workspace.id))
+        return
+      }
+      case 'typing': {
+        const workspaceId = workspaceIdRef.current
+        if (!workspaceId) return
+        const now = Date.now()
+        if (now - (lastTypingRef.current.get(action.threadId) ?? 0) < TYPING_THROTTLE_MS) return
+        lastTypingRef.current.set(action.threadId, now)
+        client.typing(workspaceId, action.threadId)
+        return
+      }
+      case 'mark-read': {
+        if (!currentUserId) return
+        const ops: AnyOp[] = []
+        for (const threadId of action.threadIds) {
+          const ids = entities.messageIdsByThread[threadId] ?? []
+          const last = ids.length ? entities.messages[ids[ids.length - 1]]?.createdAt : undefined
+          const read = (entities.readsByThread[threadId] ?? []).find((r) => r.userId === currentUserId)?.lastReadAt ?? ''
+          const key = `${threadId}@${last}`
+          if (last && Date.parse(last) > (Date.parse(read) || 0) && !pendingReadRef.current.has(key)) {
+            pendingReadRef.current.add(key)
+            ops.push(makeOp(author(), 'thread.read', threadId, { lastReadAt: last }))
+          }
+        }
+        if (ops.length) mutate(ops)
+        return
+      }
       case 'edit-message': {
         const body = action.body.trim()
         if (!body) return
@@ -770,6 +880,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       orgRole: viewer?.orgRole ?? 'guest',
       reloadSnapshot,
       chats: chatsForDomain,
+      channels,
+      openChannel,
+      unread,
       connection,
       dispatch: stableDispatch,
       openView,
@@ -801,6 +914,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     viewer?.orgRole,
     reloadSnapshot,
     chatsForDomain,
+    channels,
+    openChannel,
+    unread,
     connection,
     gitTreeState,
     reloadGitTree,
@@ -832,6 +948,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       taskId: ui.taskId,
       filePath: ui.filePath,
       memberId: ui.memberId,
+      channelId: ui.channelId,
       focus: ui.focus,
       taskFilter: ui.taskFilter,
       paletteOpen: ui.paletteOpen,
@@ -866,7 +983,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   return (
     <DomainCtx.Provider value={domainValue}>
       <UiCtx.Provider value={uiValue}>
-        <ComposerCtx.Provider value={composerApi}>{children}</ComposerCtx.Provider>
+        <ComposerCtx.Provider value={composerApi}>
+          <TypingCtx.Provider value={typingApi}>{children}</TypingCtx.Provider>
+        </ComposerCtx.Provider>
       </UiCtx.Provider>
     </DomainCtx.Provider>
   )
@@ -904,6 +1023,7 @@ export function useWorkspace(): Store {
     taskId: ui.taskId,
     filePath: ui.filePath,
     memberId: ui.memberId,
+    channelId: ui.channelId,
     focus: ui.focus,
     taskFilter: ui.taskFilter,
     paletteOpen: ui.paletteOpen,

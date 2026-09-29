@@ -22,13 +22,36 @@ export type PromptKind =
   | 'start-agent'
   | 'message'
   | 'switch-project'
+  | 'new-group'
 
 export type Focus =
   | { type: 'project' }
   | { type: 'task'; id: string }
   | { type: 'file'; path: string }
   | { type: 'member'; id: string }
+  | { type: 'channel'; id: string }
   | { type: 'pr'; number: number }
+
+/** Unread messages in one conversation (or summed over several). */
+export type Unread = { count: number; mentioned: boolean }
+
+export type UnreadIndex = {
+  byThread: Record<string, Unread>
+  /** One-to-one chats summed per teammate. */
+  byMember: Record<string, Unread>
+  total: Unread
+}
+
+/** General or a group: a conversation shown in Team's Channels section. */
+export type Channel = {
+  id: string
+  kind: 'general' | 'group'
+  title: string
+  participantIds: string[]
+  /** People with role owner (who may remove others). Empty for General. */
+  ownerIds: string[]
+  messages: Message[]
+}
 
 export type Member = {
   id: string
@@ -147,6 +170,8 @@ export type ChatSession = {
   title: string
   messages: Message[]
   participantIds: string[]
+  /** A titled chat is a group; an untitled one is a one-to-one conversation. */
+  isGroup: boolean
 }
 
 export type Workspace = {

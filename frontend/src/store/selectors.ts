@@ -11,6 +11,7 @@ import { canSeeThread, viewerFor, type Viewer } from '../domain/visibility'
 import type {
   ActivityEvent,
   Change,
+  Channel,
   ChatSession,
   FileNode,
   Integration,
@@ -20,6 +21,8 @@ import type {
   PullRequest,
   Task,
   TestResult,
+  Unread,
+  UnreadIndex,
   Workspace,
 } from '../types'
 
@@ -178,7 +181,89 @@ export function buildChat(entities: Entities, threadId: Id, viewerId: Id): ChatS
     title: thread.title ?? (others.length > 0 ? others.join(', ') : 'New Chat'),
     messages: threadMessages(entities, threadId),
     participantIds: participants.map((p) => p.actorId),
+    isGroup: isGroupThread(thread),
   }
+}
+
+const NO_UNREAD: Unread = { count: 0, mentioned: false }
+
+function addUnread(a: Unread | undefined, b: Unread): Unread {
+  return { count: (a?.count ?? 0) + b.count, mentioned: Boolean(a?.mentioned) || b.mentioned }
+}
+
+/** Unread state for `threadIds` from `viewerId`'s point of view: other people's messages
+ * newer than the viewer's `lastReadAt` in that thread. One-to-one chats are also summed per
+ * teammate, so Team can badge a person. */
+export function buildUnread(
+  entities: Entities,
+  threadIds: Id[],
+  viewerId: Id,
+  mentions: (body: string, userId: Id) => boolean,
+): UnreadIndex {
+  const byThread: Record<Id, Unread> = {}
+  const byMember: Record<Id, Unread> = {}
+  let total = NO_UNREAD
+  for (const threadId of threadIds) {
+    const thread = entities.threads[threadId]
+    if (!thread) continue
+    // Instants, not strings: the server trims trailing zeros (`.1Z` vs `.123Z`).
+    const lastRead = Date.parse((entities.readsByThread[threadId] ?? []).find((r) => r.userId === viewerId)?.lastReadAt ?? '') || 0
+    let unread = NO_UNREAD
+    for (const id of entities.messageIdsByThread[threadId] ?? []) {
+      const m = entities.messages[id]
+      if (!m || m.authorId === viewerId || Date.parse(m.createdAt) <= lastRead) continue
+      unread = { count: unread.count + 1, mentioned: unread.mentioned || mentions(m.body, viewerId) }
+    }
+    byThread[threadId] = unread
+    if (unread.count === 0) continue
+    total = addUnread(total, unread)
+    if (thread.kind === 'chat' && !isGroupThread(thread)) {
+      const other = (entities.participantsByThread[threadId] ?? []).find((p) => p.actorId !== viewerId)
+      if (other) byMember[other.actorId] = addUnread(byMember[other.actorId], unread)
+    }
+  }
+  return { byThread, byMember, total }
+}
+
+/** Mirrors `domain.GeneralThreadID` on the server (shared/entities.md, threads). */
+export function generalThreadId(workspaceId: Id): Id {
+  return `thread-general-${workspaceId}`
+}
+
+/** A chat thread with a title is a group; without one it is a one-to-one chat. */
+export function isGroupThread(thread: Entities['threads'][Id]): boolean {
+  return thread.kind === 'chat' && Boolean(thread.title?.trim())
+}
+
+/** General first, then the viewer's groups oldest first. Never agents, never 1:1 chats. */
+export function buildChannels(entities: Entities, viewer: Viewer): Channel[] {
+  const channels: Channel[] = []
+  const general = entities.threads[generalThreadId(entities.workspace.id)]
+  if (general && canSeeThread(entities, general, viewer)) {
+    channels.push({
+      id: general.id,
+      kind: 'general',
+      title: general.title ?? 'General',
+      participantIds: entities.workspaceMemberIds.filter((id) => entities.users[id]),
+      ownerIds: [],
+      messages: threadMessages(entities, general.id),
+    })
+  }
+  const groups = Object.values(entities.threads)
+    .filter((t) => isGroupThread(t) && canSeeThread(entities, t, viewer))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  for (const t of groups) {
+    const people = (entities.participantsByThread[t.id] ?? []).filter((p) => p.actorKind === 'user')
+    channels.push({
+      id: t.id,
+      kind: 'group',
+      title: t.title!.trim(),
+      participantIds: people.map((p) => p.actorId),
+      ownerIds: people.filter((p) => p.role === 'owner').map((p) => p.actorId),
+      messages: threadMessages(entities, t.id),
+    })
+  }
+  return channels
 }
 
 /** True when `participantIds` are exactly `a` and `b`: a one-to-one chat, not a group. */
@@ -190,7 +275,7 @@ export function isDirectBetween(participantIds: Id[], a: Id, b: Id): boolean {
  * and `memberId`. A group chat that includes both is not it. */
 export function directThreadId(entities: Entities, viewerId: Id, memberId: Id): Id | undefined {
   return Object.values(entities.threads)
-    .filter((t) => t.kind === 'chat')
+    .filter((t) => t.kind === 'chat' && !isGroupThread(t))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
     .find((t) => isDirectBetween((entities.participantsByThread[t.id] ?? []).map((p) => p.actorId), viewerId, memberId))?.id
 }

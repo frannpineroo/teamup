@@ -209,6 +209,19 @@ belong to the workspace, and thread ops must pass the visibility rule. `message.
 also refused (`forbidden`) unless the actor wrote the message. `event` rows are
 derived by the server from ops; clients never write events directly.
 
+Thread membership rules (fase 5):
+
+- `thread.create` `participantIds` and `thread.participant.add` `actorId` must be members
+  of the workspace, and only people (`actorKind: user`) join a conversation; otherwise
+  `invalid`.
+- `thread.participant.add` / `.remove` on a `project` thread or on a one-to-one chat (a
+  `chat` thread without a title) are `invalid`: the workspace channel has no member list
+  and a one-to-one chat never becomes a group.
+- `thread.participant.remove` of someone else requires the actor to have role `owner` in
+  that thread (`forbidden` otherwise). Removing yourself (leaving) is always allowed.
+- `thread.update` cannot give a title to a one-to-one chat, and a group's title cannot be
+  blank: both `invalid`. Titles are trimmed.
+
 Conflict policy is last-write-wins per field, resolved by server `seq`. `message.create`
 is append-only and therefore conflict-free.
 
@@ -255,7 +268,9 @@ Rules:
   own by matching `clientId`, and use the `seq` to replace the optimistic entry.
 - Ping/pong every 20 s. A connection with no pong for 60 s is closed.
 - Catch-up and live `ops` frames are filtered with the same thread visibility rule as
-  snapshot: thread and message ops reach only viewers who can see the thread. Task,
+  snapshot: thread and message ops reach only viewers who can see the thread. The one
+  exception is a `thread.participant.remove` op, which also reaches the person it removes, so
+  their device can drop the thread. Task,
   checklist, review and `agent.run` ops are visible to every workspace member.
 - Rate limit: 100 ops/s and 20 presence frames/s per connection (`typing` counts as a
   presence frame). A `mutate` over the limit is rejected whole, nothing applied, with an

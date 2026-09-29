@@ -217,12 +217,17 @@ func (w *Workspace) storeAndEmit(ctx context.Context, ops []json.RawMessage) err
 		return nil
 	}
 	rows := make([]localstore.Op, len(ops))
+	joined := false
 	for i, op := range ops {
 		var head struct {
-			Seq int64 `json:"seq"`
+			Seq int64  `json:"seq"`
+			Op  string `json:"op"`
 		}
 		if err := json.Unmarshal(op, &head); err != nil || head.Seq == 0 {
 			return fmt.Errorf("syncsvc: server op without seq")
+		}
+		if head.Op == "thread.participant.add" {
+			joined = true
 		}
 		rows[i] = localstore.Op{Seq: head.Seq, Body: op}
 	}
@@ -230,6 +235,13 @@ func (w *Workspace) storeAndEmit(ctx context.Context, ops []json.RawMessage) err
 		return err
 	}
 	w.cfg.Emit.Emit(EventOps, ops)
+	// Someone joined a thread. If it is this user, the server only now lets them see it,
+	// and its earlier ops (the thread itself, its messages) were never sent here: the
+	// snapshot is the only way to get them. Joins are rare, so refresh on any.
+	if joined {
+		_ = w.Refresh(ctx)
+		return nil
+	}
 	w.compact(ctx)
 	return nil
 }

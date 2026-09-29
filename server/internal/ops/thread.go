@@ -3,6 +3,7 @@ package ops
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/frannpineroo/teamup/server/internal/domain"
@@ -95,6 +96,36 @@ func requireThread(ctx context.Context, tx store.Tx, threadID, userID string) (*
 	return th, nil
 }
 
+// isDirect reports whether th is a one-to-one chat: a chat thread without a title.
+func isDirect(th *domain.Thread) bool {
+	return th.Kind == domain.ThreadChat && (th.Title == nil || strings.TrimSpace(*th.Title) == "")
+}
+
+// requireGroup is requireThread for participant ops: General (kind project) has no member
+// list and a one-to-one chat never becomes a group.
+func requireGroup(ctx context.Context, tx store.Tx, threadID, userID string) (*domain.Thread, error) {
+	th, err := requireThread(ctx, tx, threadID, userID)
+	if err != nil {
+		return nil, err
+	}
+	if th.Kind == domain.ThreadProject || isDirect(th) {
+		return nil, fmt.Errorf("%w: this conversation has no member list", ErrInvalid)
+	}
+	return th, nil
+}
+
+// requireWorkspaceUser refuses anyone who is not a member of the op's workspace.
+func requireWorkspaceUser(ctx context.Context, tx store.Tx, userID string) error {
+	_, member, err := tx.WorkspaceRole(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if !member {
+		return fmt.Errorf("%w: %s is not a member of this workspace", ErrInvalid, userID)
+	}
+	return nil
+}
+
 func applyThreadCreate(ctx context.Context, tx store.Tx, op *domain.Op, now time.Time) error {
 	var p threadCreatePayload
 	if err := decode(*op, &p); err != nil {
@@ -131,6 +162,9 @@ func applyThreadCreate(ctx context.Context, tx store.Tx, op *domain.Op, now time
 		if id == op.ActorID {
 			continue
 		}
+		if err := requireWorkspaceUser(ctx, tx, id); err != nil {
+			return err
+		}
 		if err := tx.PutThreadParticipant(ctx, &domain.ThreadParticipant{
 			ThreadID: op.EntityID, ActorID: id, ActorKind: domain.ActorUser,
 			Role: domain.ThreadRoleWatcher, CreatedAt: now,
@@ -158,7 +192,14 @@ func applyThreadUpdate(ctx context.Context, tx store.Tx, op *domain.Op, now time
 		return err
 	}
 	if p.Title != nil {
-		th.Title = p.Title
+		if isDirect(th) {
+			return fmt.Errorf("%w: a one-to-one chat has no title", ErrInvalid)
+		}
+		if th.Kind == domain.ThreadChat && strings.TrimSpace(*p.Title) == "" {
+			return fmt.Errorf("%w: a group needs a name", ErrInvalid)
+		}
+		title := strings.TrimSpace(*p.Title)
+		th.Title = &title
 	}
 	if p.Visibility != nil {
 		if !p.Visibility.Valid() {
@@ -171,7 +212,7 @@ func applyThreadUpdate(ctx context.Context, tx store.Tx, op *domain.Op, now time
 }
 
 func applyThreadParticipantAdd(ctx context.Context, tx store.Tx, op *domain.Op, now time.Time) error {
-	if _, err := requireThread(ctx, tx, op.EntityID, op.ActorID); err != nil {
+	if _, err := requireGroup(ctx, tx, op.EntityID, op.ActorID); err != nil {
 		return err
 	}
 	var p threadParticipantPayload
@@ -181,9 +222,11 @@ func applyThreadParticipantAdd(ctx context.Context, tx store.Tx, op *domain.Op, 
 	if p.ActorID == "" {
 		return fmt.Errorf("%w: actorId is required", ErrInvalid)
 	}
-	kind := p.ActorKind
-	if kind == "" {
-		kind = domain.ActorUser
+	if p.ActorKind != "" && p.ActorKind != domain.ActorUser {
+		return fmt.Errorf("%w: only people join a conversation", ErrInvalid)
+	}
+	if err := requireWorkspaceUser(ctx, tx, p.ActorID); err != nil {
+		return err
 	}
 	role := domain.ThreadRoleWatcher
 	if p.Role != nil {
@@ -193,17 +236,26 @@ func applyThreadParticipantAdd(ctx context.Context, tx store.Tx, op *domain.Op, 
 		role = *p.Role
 	}
 	return tx.PutThreadParticipant(ctx, &domain.ThreadParticipant{
-		ThreadID: op.EntityID, ActorID: p.ActorID, ActorKind: kind, Role: role, CreatedAt: now,
+		ThreadID: op.EntityID, ActorID: p.ActorID, ActorKind: domain.ActorUser, Role: role, CreatedAt: now,
 	})
 }
 
 func applyThreadParticipantRemove(ctx context.Context, tx store.Tx, op *domain.Op) error {
-	if _, err := requireThread(ctx, tx, op.EntityID, op.ActorID); err != nil {
+	if _, err := requireGroup(ctx, tx, op.EntityID, op.ActorID); err != nil {
 		return err
 	}
 	var p threadParticipantRemovePayload
 	if err := decode(*op, &p); err != nil {
 		return err
+	}
+	if p.ActorID != op.ActorID {
+		self, err := tx.GetThreadParticipant(ctx, op.EntityID, op.ActorID)
+		if err != nil && !notFound(err) {
+			return err
+		}
+		if self == nil || self.Role != domain.ThreadRoleOwner {
+			return fmt.Errorf("%w: only the group owner removes other people", ErrForbidden)
+		}
 	}
 	return tx.DeleteThreadParticipant(ctx, op.EntityID, p.ActorID)
 }

@@ -24,7 +24,7 @@ func VisibleOps(ctx context.Context, st store.Store, workspaceID, viewerID strin
 	}
 	out := make([]domain.Op, 0, len(batch))
 	for _, op := range batch {
-		if visibleOp(op, threads, messages) {
+		if visibleOp(op, threads, messages) || removesViewer(op, viewerID) {
 			out = append(out, op)
 		}
 	}
@@ -46,6 +46,19 @@ func visibleOp(op domain.Op, threads map[string]bool, messages map[string]string
 	default:
 		return true
 	}
+}
+
+// removesViewer reports whether op takes viewerID out of a thread. After it the viewer can
+// no longer see the thread, but they still need this op to drop it from their device.
+func removesViewer(op domain.Op, viewerID string) bool {
+	if op.Op != domain.OpThreadParticipantRemove {
+		return false
+	}
+	var p struct {
+		ActorID string `json:"actorId"`
+	}
+	_ = json.Unmarshal(op.Payload, &p)
+	return p.ActorID == viewerID
 }
 
 func threadIDOf(op domain.Op) string {

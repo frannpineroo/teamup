@@ -133,3 +133,49 @@ func TestMigrationsRoundTrip(t *testing.T) {
 		t.Fatalf("up again: %v", err)
 	}
 }
+
+func TestMigrationBackfillsGeneral(t *testing.T) {
+	base := testDatabaseURL(t)
+	ctx := context.Background()
+	db, err := sql.Open("pgx", freshSchema(t, base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	p, err := migrations.NewProvider(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.UpTo(ctx, 5); err != nil {
+		t.Fatalf("up to 5: %v", err)
+	}
+	for _, q := range []string{
+		`insert into users (id, email, name, initials) values ('u-owner', 'o@example.test', 'Owner', 'OW'), ('u-member', 'm@example.test', 'Member', 'ME')`,
+		`insert into organizations (id, name, slug) values ('org-a', 'A', 'a')`,
+		`insert into workspaces (id, org_id, name) values ('ws-a', 'org-a', 'A'), ('ws-empty', 'org-a', 'Empty')`,
+		`insert into workspace_memberships (workspace_id, user_id, role) values ('ws-a', 'u-member', 'member'), ('ws-a', 'u-owner', 'owner')`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	if _, err := p.Up(ctx); err != nil {
+		t.Fatalf("up: %v", err)
+	}
+	var id, kind, title, visibility, createdBy string
+	err = db.QueryRowContext(ctx, `select id, kind, title, visibility, created_by from threads where workspace_id = 'ws-a'`).
+		Scan(&id, &kind, &title, &visibility, &createdBy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id != "thread-general-ws-a" || kind != "project" || title != "General" || visibility != "team" || createdBy != "u-owner" {
+		t.Fatalf("general = %s %s %s %s %s", id, kind, title, visibility, createdBy)
+	}
+	var n int
+	if err := db.QueryRowContext(ctx, `select count(*) from threads where workspace_id = 'ws-empty'`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Fatalf("a workspace without an owner got %d threads", n)
+	}
+}
