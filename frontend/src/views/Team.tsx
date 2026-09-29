@@ -192,6 +192,7 @@ export function Team() {
               label={`Message ${selected.name}`}
               emptyText={`No messages with ${selected.name} yet.`}
               send={sendDirect}
+              mentionCandidates={null}
             />
           )}
         </div>

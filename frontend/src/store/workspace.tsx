@@ -17,6 +17,7 @@ import { localId, makeOp, type AnyOp, type OpAuthor } from '../domain/ops'
 import { fromSnapshot } from '../domain/snapshot'
 import { emptyEntities, type Entities, type Id, type OrgRole, type Presence } from '../domain/types'
 import { viewerFor } from '../domain/visibility'
+import { mentionsUser } from '../lib/mentions'
 import { nid } from '../lib/names'
 import {
   buildChannels,
@@ -539,7 +540,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [channels, visibleIds],
   )
   const unread = useMemo(
-    () => buildUnread(entities, conversationIds, currentUserId ?? '', () => false),
+    () => buildUnread(entities, conversationIds, currentUserId ?? '', mentionsUser),
     // Messages and reads only: presence and UI changes never recount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [entities.messages, entities.messageIdsByThread, entities.readsByThread, entities.participantsByThread, conversationIds, currentUserId],

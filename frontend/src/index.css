@@ -1450,6 +1450,50 @@ button:focus-visible {
   color: var(--bg);
 }
 
+/* Mentions (fase 5). */
+.composer {
+  position: relative;
+}
+
+.mention-list {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 0;
+  min-width: 200px;
+  padding: 4px;
+  background: var(--bg-1);
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  box-shadow: 0 12px 32px #0008;
+  z-index: 5;
+}
+
+.mention-list button {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 6px;
+  text-align: left;
+  color: var(--text-2);
+}
+
+.mention-list button.on {
+  background: var(--bg-3);
+  color: var(--text);
+}
+
+.mention {
+  color: var(--agent);
+  font-weight: 550;
+}
+
+.mention.me {
+  color: var(--brass);
+  background: color-mix(in srgb, var(--brass) 14%, transparent);
+  border-radius: 4px;
+  padding: 0 2px;
+}
+
 /* Narrow windows (7.10). The main column is the dominant region: the context panel narrows
  * first, then the sidebar collapses to icons. The titlebar column tracks --sidebar, so the
  * brand collapses with it. */

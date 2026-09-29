@@ -1,8 +1,8 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { GroupMembersDialog } from '../components/GroupDialogs'
 import { UnreadBadge } from '../components/ui'
 import { useWorkspace } from '../store/workspace'
-import type { Channel, UnreadIndex } from '../types'
+import type { Channel, Member, UnreadIndex } from '../types'
 import { Conversation } from './Conversation'
 
 /** Team's Channels section: General first, then the viewer's groups. */
@@ -48,7 +48,15 @@ export function ChannelList({
 }
 
 export function ChannelPanel({ channel }: { channel: Channel }) {
-  const { dispatch } = useWorkspace()
+  const { dispatch, index, currentUserId } = useWorkspace()
+  const mentionCandidates = useMemo(
+    () =>
+      channel.participantIds
+        .filter((id) => id !== currentUserId)
+        .map((id) => index.membersById.get(id))
+        .filter((m): m is Member => Boolean(m && m.kind === 'human')),
+    [channel.participantIds, index, currentUserId],
+  )
   const [membersOpen, setMembersOpen] = useState(false)
   const people = channel.participantIds.length
   const send = useCallback(
@@ -74,6 +82,7 @@ export function ChannelPanel({ channel }: { channel: Channel }) {
         label={`Message ${channel.title}`}
         emptyText={`No messages in ${channel.title} yet.`}
         send={send}
+        mentionCandidates={mentionCandidates}
       />
     </div>
   )
