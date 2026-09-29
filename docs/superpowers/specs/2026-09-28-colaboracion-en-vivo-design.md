@@ -116,7 +116,7 @@ En `server/internal/ops/thread.go`, documentados en `shared/api.md` (sección de
 de ops):
 
 1. `thread.participant.add`: la persona sumada tiene que ser miembro del workspace; si no,
-   `invalid`. Su `actorKind` tiene que ser `user`.
+   `invalid`. Su `actorKind` tiene que ser `user`. Vale también para los `participantIds` de `thread.create`.
 2. `thread.participant.remove`: sacar a otra persona exige que el actor tenga rol `owner`
    en ese hilo; si no, `forbidden`. Sacarse a uno mismo siempre está permitido.
 3. `thread.participant.add` / `.remove` sobre un hilo `kind: project` o sobre un chat sin
