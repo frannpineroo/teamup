@@ -32,6 +32,16 @@ export type Focus =
   | { type: 'channel'; id: string }
   | { type: 'pr'; number: number }
 
+/** Unread messages in one conversation (or summed over several). */
+export type Unread = { count: number; mentioned: boolean }
+
+export type UnreadIndex = {
+  byThread: Record<string, Unread>
+  /** One-to-one chats summed per teammate. */
+  byMember: Record<string, Unread>
+  total: Unread
+}
+
 /** General or a group: a conversation shown in Team's Channels section. */
 export type Channel = {
   id: string

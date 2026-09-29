@@ -21,6 +21,7 @@ import { nid } from '../lib/names'
 import {
   buildChannels,
   buildChat,
+  buildUnread,
   generalThreadId,
   createWorkspaceBuilder,
   directThreadId,
@@ -37,6 +38,7 @@ import type {
   PromptKind,
   TaskStatus,
   Toast,
+  UnreadIndex,
   View,
   Workspace,
 } from '../types'
@@ -82,6 +84,7 @@ type Action =
   | { type: 'rename-group'; threadId: string; title: string }
   | { type: 'add-group-member'; threadId: string; memberId: string }
   | { type: 'remove-group-member'; threadId: string; memberId: string }
+  | { type: 'mark-read'; threadIds: string[] }
 
 /** Stable action-dispatch identity handed to composer children (`DirectComposer`) so they can mutate drafts/send messages without pulling in `useDomain()`
  * (which would tie them to every Domain change, including presence). */
@@ -143,6 +146,8 @@ type Store = {
   /** General first, then the viewer's groups. */
   channels: Channel[]
   openChannel: (id: string) => void
+  /** Unread messages per conversation, per teammate (1:1) and in total. */
+  unread: UnreadIndex
   currentUser: Member
   canViewAllChats: boolean
   dispatch: (action: Action) => void
@@ -191,6 +196,7 @@ type Domain = Pick<
   | 'chats'
   | 'channels'
   | 'openChannel'
+  | 'unread'
   | 'connection'
   | 'dispatch'
   | 'openView'
@@ -286,6 +292,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   // teammate. `mutate` does not apply ops locally, so without this every message sent
   // before the echo (or while offline) would create another thread.
   const pendingDirectRef = useRef<Record<Id, Id>>({})
+  // Reads sent and not yet echoed, as `threadId@lastReadAt`, so a re-render does not resend.
+  const pendingReadRef = useRef(new Set<string>())
   const cancelledRef = useRef(false)
   const unsubscribeRef = useRef<(() => void) | null>(null)
   const bootGenRef = useRef(0)
@@ -526,6 +534,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [visibleIds, entities, currentUserId],
   )
   const channels = useMemo(() => (viewer ? buildChannels(entities, viewer) : []), [entities, viewer])
+  const conversationIds = useMemo(
+    () => [...channels.map((c) => c.id), ...visibleIds.filter((id) => !channels.some((c) => c.id === id))],
+    [channels, visibleIds],
+  )
+  const unread = useMemo(
+    () => buildUnread(entities, conversationIds, currentUserId ?? '', () => false),
+    // Messages and reads only: presence and UI changes never recount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [entities.messages, entities.messageIdsByThread, entities.readsByThread, entities.participantsByThread, conversationIds, currentUserId],
+  )
   const currentUser = useMemo(
     () => workspace.members.find((m) => m.id === currentUserId) ?? workspace.members[0],
     [workspace.members, currentUserId],
@@ -802,6 +820,22 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         if (action.memberId === currentUserId) openChannel(generalThreadId(entities.workspace.id))
         return
       }
+      case 'mark-read': {
+        if (!currentUserId) return
+        const ops: AnyOp[] = []
+        for (const threadId of action.threadIds) {
+          const ids = entities.messageIdsByThread[threadId] ?? []
+          const last = ids.length ? entities.messages[ids[ids.length - 1]]?.createdAt : undefined
+          const read = (entities.readsByThread[threadId] ?? []).find((r) => r.userId === currentUserId)?.lastReadAt ?? ''
+          const key = `${threadId}@${last}`
+          if (last && last > read && !pendingReadRef.current.has(key)) {
+            pendingReadRef.current.add(key)
+            ops.push(makeOp(author(), 'thread.read', threadId, { lastReadAt: last }))
+          }
+        }
+        if (ops.length) mutate(ops)
+        return
+      }
       case 'edit-message': {
         const body = action.body.trim()
         if (!body) return
@@ -831,6 +865,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       chats: chatsForDomain,
       channels,
       openChannel,
+      unread,
       connection,
       dispatch: stableDispatch,
       openView,
@@ -864,6 +899,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     chatsForDomain,
     channels,
     openChannel,
+    unread,
     connection,
     gitTreeState,
     reloadGitTree,

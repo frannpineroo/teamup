@@ -21,8 +21,22 @@ export type ConversationProps = {
 }
 
 /** A conversation (1:1, General or a group): its messages and a composer. */
-export function Conversation({ messages, draftKey, label, emptyText, send }: ConversationProps) {
+export function Conversation({ threadIds, messages, draftKey, label, emptyText, send }: ConversationProps) {
   const { index, currentUserId } = useDomain()
+  const { dispatch } = useUi()
+  // Mark as read when the conversation opens or a message arrives, but only while the window
+  // has focus; otherwise when it gets focus back.
+  const lastId = messages.at(-1)?.id
+  const idsKey = threadIds.join('|')
+  useEffect(() => {
+    const mark = () => {
+      if (threadIds.length && document.hasFocus()) dispatch({ type: 'mark-read', threadIds })
+    }
+    mark()
+    window.addEventListener('focus', mark)
+    return () => window.removeEventListener('focus', mark)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idsKey, lastId, dispatch])
   const key = useCallback((i: number) => messages[i].id, [messages])
   const estimate = useCallback(() => MESSAGE_ESTIMATE, [])
   const render = useCallback(

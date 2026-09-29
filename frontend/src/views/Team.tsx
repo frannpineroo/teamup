@@ -6,12 +6,12 @@ import { isOnline } from '../lib/privacy'
 import { displayName, memberCaption } from '../lib/names'
 import { isDirectBetween } from '../store/selectors'
 import { useWorkspace } from '../store/workspace'
-import { Avatar, Bar, Presence } from '../components/ui'
+import { Avatar, Bar, Presence, UnreadBadge } from '../components/ui'
 import { ChannelList, ChannelPanel } from './Channels'
 import { Conversation } from './Conversation'
 
 export function Team() {
-  const { workspace, index, memberId, channelId, channels, openChannel, openMember, openTask, openFile, dispatch, orgId, orgRole, toast, chats, currentUserId } =
+  const { workspace, index, memberId, channelId, channels, openChannel, unread, openMember, openTask, openFile, dispatch, orgId, orgRole, toast, chats, currentUserId } =
     useWorkspace()
   const channel = channels.find((c) => c.id === channelId)
   const canAdmin = orgRole === 'owner' || orgRole === 'admin'
@@ -63,6 +63,7 @@ export function Team() {
           selectedId={channel?.id ?? null}
           onOpen={openChannel}
           onNew={() => dispatch({ type: 'set-prompt', prompt: 'new-group' })}
+          unread={unread}
         />
 
         <h2 style={{ marginTop: 18 }}>
@@ -81,6 +82,7 @@ export function Team() {
               <b>{displayName(member)}</b>
               <div className="mute">{roles[member.id] ?? member.activity}</div>
             </div>
+            <UnreadBadge unread={unread.byMember[member.id]} />
           </button>
         ))}
 

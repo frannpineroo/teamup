@@ -3,7 +3,7 @@ import { applyOps } from '../domain/apply'
 import { fromSnapshot } from '../domain/snapshot'
 import { viewerFor } from '../domain/visibility'
 import { agent, item, serverOp, snapshotDTO, task, thread, user } from '../test/builders'
-import { buildChannels, buildWorkspace, createWorkspaceBuilder, directThreadId, generalThreadId, visibleChatIds } from './selectors'
+import { buildChannels, buildUnread, buildWorkspace, createWorkspaceBuilder, directThreadId, generalThreadId, visibleChatIds } from './selectors'
 
 const viewer = { userId: 'user-1', orgRole: 'owner' as const }
 const noGit = { tree: null, files: {} }
@@ -182,5 +182,52 @@ describe('directThreadId', () => {
       ],
     })
     expect(directThreadId(entities, 'user-1', 'user-2')).toBe('direct-1')
+  })
+})
+
+describe('buildUnread', () => {
+  const msg = (id: string, threadId: string, authorId: string, createdAt: string, body = 'hi') => ({ id, threadId, authorId, authorKind: 'user' as const, body, createdAt })
+  const base = () =>
+    entitiesWith({
+      users: [user('user-1'), user('user-2')],
+      threads: [thread('g', 'chat'), thread('d', 'chat')],
+      threadParticipants: [
+        { threadId: 'g', actorId: 'user-1', actorKind: 'user', role: 'owner' },
+        { threadId: 'd', actorId: 'user-1', actorKind: 'user', role: 'owner' },
+        { threadId: 'd', actorId: 'user-2', actorKind: 'user', role: 'watcher' },
+      ],
+      messages: [
+        msg('m1', 'g', 'user-2', '2026-01-01T00:00:01Z'),
+        msg('m2', 'g', 'user-1', '2026-01-01T00:00:02Z'),
+        msg('m3', 'g', 'user-2', '2026-01-01T00:00:03Z'),
+        msg('m4', 'd', 'user-2', '2026-01-01T00:00:04Z'),
+      ],
+      threadReads: [{ threadId: 'g', userId: 'user-1', lastReadAt: '2026-01-01T00:00:01Z' }],
+    })
+
+  it('counts only other people messages after my last read', () => {
+    const u = buildUnread(base(), ['g', 'd'], 'user-1', () => false)
+    expect(u.byThread.g).toEqual({ count: 1, mentioned: false })
+    expect(u.byThread.d).toEqual({ count: 1, mentioned: false })
+    expect(u.total).toEqual({ count: 2, mentioned: false })
+  })
+
+  it('attributes a one-to-one chat to the other person', () => {
+    const u = buildUnread(base(), ['g', 'd'], 'user-1', () => false)
+    expect(u.byMember['user-2']).toEqual({ count: 1, mentioned: false })
+    expect(u.byMember['user-1']).toBeUndefined()
+  })
+
+  it('flags a mention and never counts my own messages', () => {
+    const u = buildUnread(base(), ['g'], 'user-1', (body) => body === 'hi')
+    expect(u.byThread.g.mentioned).toBe(true)
+    const onlyMine = buildUnread(base(), ['g'], 'user-2', () => true)
+    expect(onlyMine.byThread.g).toEqual({ count: 1, mentioned: true })
+  })
+
+  it('ignores reads of other people', () => {
+    const e = base()
+    const others = { ...e, readsByThread: { g: [{ threadId: 'g', userId: 'user-2', lastReadAt: '2027-01-01T00:00:00Z' }] } }
+    expect(buildUnread(others, ['g'], 'user-1', () => false).byThread.g.count).toBe(2)
   })
 })

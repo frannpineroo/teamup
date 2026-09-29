@@ -1430,6 +1430,26 @@ button:focus-visible {
   gap: 8px;
 }
 
+/* Unread badges (fase 5). */
+.badge {
+  margin-left: auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  display: inline-grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--bg-3);
+  color: var(--text-2);
+}
+
+.badge.mention {
+  background: var(--brass);
+  color: var(--bg);
+}
+
 /* Narrow windows (7.10). The main column is the dominant region: the context panel narrows
  * first, then the sidebar collapses to icons. The titlebar column tracks --sidebar, so the
  * brand collapses with it. */
@@ -1448,6 +1468,14 @@ button:focus-visible {
   .nav button {
     justify-content: center;
     padding: 0;
+    position: relative;
+  }
+
+  .nav .badge {
+    position: absolute;
+    top: 2px;
+    right: 4px;
+    margin: 0;
   }
 
   .nav-label,

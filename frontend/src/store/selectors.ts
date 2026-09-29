@@ -21,6 +21,8 @@ import type {
   PullRequest,
   Task,
   TestResult,
+  Unread,
+  UnreadIndex,
   Workspace,
 } from '../types'
 
@@ -181,6 +183,45 @@ export function buildChat(entities: Entities, threadId: Id, viewerId: Id): ChatS
     participantIds: participants.map((p) => p.actorId),
     isGroup: isGroupThread(thread),
   }
+}
+
+const NO_UNREAD: Unread = { count: 0, mentioned: false }
+
+function addUnread(a: Unread | undefined, b: Unread): Unread {
+  return { count: (a?.count ?? 0) + b.count, mentioned: Boolean(a?.mentioned) || b.mentioned }
+}
+
+/** Unread state for `threadIds` from `viewerId`'s point of view: other people's messages
+ * newer than the viewer's `lastReadAt` in that thread. One-to-one chats are also summed per
+ * teammate, so Team can badge a person. */
+export function buildUnread(
+  entities: Entities,
+  threadIds: Id[],
+  viewerId: Id,
+  mentions: (body: string, userId: Id) => boolean,
+): UnreadIndex {
+  const byThread: Record<Id, Unread> = {}
+  const byMember: Record<Id, Unread> = {}
+  let total = NO_UNREAD
+  for (const threadId of threadIds) {
+    const thread = entities.threads[threadId]
+    if (!thread) continue
+    const lastRead = (entities.readsByThread[threadId] ?? []).find((r) => r.userId === viewerId)?.lastReadAt ?? ''
+    let unread = NO_UNREAD
+    for (const id of entities.messageIdsByThread[threadId] ?? []) {
+      const m = entities.messages[id]
+      if (!m || m.authorId === viewerId || m.createdAt <= lastRead) continue
+      unread = { count: unread.count + 1, mentioned: unread.mentioned || mentions(m.body, viewerId) }
+    }
+    byThread[threadId] = unread
+    if (unread.count === 0) continue
+    total = addUnread(total, unread)
+    if (thread.kind === 'chat' && !isGroupThread(thread)) {
+      const other = (entities.participantsByThread[threadId] ?? []).find((p) => p.actorId !== viewerId)
+      if (other) byMember[other.actorId] = addUnread(byMember[other.actorId], unread)
+    }
+  }
+  return { byThread, byMember, total }
 }
 
 /** Mirrors `domain.GeneralThreadID` on the server (shared/entities.md, threads). */

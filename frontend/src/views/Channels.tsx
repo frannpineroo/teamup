@@ -1,7 +1,8 @@
 import { useCallback, useState } from 'react'
 import { GroupMembersDialog } from '../components/GroupDialogs'
+import { UnreadBadge } from '../components/ui'
 import { useWorkspace } from '../store/workspace'
-import type { Channel } from '../types'
+import type { Channel, UnreadIndex } from '../types'
 import { Conversation } from './Conversation'
 
 /** Team's Channels section: General first, then the viewer's groups. */
@@ -10,8 +11,10 @@ export function ChannelList({
   selectedId,
   onOpen,
   onNew,
+  unread,
 }: {
   channels: Channel[]
+  unread: UnreadIndex
   selectedId: string | null
   onOpen: (id: string) => void
   onNew: () => void
@@ -37,6 +40,7 @@ export function ChannelList({
           <div>
             <b>{c.title}</b>
           </div>
+          <UnreadBadge unread={unread.byThread[c.id]} />
         </button>
       ))}
     </>
