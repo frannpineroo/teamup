@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, within } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bootWorkspace } from '../test/boot'
-import { agent, thread, user } from '../test/builders'
+import { agent, serverOp, thread, user } from '../test/builders'
 
 vi.mock('../client', async () => (await import('../test/fakeClient')).clientMockFactory())
 
@@ -77,5 +77,45 @@ describe('mentions in a conversation', () => {
       team,
     )
     expect(screen.getByLabelText('1 unread, mentions you')).toBeTruthy()
+  })
+})
+
+describe('typing and live messages', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('emits typing at most once every 3 s per thread', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const ctx = await bootWorkspace({ users, threads: [general] }, team)
+    await act(async () => ctx.store.openChannel(GENERAL))
+    const box = screen.getByRole('textbox', { name: 'Message General' })
+    fireEvent.change(box, { target: { value: 'a' } })
+    fireEvent.change(box, { target: { value: 'ab' } })
+    expect(ctx.client.typingCalls).toEqual([GENERAL])
+    await act(async () => vi.advanceTimersByTime(3001))
+    fireEvent.change(box, { target: { value: 'abc' } })
+    expect(ctx.client.typingCalls).toEqual([GENERAL, GENERAL])
+  })
+
+  it('does not emit typing in a one-to-one chat that has no thread yet', async () => {
+    const ctx = await bootWorkspace({ users }, team, { memberId: 'user-2' })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message Beto' }), { target: { value: 'a' } })
+    expect(ctx.client.typingCalls).toEqual([])
+  })
+
+  it('shows who is typing, never me, and hides it after 5 s or when their message arrives', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const ctx = await bootWorkspace({ users, threads: [general] }, team)
+    await act(async () => ctx.store.openChannel(GENERAL))
+    await act(async () => {
+      ctx.client.handlers!.onTyping(GENERAL, 'user-1')
+      ctx.client.handlers!.onTyping(GENERAL, 'user-2')
+    })
+    expect(screen.getByText('Beto is typing…')).toBeTruthy()
+    await act(async () => vi.advanceTimersByTime(5001))
+    expect(screen.queryByText('Beto is typing…')).toBeNull()
+
+    await act(async () => ctx.client.handlers!.onTyping(GENERAL, 'user-2'))
+    await act(async () => ctx.client.handlers!.onOps([serverOp('message.create', 'm9', { threadId: GENERAL, body: 'done' }, 9, 'user-2')]))
+    expect(screen.queryByText('Beto is typing…')).toBeNull()
   })
 })

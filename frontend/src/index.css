@@ -1494,6 +1494,21 @@ button:focus-visible {
   padding: 0 2px;
 }
 
+/* Typing and live messages (fase 5). */
+.typing-line {
+  min-height: 18px;
+  color: var(--text-3);
+  font-size: 12px;
+  margin: 4px 0;
+}
+
+.new-messages {
+  position: sticky;
+  bottom: 8px;
+  display: block;
+  margin: 0 auto 8px;
+}
+
 /* Narrow windows (7.10). The main column is the dominant region: the context panel narrows
  * first, then the sidebar collapses to icons. The titlebar column tracks --sidebar, so the
  * brand collapses with it. */

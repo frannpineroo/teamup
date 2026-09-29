@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { mentionQuery, mentionToken, parseMentions } from '../lib/mentions'
 import { displayName, relativeTime } from '../lib/names'
 import { useChatDraft, useComposerFocus } from '../store/composer'
+import { typingText, useTyping } from '../store/typing'
 import { useDomain, useUi } from '../store/workspace'
 import { Avatar } from '../components/ui'
 import { VirtualList } from '../components/VirtualList'
@@ -40,6 +41,44 @@ export function Conversation({ threadIds, messages, draftKey, label, emptyText, 
     return () => window.removeEventListener('focus', mark)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idsKey, lastId, dispatch])
+
+  // Follow new messages while the reader is at the bottom; otherwise offer a jump.
+  const listRef = useRef<HTMLDivElement>(null)
+  const [pending, setPending] = useState(false)
+  const atBottomRef = useRef(true)
+  const scroller = () => listRef.current?.closest<HTMLElement>('[data-scroll-root]') ?? null
+  useEffect(() => {
+    const el = scroller()
+    if (!el) return
+    const onScroll = () => {
+      atBottomRef.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 48
+      if (atBottomRef.current) setPending(false)
+    }
+    onScroll()
+    el.addEventListener('scroll', onScroll, { passive: true })
+    return () => el.removeEventListener('scroll', onScroll)
+  }, [])
+  useEffect(() => {
+    const el = scroller()
+    if (el) el.scrollTop = el.scrollHeight
+    atBottomRef.current = true
+    setPending(false)
+  }, [idsKey])
+  const count = messages.length
+  const prevCount = useRef(count)
+  useEffect(() => {
+    const grew = count > prevCount.current
+    prevCount.current = count
+    const el = scroller()
+    if (!el || !grew) return
+    if (atBottomRef.current) el.scrollTop = el.scrollHeight
+    else setPending(true)
+  }, [count])
+  const jump = () => {
+    const el = scroller()
+    if (el) el.scrollTop = el.scrollHeight
+    setPending(false)
+  }
   const key = useCallback((i: number) => messages[i].id, [messages])
   const estimate = useCallback(() => MESSAGE_ESTIMATE, [])
   const render = useCallback(
@@ -55,11 +94,23 @@ export function Conversation({ threadIds, messages, draftKey, label, emptyText, 
   return (
     <section className="direct-chat">
       <h2>Messages</h2>
-      <div className="direct-thread">
+      <div className="direct-thread" ref={listRef}>
         {messages.length === 0 && <div className="empty">{emptyText}</div>}
         <VirtualList count={messages.length} getKey={key} estimateSize={estimate} renderRow={render} />
       </div>
-      <Composer draftKey={draftKey} label={label} send={send} mentionCandidates={mentionCandidates} />
+      {pending && (
+        <button className="btn new-messages" type="button" onClick={jump}>
+          New messages ↓
+        </button>
+      )}
+      <TypingLine threadIds={threadIds} />
+      <Composer
+        draftKey={draftKey}
+        label={label}
+        send={send}
+        mentionCandidates={mentionCandidates}
+        typingThreadId={threadIds[0]}
+      />
     </section>
   )
 }
@@ -121,6 +172,22 @@ function ChatMessage({ message, author, mine }: { message: Message; author?: Mem
  * ticks and other drafts never re-render it (7.7/7.8 composer isolation). */
 export const composerRenderCount = { current: 0 }
 
+/** "Ana is typing…" for the open conversation. Always takes its height so the composer
+ * does not jump. */
+function TypingLine({ threadIds }: { threadIds: string[] }) {
+  const { index, currentUserId } = useDomain()
+  const names = useTyping(threadIds)
+    .filter((id) => id !== currentUserId)
+    .map((id) => index.membersById.get(id))
+    .filter((m): m is Member => Boolean(m && m.kind === 'human'))
+    .map((m) => displayName(m))
+  return (
+    <div className="typing-line" aria-live="polite">
+      {typingText(names)}
+    </div>
+  )
+}
+
 /** A message body with mentions drawn as `@Name` (current name by id; the stored name, plain,
  * for someone no longer in the workspace). */
 function MessageBody({ body }: { body: string }) {
@@ -146,11 +213,14 @@ const Composer = memo(function Composer({
   label,
   send,
   mentionCandidates,
+  typingThreadId,
 }: {
   draftKey: string
   label: string
   send: (body: string) => void
   mentionCandidates: Member[] | null
+  /** Thread to announce typing in; undefined for a 1:1 that has no thread yet. */
+  typingThreadId: string | undefined
 }) {
   composerRenderCount.current += 1
   const draft = useChatDraft(draftKey)
@@ -212,6 +282,7 @@ const Composer = memo(function Composer({
         placeholder={label}
         onChange={(e) => {
           dispatch({ type: 'set-chat-draft', sessionId: draftKey, text: e.target.value })
+          if (typingThreadId && e.target.value) dispatch({ type: 'typing', threadId: typingThreadId })
           setPicker(mentionCandidates ? mentionQuery(e.target.value, e.target.selectionStart ?? e.target.value.length) : null)
           setCursor(0)
         }}

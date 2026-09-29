@@ -31,6 +31,7 @@ import {
   type WorkspaceIndex,
 } from './selectors'
 import type { LoadState } from './status'
+import { createTypingApi, TYPING_THROTTLE_MS, TypingCtx } from './typing'
 import type {
   Channel,
   ChatSession,
@@ -86,6 +87,7 @@ type Action =
   | { type: 'add-group-member'; threadId: string; memberId: string }
   | { type: 'remove-group-member'; threadId: string; memberId: string }
   | { type: 'mark-read'; threadIds: string[] }
+  | { type: 'typing'; threadId: string }
 
 /** Stable action-dispatch identity handed to composer children (`DirectComposer`) so they can mutate drafts/send messages without pulling in `useDomain()`
  * (which would tie them to every Domain change, including presence). */
@@ -270,6 +272,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const filePathRef = useRef<string | null>(null)
   filePathRef.current = ui.filePath
   const [composerApi] = useState<ComposerApi>(() => createComposerApi())
+  const [typingApi] = useState(() => createTypingApi())
+  // Last `typing` frame sent per thread, for the 3 s throttle.
+  const lastTypingRef = useRef(new Map<string, number>())
 
   const workspaceIdRef = useRef<Id | null>(null)
   const lastSeqRef = useRef(0)
@@ -436,6 +441,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         unsubscribeRef.current = client.subscribe(workspaceId, {
           lastSeq: () => lastSeqRef.current,
           onOps: (ops) => {
+            // A message from someone ends their "is typing" at once.
+            for (const op of ops) {
+              if (op.op === 'message.create') typingApi.clear((op.payload as { threadId: string }).threadId, op.actorId)
+            }
             setEntities((prev) => applyOps(prev, ops))
             for (const op of ops) if (op.seq && op.seq > lastSeqRef.current) lastSeqRef.current = op.seq
           },
@@ -444,9 +453,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           onPresence: (entries) => {
             setPresence(Object.fromEntries(entries.map((p) => [p.actorId, p])))
           },
-          // No UI surfaces typing yet (that is phase 5); the handler still has to exist to
-          // satisfy the port.
-          onTyping: () => {},
+          onTyping: (threadId, actorId) => typingApi.note(threadId, actorId),
           onStatus: (status) => {
             setConnection(status)
           },
@@ -821,6 +828,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         if (action.memberId === currentUserId) openChannel(generalThreadId(entities.workspace.id))
         return
       }
+      case 'typing': {
+        const workspaceId = workspaceIdRef.current
+        if (!workspaceId) return
+        const now = Date.now()
+        if (now - (lastTypingRef.current.get(action.threadId) ?? 0) < TYPING_THROTTLE_MS) return
+        lastTypingRef.current.set(action.threadId, now)
+        client.typing(workspaceId, action.threadId)
+        return
+      }
       case 'mark-read': {
         if (!currentUserId) return
         const ops: AnyOp[] = []
@@ -967,7 +983,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   return (
     <DomainCtx.Provider value={domainValue}>
       <UiCtx.Provider value={uiValue}>
-        <ComposerCtx.Provider value={composerApi}>{children}</ComposerCtx.Provider>
+        <ComposerCtx.Provider value={composerApi}>
+          <TypingCtx.Provider value={typingApi}>{children}</TypingCtx.Provider>
+        </ComposerCtx.Provider>
       </UiCtx.Provider>
     </DomainCtx.Provider>
   )
