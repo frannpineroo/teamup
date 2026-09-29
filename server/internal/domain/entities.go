@@ -197,6 +197,10 @@ type PullRequest struct {
 	UpdatedAt   time.Time `json:"updatedAt"`
 }
 
+// GeneralThreadID is the id of a workspace's General channel: its one project thread.
+// The server creates it (seed and migration 00006); clients never do.
+func GeneralThreadID(workspaceID string) string { return "thread-general-" + workspaceID }
+
 type Thread struct {
 	ID          string           `json:"id"`
 	WorkspaceID string           `json:"workspaceId"`

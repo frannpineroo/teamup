@@ -493,7 +493,7 @@ func testSeed(t *testing.T, s store.Store) {
 	if snap.Workspace.Name != seed.WorkspaceName || snap.Org.Name != seed.OrgName {
 		t.Fatalf("seed names: workspace %q org %q", snap.Workspace.Name, snap.Org.Name)
 	}
-	if len(snap.Users) != 2 || len(snap.Agents) != 0 || len(snap.Tasks) != 0 || len(snap.Threads) != 0 ||
+	if len(snap.Users) != 2 || len(snap.Agents) != 0 || len(snap.Tasks) != 0 || len(snap.Threads) != 1 ||
 		len(snap.Events) != 0 || len(snap.Integrations) != 0 {
 		t.Fatalf("seed invented content: users %d agents %d tasks %d threads %d events %d integrations %d",
 			len(snap.Users), len(snap.Agents), len(snap.Tasks), len(snap.Threads), len(snap.Events), len(snap.Integrations))
@@ -504,5 +504,16 @@ func testSeed(t *testing.T, s store.Store) {
 	must(t, err)
 	if owner.Role != domain.RoleOwner || member.Role != domain.RoleMember {
 		t.Fatalf("roles: owner %s member %s", owner.Role, member.Role)
+	}
+	general := snap.Threads[0]
+	if general.ID != domain.GeneralThreadID(seed.WorkspaceID) || general.Kind != domain.ThreadProject ||
+		general.Visibility != domain.VisibilityTeam || general.Title == nil || *general.Title != seed.GeneralTitle ||
+		general.CreatedBy != "seed-owner" {
+		t.Fatalf("general channel = %+v", general)
+	}
+	memberSnap, err := s.Snapshot(ctx, seed.WorkspaceID, "seed-member")
+	must(t, err)
+	if len(memberSnap.Threads) != 1 || memberSnap.Threads[0].ID != general.ID {
+		t.Fatalf("a member does not see General: %+v", memberSnap.Threads)
 	}
 }
