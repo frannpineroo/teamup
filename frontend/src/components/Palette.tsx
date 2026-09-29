@@ -25,7 +25,7 @@ const QUERY_DEBOUNCE_MS = 120
  * is built once per opening (not on every workspace change), the query is debounced, and
  * only the visible results are rendered. */
 export function Palette() {
-  const { dispatch, workspace, taskId, openTask, openFile, openPr, openView } = useWorkspace()
+  const { dispatch, workspace, channels, taskId, openTask, openFile, openPr, openView, openChannel } = useWorkspace()
   const [query, setQuery] = useState('')
   const [cursor, setCursor] = useState(0)
   const debounced = useDebounced(query, QUERY_DEBOUNCE_MS)
@@ -42,6 +42,9 @@ export function Palette() {
       make({ id: 'open-pr', label: 'Open PR', group: 'Actions', run: () => openPr(248) }),
       make({ id: 'activity', label: 'View activity', group: 'Actions', run: () => openView('activity') }),
       make({ id: 'switch', label: 'Switch project', group: 'Actions', run: () => dispatch({ type: 'set-prompt', prompt: 'switch-project' }) }),
+      ...channels.map((c) =>
+        make({ id: `channel-${c.id}`, label: `Go to ${c.title}`, hint: c.kind === 'general' ? 'channel' : 'group', group: 'Channels', run: () => openChannel(c.id) }),
+      ),
       ...walkFiles(workspace.files).map((file) =>
         make({ id: `file-${file.path}`, label: file.name, hint: file.path, group: 'Files', run: () => openFile(file.path) }),
       ),

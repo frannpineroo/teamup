@@ -19,6 +19,7 @@ import { emptyEntities, type Entities, type Id, type OrgRole, type Presence } fr
 import { viewerFor } from '../domain/visibility'
 import { nid } from '../lib/names'
 import {
+  buildChannels,
   buildChat,
   createWorkspaceBuilder,
   directThreadId,
@@ -28,6 +29,7 @@ import {
 } from './selectors'
 import type { LoadState } from './status'
 import type {
+  Channel,
   ChatSession,
   Focus,
   Member,
@@ -73,6 +75,8 @@ type Action =
   | { type: 'set-chat-draft'; sessionId: string; text: string }
   | { type: 'send-direct'; memberId: string; body: string }
   | { type: 'edit-message'; messageId: string; body: string }
+  | { type: 'open-channel'; id: string }
+  | { type: 'send-message'; threadId: string; body: string }
 
 /** Stable action-dispatch identity handed to composer children (`DirectComposer`) so they can mutate drafts/send messages without pulling in `useDomain()`
  * (which would tie them to every Domain change, including presence). */
@@ -93,6 +97,7 @@ type UiState = {
   taskId: string | null
   filePath: string | null
   memberId: string | null
+  channelId: string | null
   focus: Focus
   taskFilter: TaskStatus | 'all'
   paletteOpen: boolean
@@ -105,6 +110,7 @@ const initialUi: UiState = {
   taskId: null,
   filePath: null,
   memberId: null,
+  channelId: null,
   focus: { type: 'project' },
   taskFilter: 'all',
   paletteOpen: false,
@@ -120,6 +126,7 @@ type Store = {
   taskId: string | null
   filePath: string | null
   memberId: string | null
+  channelId: string | null
   focus: Focus
   taskFilter: TaskStatus | 'all'
   paletteOpen: boolean
@@ -128,6 +135,9 @@ type Store = {
   composerFocus: number
   currentUserId: Id
   chats: ChatSession[]
+  /** General first, then the viewer's groups. */
+  channels: Channel[]
+  openChannel: (id: string) => void
   currentUser: Member
   canViewAllChats: boolean
   dispatch: (action: Action) => void
@@ -174,6 +184,8 @@ type Domain = Pick<
   | 'currentUser'
   | 'canViewAllChats'
   | 'chats'
+  | 'channels'
+  | 'openChannel'
   | 'connection'
   | 'dispatch'
   | 'openView'
@@ -201,6 +213,7 @@ type Ui = Pick<
   | 'taskId'
   | 'filePath'
   | 'memberId'
+  | 'channelId'
   | 'focus'
   | 'taskFilter'
   | 'paletteOpen'
@@ -507,6 +520,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     () => visibleIds.map((id) => buildChat(entities, id, currentUserId ?? '')).filter((c): c is ChatSession => Boolean(c)),
     [visibleIds, entities, currentUserId],
   )
+  const channels = useMemo(() => (viewer ? buildChannels(entities, viewer) : []), [entities, viewer])
   const currentUser = useMemo(
     () => workspace.members.find((m) => m.id === currentUserId) ?? workspace.members[0],
     [workspace.members, currentUserId],
@@ -518,9 +532,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const openView = useStableCallback((view: View) => {
     setUi((prev) => {
-      const memberId = view === 'team' ? prev.memberId ?? currentUserId : prev.memberId
+      const onChannel = view === 'team' && prev.channelId !== null
+      const memberId = view === 'team' ? (onChannel ? null : prev.memberId ?? currentUserId) : prev.memberId
       let focus: Focus = { type: 'project' }
-      if (view === 'team') focus = { type: 'member', id: memberId ?? currentUserId ?? '' }
+      if (view === 'team') {
+        focus = onChannel ? { type: 'channel', id: prev.channelId! } : { type: 'member', id: memberId ?? currentUserId ?? '' }
+      }
       if (view === 'project' && prev.filePath) focus = { type: 'file', path: prev.filePath }
       return {
         ...prev,
@@ -544,7 +561,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   })
 
   const openMember = useStableCallback((id: string) => {
-    setUi((prev) => ({ ...prev, view: 'team', memberId: id, focus: { type: 'member', id }, paletteOpen: false, prompt: null }))
+    setUi((prev) => ({ ...prev, view: 'team', memberId: id, channelId: null, focus: { type: 'member', id }, paletteOpen: false, prompt: null }))
+  })
+
+  const openChannel = useStableCallback((id: string) => {
+    setUi((prev) => ({ ...prev, view: 'team', channelId: id, memberId: null, focus: { type: 'channel', id }, paletteOpen: false, prompt: null }))
   })
 
   const openPr = useStableCallback((number: number) => {
@@ -743,6 +764,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         composerApi.setChatDraft(action.memberId, '')
         return
       }
+      case 'open-channel':
+        openChannel(action.id)
+        return
+      case 'send-message': {
+        const body = action.body.trim()
+        if (!body) return
+        mutate([makeOp(author(), 'message.create', localId('msg'), { threadId: action.threadId, body })])
+        composerApi.setChatDraft(action.threadId, '')
+        return
+      }
       case 'edit-message': {
         const body = action.body.trim()
         if (!body) return
@@ -770,6 +801,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       orgRole: viewer?.orgRole ?? 'guest',
       reloadSnapshot,
       chats: chatsForDomain,
+      channels,
+      openChannel,
       connection,
       dispatch: stableDispatch,
       openView,
@@ -801,6 +834,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     viewer?.orgRole,
     reloadSnapshot,
     chatsForDomain,
+    channels,
+    openChannel,
     connection,
     gitTreeState,
     reloadGitTree,
@@ -832,6 +867,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       taskId: ui.taskId,
       filePath: ui.filePath,
       memberId: ui.memberId,
+      channelId: ui.channelId,
       focus: ui.focus,
       taskFilter: ui.taskFilter,
       paletteOpen: ui.paletteOpen,
@@ -904,6 +940,7 @@ export function useWorkspace(): Store {
     taskId: ui.taskId,
     filePath: ui.filePath,
     memberId: ui.memberId,
+    channelId: ui.channelId,
     focus: ui.focus,
     taskFilter: ui.taskFilter,
     paletteOpen: ui.paletteOpen,

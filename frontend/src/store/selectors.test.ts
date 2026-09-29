@@ -3,7 +3,7 @@ import { applyOps } from '../domain/apply'
 import { fromSnapshot } from '../domain/snapshot'
 import { viewerFor } from '../domain/visibility'
 import { agent, item, serverOp, snapshotDTO, task, thread, user } from '../test/builders'
-import { buildWorkspace, createWorkspaceBuilder, visibleChatIds } from './selectors'
+import { buildChannels, buildWorkspace, createWorkspaceBuilder, generalThreadId, visibleChatIds } from './selectors'
 
 const viewer = { userId: 'user-1', orgRole: 'owner' as const }
 const noGit = { tree: null, files: {} }
@@ -119,5 +119,52 @@ describe('visibleChatIds', () => {
     const member = viewerFor(fromSnapshot(snapshotDTO(), { userId: 'user-1', orgRole: 'member' }), 'user-1')
     expect(visibleChatIds(entities, member, new Set())).toEqual(['chat-a'])
     expect(visibleChatIds(entities, member, new Set(['chat-a']))).toEqual([])
+  })
+})
+
+describe('buildChannels', () => {
+  const participants = (threadId: string, ...ids: string[]) =>
+    ids.map((actorId, i) => ({ threadId, actorId, actorKind: 'user' as const, role: i === 0 ? ('owner' as const) : ('watcher' as const) }))
+
+  it('puts General first, then only titled chats the viewer can see, oldest first', () => {
+    const general = { ...thread(generalThreadId('ws-1'), 'project'), title: 'General', visibility: 'team' as const }
+    const entities = entitiesWith({
+      users: [user('user-1'), user('user-2'), user('user-3')],
+      threads: [
+        { ...thread('group-b', 'chat'), title: 'B', createdAt: '2026-01-02T00:00:00Z' },
+        { ...thread('group-a', 'chat'), title: 'A', createdAt: '2026-01-01T00:00:00Z' },
+        thread('direct-1', 'chat'),
+        { ...thread('group-hidden', 'chat', 'user-2'), title: 'Hidden' },
+        general,
+      ],
+      threadParticipants: [
+        ...participants('group-a', 'user-1', 'user-2'),
+        ...participants('group-b', 'user-1'),
+        ...participants('direct-1', 'user-1', 'user-2'),
+        ...participants('group-hidden', 'user-2', 'user-3'),
+      ],
+    })
+    const viewer = viewerFor(entities, 'user-1')
+    const channels = buildChannels(entities, viewer)
+    expect(channels.map((c) => [c.id, c.kind, c.title])).toEqual([
+      [generalThreadId('ws-1'), 'general', 'General'],
+      ['group-a', 'group', 'A'],
+      ['group-b', 'group', 'B'],
+    ])
+    expect(channels[1].participantIds).toEqual(['user-1', 'user-2'])
+    expect(channels[1].ownerIds).toEqual(['user-1'])
+  })
+
+  it('General lists every workspace member and nobody owns it', () => {
+    const general = { ...thread(generalThreadId('ws-1'), 'project'), title: 'General', visibility: 'team' as const }
+    const entities = entitiesWith({ users: [user('user-1'), user('user-2')], threads: [general] })
+    const [channel] = buildChannels(entities, viewerFor(entities, 'user-1'))
+    expect(channel.participantIds.sort()).toEqual(['user-1', 'user-2'])
+    expect(channel.ownerIds).toEqual([])
+  })
+
+  it('no General in the snapshot means no General channel', () => {
+    const entities = entitiesWith({})
+    expect(buildChannels(entities, viewerFor(entities, 'user-1'))).toEqual([])
   })
 })

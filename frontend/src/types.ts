@@ -28,7 +28,19 @@ export type Focus =
   | { type: 'task'; id: string }
   | { type: 'file'; path: string }
   | { type: 'member'; id: string }
+  | { type: 'channel'; id: string }
   | { type: 'pr'; number: number }
+
+/** General or a group: a conversation shown in Team's Channels section. */
+export type Channel = {
+  id: string
+  kind: 'general' | 'group'
+  title: string
+  participantIds: string[]
+  /** People with role owner (who may remove others). Empty for General. */
+  ownerIds: string[]
+  messages: Message[]
+}
 
 export type Member = {
   id: string
@@ -147,6 +159,8 @@ export type ChatSession = {
   title: string
   messages: Message[]
   participantIds: string[]
+  /** A titled chat is a group; an untitled one is a one-to-one conversation. */
+  isGroup: boolean
 }
 
 export type Workspace = {

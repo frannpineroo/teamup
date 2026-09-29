@@ -1385,6 +1385,18 @@ button:focus-visible {
   color: inherit;
 }
 
+/* Channels in Team (fase 5). */
+.channel-mark {
+  width: 16px;
+  text-align: center;
+  color: var(--text-3);
+  font-weight: 600;
+}
+
+.channel-head {
+  margin-bottom: 12px;
+}
+
 /* Narrow windows (7.10). The main column is the dominant region: the context panel narrows
  * first, then the sidebar collapses to icons. The titlebar column tracks --sidebar, so the
  * brand collapses with it. */

@@ -11,6 +11,7 @@ import { canSeeThread, viewerFor, type Viewer } from '../domain/visibility'
 import type {
   ActivityEvent,
   Change,
+  Channel,
   ChatSession,
   FileNode,
   Integration,
@@ -178,7 +179,49 @@ export function buildChat(entities: Entities, threadId: Id, viewerId: Id): ChatS
     title: thread.title ?? (others.length > 0 ? others.join(', ') : 'New Chat'),
     messages: threadMessages(entities, threadId),
     participantIds: participants.map((p) => p.actorId),
+    isGroup: isGroupThread(thread),
   }
+}
+
+/** Mirrors `domain.GeneralThreadID` on the server (shared/entities.md, threads). */
+export function generalThreadId(workspaceId: Id): Id {
+  return `thread-general-${workspaceId}`
+}
+
+/** A chat thread with a title is a group; without one it is a one-to-one chat. */
+export function isGroupThread(thread: Entities['threads'][Id]): boolean {
+  return thread.kind === 'chat' && Boolean(thread.title?.trim())
+}
+
+/** General first, then the viewer's groups oldest first. Never agents, never 1:1 chats. */
+export function buildChannels(entities: Entities, viewer: Viewer): Channel[] {
+  const channels: Channel[] = []
+  const general = entities.threads[generalThreadId(entities.workspace.id)]
+  if (general && canSeeThread(entities, general, viewer)) {
+    channels.push({
+      id: general.id,
+      kind: 'general',
+      title: general.title ?? 'General',
+      participantIds: entities.workspaceMemberIds.filter((id) => entities.users[id]),
+      ownerIds: [],
+      messages: threadMessages(entities, general.id),
+    })
+  }
+  const groups = Object.values(entities.threads)
+    .filter((t) => isGroupThread(t) && canSeeThread(entities, t, viewer))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  for (const t of groups) {
+    const people = (entities.participantsByThread[t.id] ?? []).filter((p) => p.actorKind === 'user')
+    channels.push({
+      id: t.id,
+      kind: 'group',
+      title: t.title!.trim(),
+      participantIds: people.map((p) => p.actorId),
+      ownerIds: people.filter((p) => p.role === 'owner').map((p) => p.actorId),
+      messages: threadMessages(entities, t.id),
+    })
+  }
+  return channels
 }
 
 /** True when `participantIds` are exactly `a` and `b`: a one-to-one chat, not a group. */

@@ -33,7 +33,7 @@ const MemoActivity = memo(Activity)
 const MemoOverlays = memo(Overlays)
 
 export default function App() {
-  const { view, workspace, openView, currentUser, dispatch, connection } = useDomain()
+  const { view, workspace, channels, openView, currentUser, dispatch, connection } = useDomain()
   const { focus, taskId, filePath } = useUi()
   const [panelOpen, setPanelOpen] = useState(loadPanelOpen)
   const togglePanel = () => {
@@ -41,13 +41,16 @@ export default function App() {
     savePanelOpen(!panelOpen)
   }
   const task = taskId ? workspace.tasks.find((t) => t.id === taskId) : undefined
+  const focusedChannel = focus.type === 'channel' ? channels.find((c) => c.id === focus.id) : undefined
   const focusedMember = focus.type === 'member' ? workspace.members.find((m) => m.id === focus.id) : undefined
   const crumb =
     focus.type === 'task'
       ? task?.title
       : focus.type === 'file'
         ? filePath?.split('/').pop()
-        : focusedMember
+        : focusedChannel
+          ? focusedChannel.title
+          : focusedMember
           ? displayName(focusedMember)
           : focus.type === 'pr'
             ? `PR #${focus.number}`
