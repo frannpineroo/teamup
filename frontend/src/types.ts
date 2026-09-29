@@ -22,6 +22,7 @@ export type PromptKind =
   | 'start-agent'
   | 'message'
   | 'switch-project'
+  | 'new-group'
 
 export type Focus =
   | { type: 'project' }

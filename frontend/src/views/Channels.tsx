@@ -1,4 +1,5 @@
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
+import { GroupMembersDialog } from '../components/GroupDialogs'
 import { useWorkspace } from '../store/workspace'
 import type { Channel } from '../types'
 import { Conversation } from './Conversation'
@@ -8,14 +9,21 @@ export function ChannelList({
   channels,
   selectedId,
   onOpen,
+  onNew,
 }: {
   channels: Channel[]
   selectedId: string | null
   onOpen: (id: string) => void
+  onNew: () => void
 }) {
   return (
     <>
-      <h2>Channels</h2>
+      <h2 className="channels-head">
+        Channels
+        <button className="btn" type="button" onClick={onNew}>
+          New group
+        </button>
+      </h2>
       {channels.map((c) => (
         <button
           key={c.id}
@@ -37,6 +45,7 @@ export function ChannelList({
 
 export function ChannelPanel({ channel }: { channel: Channel }) {
   const { dispatch } = useWorkspace()
+  const [membersOpen, setMembersOpen] = useState(false)
   const people = channel.participantIds.length
   const send = useCallback(
     (body: string) => dispatch({ type: 'send-message', threadId: channel.id, body }),
@@ -47,7 +56,13 @@ export function ChannelPanel({ channel }: { channel: Channel }) {
       <div className="channel-head">
         <h1>{channel.title}</h1>
         <p className="lead">{people === 1 ? '1 person' : `${people} people`}</p>
+        {channel.kind === 'group' && (
+          <button className="btn" type="button" onClick={() => setMembersOpen(true)}>
+            Members
+          </button>
+        )}
       </div>
+      {membersOpen && <GroupMembersDialog channel={channel} onClose={() => setMembersOpen(false)} />}
       <Conversation
         threadIds={[channel.id]}
         messages={channel.messages}

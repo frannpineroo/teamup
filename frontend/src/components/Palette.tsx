@@ -41,6 +41,7 @@ export function Palette() {
       make({ id: 'message', label: 'Message teammate', group: 'Actions', run: () => dispatch({ type: 'set-prompt', prompt: 'message' }) }),
       make({ id: 'open-pr', label: 'Open PR', group: 'Actions', run: () => openPr(248) }),
       make({ id: 'activity', label: 'View activity', group: 'Actions', run: () => openView('activity') }),
+      make({ id: 'new-group', label: 'New group', group: 'Actions', run: () => dispatch({ type: 'set-prompt', prompt: 'new-group' }) }),
       make({ id: 'switch', label: 'Switch project', group: 'Actions', run: () => dispatch({ type: 'set-prompt', prompt: 'switch-project' }) }),
       ...channels.map((c) =>
         make({ id: `channel-${c.id}`, label: `Go to ${c.title}`, hint: c.kind === 'general' ? 'channel' : 'group', group: 'Channels', run: () => openChannel(c.id) }),

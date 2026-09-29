@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { displayName } from '../lib/names'
 import { useWorkspace } from '../store/workspace'
 import { Dialog } from './Dialog'
+import { NewGroupDialog } from './GroupDialogs'
 import { Palette } from './Palette'
 
 export function Overlays() {
@@ -24,6 +25,8 @@ export function Overlays() {
   return (
     <>
       {paletteOpen && <Palette />}
+
+      {prompt === 'new-group' && <NewGroupDialog onClose={() => dispatch({ type: 'set-prompt', prompt: null })} />}
 
       {prompt === 'create-task' && (
         <Modal label="Create task" onClose={() => dispatch({ type: 'set-prompt', prompt: null })}>

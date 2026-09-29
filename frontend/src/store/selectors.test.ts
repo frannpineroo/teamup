@@ -3,7 +3,7 @@ import { applyOps } from '../domain/apply'
 import { fromSnapshot } from '../domain/snapshot'
 import { viewerFor } from '../domain/visibility'
 import { agent, item, serverOp, snapshotDTO, task, thread, user } from '../test/builders'
-import { buildChannels, buildWorkspace, createWorkspaceBuilder, generalThreadId, visibleChatIds } from './selectors'
+import { buildChannels, buildWorkspace, createWorkspaceBuilder, directThreadId, generalThreadId, visibleChatIds } from './selectors'
 
 const viewer = { userId: 'user-1', orgRole: 'owner' as const }
 const noGit = { tree: null, files: {} }
@@ -166,5 +166,21 @@ describe('buildChannels', () => {
   it('no General in the snapshot means no General channel', () => {
     const entities = entitiesWith({})
     expect(buildChannels(entities, viewerFor(entities, 'user-1'))).toEqual([])
+  })
+})
+
+describe('directThreadId', () => {
+  it('ignores a titled chat between the same two people', () => {
+    const entities = entitiesWith({
+      users: [user('user-1'), user('user-2')],
+      threads: [{ ...thread('group-1', 'chat'), title: 'Pair', createdAt: '2026-01-01T00:00:00Z' }, { ...thread('direct-1', 'chat'), createdAt: '2026-01-02T00:00:00Z' }],
+      threadParticipants: [
+        { threadId: 'group-1', actorId: 'user-1', actorKind: 'user', role: 'owner' },
+        { threadId: 'group-1', actorId: 'user-2', actorKind: 'user', role: 'watcher' },
+        { threadId: 'direct-1', actorId: 'user-1', actorKind: 'user', role: 'owner' },
+        { threadId: 'direct-1', actorId: 'user-2', actorKind: 'user', role: 'watcher' },
+      ],
+    })
+    expect(directThreadId(entities, 'user-1', 'user-2')).toBe('direct-1')
   })
 })

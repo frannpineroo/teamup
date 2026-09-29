@@ -233,7 +233,7 @@ export function isDirectBetween(participantIds: Id[], a: Id, b: Id): boolean {
  * and `memberId`. A group chat that includes both is not it. */
 export function directThreadId(entities: Entities, viewerId: Id, memberId: Id): Id | undefined {
   return Object.values(entities.threads)
-    .filter((t) => t.kind === 'chat')
+    .filter((t) => t.kind === 'chat' && !isGroupThread(t))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
     .find((t) => isDirectBetween((entities.participantsByThread[t.id] ?? []).map((p) => p.actorId), viewerId, memberId))?.id
 }

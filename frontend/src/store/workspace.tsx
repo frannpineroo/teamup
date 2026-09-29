@@ -21,6 +21,7 @@ import { nid } from '../lib/names'
 import {
   buildChannels,
   buildChat,
+  generalThreadId,
   createWorkspaceBuilder,
   directThreadId,
   visibleChatIds,
@@ -77,6 +78,10 @@ type Action =
   | { type: 'edit-message'; messageId: string; body: string }
   | { type: 'open-channel'; id: string }
   | { type: 'send-message'; threadId: string; body: string }
+  | { type: 'create-group'; title: string; memberIds: string[] }
+  | { type: 'rename-group'; threadId: string; title: string }
+  | { type: 'add-group-member'; threadId: string; memberId: string }
+  | { type: 'remove-group-member'; threadId: string; memberId: string }
 
 /** Stable action-dispatch identity handed to composer children (`DirectComposer`) so they can mutate drafts/send messages without pulling in `useDomain()`
  * (which would tie them to every Domain change, including presence). */
@@ -772,6 +777,29 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         if (!body) return
         mutate([makeOp(author(), 'message.create', localId('msg'), { threadId: action.threadId, body })])
         composerApi.setChatDraft(action.threadId, '')
+        return
+      }
+      case 'create-group': {
+        const title = action.title.trim()
+        if (!title || !currentUserId) return
+        const threadId = localId('thread')
+        const participantIds = action.memberIds.filter((id) => id !== currentUserId && entities.users[id])
+        mutate([makeOp(author(), 'thread.create', threadId, { kind: 'chat', title, visibility: 'private', participantIds })])
+        openChannel(threadId)
+        return
+      }
+      case 'rename-group': {
+        const title = action.title.trim()
+        if (!title) return
+        mutate([makeOp(author(), 'thread.update', action.threadId, { title })])
+        return
+      }
+      case 'add-group-member':
+        mutate([makeOp(author(), 'thread.participant.add', action.threadId, { actorId: action.memberId, actorKind: 'user' })])
+        return
+      case 'remove-group-member': {
+        mutate([makeOp(author(), 'thread.participant.remove', action.threadId, { actorId: action.memberId })])
+        if (action.memberId === currentUserId) openChannel(generalThreadId(entities.workspace.id))
         return
       }
       case 'edit-message': {

@@ -58,7 +58,12 @@ export function Team() {
   return (
     <div className="team-layout">
       <nav className="team-list" aria-label="Conversations">
-        <ChannelList channels={channels} selectedId={channel?.id ?? null} onOpen={openChannel} />
+        <ChannelList
+          channels={channels}
+          selectedId={channel?.id ?? null}
+          onOpen={openChannel}
+          onNew={() => dispatch({ type: 'set-prompt', prompt: 'new-group' })}
+        />
 
         <h2 style={{ marginTop: 18 }}>
           People
