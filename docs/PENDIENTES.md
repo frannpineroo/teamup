@@ -57,6 +57,16 @@ para resolver después.
       chat privado no se ve desde otra cuenta. La fase 8 lo saltea si no hay una segunda cuenta
       de GitHub; hacerlo en endurecimiento o en fase 5.
 
+Anotados al cerrar la fase 5 (`docs/superpowers/specs/2026-09-28-colaboracion-en-vivo-design.md`):
+
+- [ ] **Notificaciones del sistema:** avisar con una notificación de macOS cuando te mencionan
+      y la app no está al frente. El token de mención ya lleva el id de la persona.
+- [ ] **`@todos`:** mencionar a todo un canal o grupo.
+- [ ] **Grupos abiertos al equipo:** elegir `visibility: team` al crear un grupo, para que
+      cualquiera del workspace lo vea y entre.
+- [ ] **Transferir y borrar grupos:** hoy si el owner sale nadie puede sacar a otros, y no
+      existe `thread.delete`.
+
 ## 4. Limpieza local (resuelta 2026-09-14)
 
 Se hizo la limpieza que este archivo pedía antes de hacer checkout de la rama:
