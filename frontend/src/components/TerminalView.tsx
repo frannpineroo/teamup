@@ -1,0 +1,67 @@
+import { FitAddon } from '@xterm/addon-fit'
+import { WebLinksAddon } from '@xterm/addon-web-links'
+import { Terminal } from '@xterm/xterm'
+import '@xterm/xterm/css/xterm.css'
+import { useEffect, useRef } from 'react'
+import { client } from '../client'
+import { terminal, type TerminalTab } from '../store/terminal'
+
+const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+
+/** One xterm per tab. It stays mounted while hidden so the scrollback survives tab
+ * switches. Output goes from the client straight into xterm, never through React state. */
+export function TerminalView({ tab, visible }: { tab: TerminalTab; visible: boolean }) {
+  const host = useRef<HTMLDivElement>(null)
+  const fitRef = useRef<FitAddon | null>(null)
+  const termRef = useRef<Terminal | null>(null)
+
+  useEffect(() => {
+    const el = host.current
+    if (!el) return
+    const term = new Terminal({
+      scrollback: 10_000,
+      fontFamily: css('--mono') || 'ui-monospace, monospace',
+      fontSize: 13,
+      cursorBlink: true,
+      allowProposedApi: false,
+      theme: { background: css('--bg-1'), foreground: css('--text'), cursor: css('--brass'), selectionBackground: css('--line-2') },
+    })
+    const fit = new FitAddon()
+    term.loadAddon(fit)
+    term.loadAddon(new WebLinksAddon())
+    // Ctrl+` belongs to the panel, not to the program in the terminal.
+    term.attachCustomKeyEventHandler((e) => !(e.ctrlKey && e.key === '`'))
+    term.open(el)
+    termRef.current = term
+    fitRef.current = fit
+
+    const offData = client.terminal.onData(tab.id, (bytes) => term.write(bytes))
+    const offExit = client.terminal.onExit(tab.id, (code) => {
+      term.write(`\r\n[process exited · code ${code}]\r\n`)
+      terminal.markExited(tab.id, code)
+    })
+    const input = term.onData((data) => client.terminal.write(tab.id, data))
+    const resize = term.onResize(({ cols, rows }) => client.terminal.resize(tab.id, cols, rows))
+    const observer = new ResizeObserver(() => {
+      if (el.offsetParent !== null) fit.fit()
+    })
+    observer.observe(el)
+
+    return () => {
+      observer.disconnect()
+      input.dispose()
+      resize.dispose()
+      offData()
+      offExit()
+      term.dispose()
+    }
+  }, [tab.id])
+
+  useEffect(() => {
+    if (!visible) return
+    fitRef.current?.fit()
+    termRef.current?.focus()
+  }, [visible])
+
+  return <div ref={host} className="terminal-view" hidden={!visible} data-testid={`terminal-${tab.id}`} />
+}
