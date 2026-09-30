@@ -1583,6 +1583,90 @@ button:focus-visible {
   font-size: 12px;
 }
 
+.changes-panel {
+  display: grid;
+  gap: 6px;
+  padding: 8px 12px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.changes-head {
+  justify-self: start;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.changes-select {
+  display: flex;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.changes-list {
+  display: grid;
+  gap: 1px;
+  max-height: 200px;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.changes-list li {
+  display: grid;
+  grid-template-columns: 16px 1fr auto;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+
+.changes-list li.on {
+  background: var(--bg-2);
+}
+
+.changes-list li > button {
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.changes-panel textarea {
+  resize: vertical;
+}
+
+.git-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 8px 12px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--danger);
+  border-radius: 6px;
+  color: var(--text);
+}
+
+.git-error > div {
+  flex: 1;
+}
+
+.git-error p {
+  margin: 0;
+}
+
+.link-btn {
+  color: var(--text-2);
+}
+
+.link-btn:hover {
+  text-decoration: underline;
+}
+
 .git-mark {
   margin-left: 6px;
   font-family: var(--mono);
