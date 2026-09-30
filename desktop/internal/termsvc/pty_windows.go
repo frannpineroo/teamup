@@ -14,6 +14,7 @@ func (p *proc) read([]byte) (int, error)  { return 0, ErrUnsupported }
 func (p *proc) write([]byte) (int, error) { return 0, ErrUnsupported }
 func (p *proc) resize(int, int) error     { return ErrUnsupported }
 func (p *proc) done() <-chan struct{}     { c := make(chan struct{}); close(c); return c }
+func (p *proc) finished() <-chan struct{} { c := make(chan struct{}); close(c); return c }
 func (p *proc) wait() int                 { return -1 }
 func (p *proc) busy() bool                { return false }
 func (p *proc) terminate(time.Duration)   {}

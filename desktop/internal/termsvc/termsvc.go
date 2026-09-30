@@ -119,7 +119,8 @@ func (s *Service) Close(id string) {
 	}
 }
 
-// CloseAll ends every session and waits until their exit events went out.
+// CloseAll ends every session and waits until each shell has exited and its foreground
+// program has been given its grace period (or killed), so quitting leaves no orphans.
 func (s *Service) CloseAll() {
 	s.mu.Lock()
 	all := make([]*session, 0, len(s.sessions))
@@ -134,6 +135,7 @@ func (s *Service) CloseAll() {
 			defer wg.Done()
 			sess.proc.terminate(s.opts.KillAfter)
 			<-sess.proc.done()
+			<-sess.proc.finished()
 		}()
 	}
 	wg.Wait()

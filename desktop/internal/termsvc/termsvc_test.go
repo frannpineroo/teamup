@@ -4,6 +4,8 @@ package termsvc_test
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -214,4 +216,57 @@ func TestOpenFailsWithABadShell(t *testing.T) {
 	if !s.Supported() {
 		t.Fatal("unix must be supported")
 	}
+}
+
+// A background job keeps the terminal open after the shell exits (bash leaves it running
+// by default); the tab must still learn that its shell is gone.
+func TestExitIsReportedWhileABackgroundJobHoldsTheTerminal(t *testing.T) {
+	em := newSink()
+	s := service(t, em, termsvc.Options{Shell: "/bin/bash"})
+	info := open(t, s, termsvc.OpenOptions{})
+	s.Write(info.ID, "sleep 30 & printf \"b%sg=%s\\n\" p $!\r")
+	pidRe := regexp.MustCompile(`bpg=(\d+)`)
+	var pid int
+	eventually(t, "background pid", func() bool {
+		m := pidRe.FindStringSubmatch(em.text(info.ID))
+		if m == nil {
+			return false
+		}
+		pid, _ = strconv.Atoi(m[1])
+		return pid > 0
+	})
+	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+	s.Write(info.ID, "exit 7\r")
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if code, ok := em.exit(info.ID); ok {
+			if code != 7 {
+				t.Fatalf("code = %d", code)
+			}
+			if len(s.List()) != 0 {
+				t.Fatalf("list = %+v", s.List())
+			}
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("no exit event while the background job still holds the terminal")
+}
+
+// The foreground program gets the grace period to finish after SIGHUP even when the shell
+// itself exits right away.
+func TestCloseGivesTheForegroundProgramItsGracePeriod(t *testing.T) {
+	em := newSink()
+	s := service(t, em, termsvc.Options{KillAfter: 2 * time.Second})
+	info := open(t, s, termsvc.OpenOptions{})
+	done := filepath.Join(t.TempDir(), "done")
+	s.Write(info.ID, "sh -c 'trap \"sleep 0.5; echo ok > "+done+"; exit 0\" HUP; printf \"r%sady\\n\" e; while :; do sleep 0.1; done'\r")
+	eventually(t, "child ready", func() bool {
+		return strings.Contains(em.text(info.ID), "ready\r\n") || strings.Contains(em.text(info.ID), "ready\n")
+	})
+	s.Close(info.ID)
+	eventually(t, "child finished its HUP handler", func() bool {
+		_, err := os.Stat(done)
+		return err == nil
+	})
 }
