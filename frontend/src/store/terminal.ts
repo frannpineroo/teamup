@@ -1,0 +1,100 @@
+/**
+ * Terminal panel state: tabs, the active one, the panel mode and height. It lives outside
+ * WorkspaceProvider on purpose: terminal traffic must never re-render the workspace. The
+ * terminal's output does not come through here at all; it goes from the client straight
+ * to xterm.
+ */
+import { useSyncExternalStore } from 'react'
+import { client } from '../client'
+import type { TerminalInfo } from '../client/types'
+import { loadTerminalHeight, MIN_TERMINAL_HEIGHT, saveTerminalHeight } from '../lib/terminalPref'
+
+export type TerminalTab = TerminalInfo & { exited: number | null }
+export type PanelMode = 'open' | 'collapsed' | 'maximized'
+export type TerminalState = {
+  tabs: TerminalTab[]
+  activeId: string | null
+  mode: PanelMode
+  height: number
+  error: { message: string; cli: string } | null
+}
+
+const initial = (): TerminalState => ({ tabs: [], activeId: null, mode: 'collapsed', height: loadTerminalHeight(), error: null })
+
+let state: TerminalState = initial()
+const listeners = new Set<() => void>()
+
+function set(next: Partial<TerminalState>) {
+  state = { ...state, ...next }
+  for (const l of listeners) l()
+}
+
+function subscribe(l: () => void) {
+  listeners.add(l)
+  return () => listeners.delete(l)
+}
+
+export function useTerminal<T>(select: (s: TerminalState) => T): T {
+  return useSyncExternalStore(subscribe, () => select(state))
+}
+
+export function resetTerminalStore() {
+  state = initial()
+  for (const l of listeners) l()
+}
+
+const messageOf = (err: unknown) => (err instanceof Error ? err.message : 'Could not start the terminal')
+
+export const terminal = {
+  getState: () => state,
+
+  async openTab(cli: string, cols = 80, rows = 24) {
+    try {
+      const info = await client.terminal.open(cli, cols, rows)
+      set({ tabs: [...state.tabs, { ...info, exited: null }], activeId: info.id, error: null, mode: state.mode === 'maximized' ? 'maximized' : 'open' })
+    } catch (err) {
+      set({ error: { message: messageOf(err), cli }, mode: state.mode === 'collapsed' ? 'open' : state.mode })
+    }
+  },
+
+  async retry() {
+    const err = state.error
+    if (err) await terminal.openTab(err.cli)
+  },
+
+  dismissError() {
+    set({ error: null })
+  },
+
+  async closeTab(id: string) {
+    const index = state.tabs.findIndex((t) => t.id === id)
+    if (index < 0) return
+    const tabs = state.tabs.filter((t) => t.id !== id)
+    const activeId = state.activeId === id ? (tabs[Math.min(index, tabs.length - 1)]?.id ?? null) : state.activeId
+    set({ tabs, activeId })
+    await client.terminal.close(id).catch(() => {})
+  },
+
+  select(id: string) {
+    set({ activeId: id })
+  },
+
+  markExited(id: string, code: number) {
+    set({ tabs: state.tabs.map((t) => (t.id === id ? { ...t, exited: code, active: false } : t)) })
+  },
+
+  setMode(mode: PanelMode) {
+    set({ mode })
+  },
+
+  toggle() {
+    set({ mode: state.mode === 'collapsed' ? 'open' : 'collapsed' })
+  },
+
+  setHeight(px: number) {
+    const max = Math.max(MIN_TERMINAL_HEIGHT, Math.floor(window.innerHeight * 0.8))
+    const height = Math.min(max, Math.max(MIN_TERMINAL_HEIGHT, px))
+    saveTerminalHeight(height)
+    set({ height })
+  },
+}
