@@ -289,3 +289,91 @@ func TestPushPublishesAndIsRejectedWhenBehind(t *testing.T) {
 		t.Fatalf("rejected err = %v", err)
 	}
 }
+
+func TestCommitOnlyThePickedFiles(t *testing.T) {
+	_, a, _ := remoteAndClones(t)
+	write(t, a, "README.md", "changed\n")
+	write(t, a, "keep out.txt", "not yet\n")
+	write(t, a, "new dir/ñandú.txt", "nuevo\n")
+	write(t, a, "staged-elsewhere.txt", "staged in the terminal\n")
+	gitIn(t, a, "add", "staged-elsewhere.txt")
+	svc := open(t, a)
+	if err := svc.Commit(ctx, []string{"README.md", "new dir/ñandú.txt"}, "Update readme\n\nand add a file"); err != nil {
+		t.Fatal(err)
+	}
+	files := gitIn(t, a, "show", "--name-only", "--format=", "HEAD")
+	if files != "README.md\nnew dir/ñandú.txt" && files != "README.md\n\"new dir/\\303\\261and\\303\\272.txt\"" {
+		t.Fatalf("committed = %q", files)
+	}
+	if msg := gitIn(t, a, "log", "-1", "--format=%B"); msg != "Update readme\n\nand add a file" {
+		t.Fatalf("message = %q", msg)
+	}
+	status := gitIn(t, a, "status", "--porcelain")
+	if !strings.Contains(status, "keep out.txt") || !strings.Contains(status, "staged-elsewhere.txt") {
+		t.Fatalf("status after commit = %q", status)
+	}
+}
+
+func TestCommitADeletion(t *testing.T) {
+	_, a, _ := remoteAndClones(t)
+	if err := os.Remove(filepath.Join(a, "README.md")); err != nil {
+		t.Fatal(err)
+	}
+	if err := open(t, a).Commit(ctx, []string{"README.md"}, "Remove readme"); err != nil {
+		t.Fatal(err)
+	}
+	if got := gitIn(t, a, "show", "--name-status", "--format=", "HEAD"); got != "D\tREADME.md" {
+		t.Fatalf("committed = %q", got)
+	}
+}
+
+func TestCommitRejectsBadInput(t *testing.T) {
+	_, a, _ := remoteAndClones(t)
+	write(t, a, "README.md", "changed\n")
+	svc := open(t, a)
+	head := gitIn(t, a, "rev-parse", "HEAD")
+	if err := svc.Commit(ctx, []string{"README.md"}, "  \n"); !errors.Is(err, gitsvc.ErrInvalidMessage) {
+		t.Fatalf("empty message err = %v", err)
+	}
+	if err := svc.Commit(ctx, nil, "msg"); !errors.Is(err, gitsvc.ErrNothingToCommit) {
+		t.Fatalf("no paths err = %v", err)
+	}
+	if err := svc.Commit(ctx, []string{"README.md", "../outside"}, "msg"); !errors.Is(err, gitsvc.ErrPathOutsideRepo) {
+		t.Fatalf("outside err = %v", err)
+	}
+	if err := svc.Commit(ctx, []string{"."}, "msg"); !errors.Is(err, gitsvc.ErrPathOutsideRepo) {
+		t.Fatalf("root err = %v", err)
+	}
+	if got := gitIn(t, a, "rev-parse", "HEAD"); got != head {
+		t.Fatal("a rejected commit moved HEAD")
+	}
+}
+
+func TestCommitNothingToCommit(t *testing.T) {
+	_, a, _ := remoteAndClones(t)
+	err := open(t, a).Commit(ctx, []string{"README.md"}, "no change")
+	if !errors.Is(err, gitsvc.ErrNothingToCommit) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestCommitHookFailureKeepsTheChanges(t *testing.T) {
+	_, a, _ := remoteAndClones(t)
+	hook := filepath.Join(a, ".git", "hooks", "pre-commit")
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho 'lint: missing semicolon' >&2\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, a, "README.md", "changed\n")
+	head := gitIn(t, a, "rev-parse", "HEAD")
+	err := open(t, a).Commit(ctx, []string{"README.md"}, "Blocked")
+	var ge *gitsvc.GitError
+	if !errors.As(err, &ge) || ge.Kind != nil || !strings.Contains(ge.Message, "lint: missing semicolon") {
+		t.Fatalf("err = %v", err)
+	}
+	if got := gitIn(t, a, "rev-parse", "HEAD"); got != head {
+		t.Fatal("the hook did not stop the commit")
+	}
+	if b, _ := os.ReadFile(filepath.Join(a, "README.md")); string(b) != "changed\n" {
+		t.Fatalf("change lost: %q", b)
+	}
+}

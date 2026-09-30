@@ -300,3 +300,43 @@ func (s *Service) Push(ctx context.Context) error {
 	s.InvalidateCache()
 	return nil
 }
+
+// Commit commits exactly paths, with message. Other changes, even ones already staged,
+// stay out of the commit. The repository's hooks run as they would in a terminal.
+func (s *Service) Commit(ctx context.Context, paths []string, message string) error {
+	if strings.TrimSpace(message) == "" {
+		return ErrInvalidMessage
+	}
+	if len(paths) == 0 {
+		return ErrNothingToCommit
+	}
+	clean := make([]string, 0, len(paths))
+	for _, p := range paths {
+		_, c, err := s.resolve(p)
+		if err != nil {
+			return err
+		}
+		if c == "" {
+			return fmt.Errorf("%w: %q is the repository root", ErrPathOutsideRepo, p)
+		}
+		clean = append(clean, c)
+	}
+	s.wmu.Lock()
+	defer s.wmu.Unlock()
+	// add first: commit --only needs new files to be known to git.
+	addArgs := append([]string{"add", "-A", "--"}, clean...)
+	if out, stderr, err := s.run(ctx, networkTimeout, addArgs...); err != nil {
+		return gitFailure("add", out, stderr, err, nil)
+	}
+	commitArgs := append([]string{"commit", "-m", message, "--"}, clean...)
+	out, stderr, err := s.run(ctx, networkTimeout, commitArgs...)
+	s.InvalidateCache()
+	if err != nil {
+		var kind error
+		if all := out + stderr; strings.Contains(all, "nothing to commit") || strings.Contains(all, "no changes added to commit") {
+			kind = ErrNothingToCommit
+		}
+		return gitFailure("commit", out, stderr, err, kind)
+	}
+	return nil
+}
