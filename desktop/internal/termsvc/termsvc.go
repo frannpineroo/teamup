@@ -1,0 +1,218 @@
+// Package termsvc runs the embedded terminal's sessions: one login shell per tab on a
+// pseudo-terminal, with its output batched into Wails events. Sessions are local to this
+// device; nothing here talks to the server or logs what goes through the terminal.
+package termsvc
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"os"
+	"sync"
+	"time"
+)
+
+var ErrUnsupported = errors.New("termsvc: terminals are not supported on this platform")
+
+type Emitter interface{ Emit(name string, data any) }
+
+type Info struct {
+	ID     string `json:"id"`
+	CLI    string `json:"cli"`
+	Title  string `json:"title"`
+	Active bool   `json:"active"`
+}
+
+type Data struct {
+	ID   string `json:"id"`
+	Data []byte `json:"data"` // base64 in JSON
+}
+
+type Exit struct {
+	ID   string `json:"id"`
+	Code int    `json:"code"`
+}
+
+type OpenOptions struct {
+	CLI, Title string
+	Dir        string
+	Input      string // typed into the shell as soon as it starts
+	Notice     string // shown before the prompt
+	Cols, Rows int
+}
+
+type Options struct {
+	Shell     string
+	Flush     time.Duration
+	MaxChunk  int
+	KillAfter time.Duration
+}
+
+type Service struct {
+	emit Emitter
+	opts Options
+
+	mu       sync.Mutex
+	sessions map[string]*session
+}
+
+func New(emit Emitter, opts Options) *Service {
+	if opts.Shell == "" {
+		opts.Shell = os.Getenv("SHELL")
+	}
+	if opts.Shell == "" {
+		opts.Shell = "/bin/sh"
+	}
+	if opts.Flush <= 0 {
+		opts.Flush = 16 * time.Millisecond
+	}
+	if opts.MaxChunk <= 0 {
+		opts.MaxChunk = 32 << 10
+	}
+	if opts.KillAfter <= 0 {
+		opts.KillAfter = 2 * time.Second
+	}
+	return &Service{emit: emit, opts: opts, sessions: map[string]*session{}}
+}
+
+func (s *Service) Open(o OpenOptions) (Info, error) {
+	id := newID()
+	if o.Notice != "" {
+		s.emit.Emit("terminal:data", Data{ID: id, Data: []byte(o.Notice + "\r\n")})
+	}
+	p, err := start(s.opts.Shell, o.Dir, o.Cols, o.Rows)
+	if err != nil {
+		return Info{}, err
+	}
+	sess := &session{info: Info{ID: id, CLI: o.CLI, Title: o.Title}, proc: p}
+	s.mu.Lock()
+	s.sessions[id] = sess
+	s.mu.Unlock()
+	go s.pump(sess)
+	if o.Input != "" {
+		_, _ = p.write([]byte(o.Input))
+	}
+	return sess.info, nil
+}
+
+func (s *Service) get(id string) *session {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.sessions[id]
+}
+
+func (s *Service) Write(id, data string) {
+	if sess := s.get(id); sess != nil {
+		_, _ = sess.proc.write([]byte(data))
+	}
+}
+
+func (s *Service) Resize(id string, cols, rows int) {
+	if sess := s.get(id); sess != nil && cols > 0 && rows > 0 {
+		_ = sess.proc.resize(cols, rows)
+	}
+}
+
+func (s *Service) Close(id string) {
+	if sess := s.get(id); sess != nil {
+		sess.proc.terminate(s.opts.KillAfter)
+	}
+}
+
+// CloseAll ends every session and waits until their exit events went out.
+func (s *Service) CloseAll() {
+	s.mu.Lock()
+	all := make([]*session, 0, len(s.sessions))
+	for _, sess := range s.sessions {
+		all = append(all, sess)
+	}
+	s.mu.Unlock()
+	var wg sync.WaitGroup
+	for _, sess := range all {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sess.proc.terminate(s.opts.KillAfter)
+			<-sess.proc.done()
+		}()
+	}
+	wg.Wait()
+}
+
+func (s *Service) List() []Info {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]Info, 0, len(s.sessions))
+	for _, sess := range s.sessions {
+		info := sess.info
+		info.Active = sess.proc.busy()
+		out = append(out, info)
+	}
+	return out
+}
+
+type session struct {
+	info Info
+	proc *proc
+}
+
+// pump batches the PTY output: a chunk goes out after Flush, or as soon as it reaches
+// MaxChunk bytes, whichever comes first. The reader never decodes the bytes, so a UTF-8
+// sequence split across two chunks reaches xterm intact.
+func (s *Service) pump(sess *session) {
+	reads := make(chan []byte, 64)
+	go func() {
+		defer close(reads)
+		buf := make([]byte, s.opts.MaxChunk)
+		for {
+			n, err := sess.proc.read(buf)
+			if n > 0 {
+				reads <- append([]byte(nil), buf[:n]...)
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+
+	var pending []byte
+	timer := time.NewTimer(time.Hour)
+	timer.Stop()
+	flush := func() {
+		for len(pending) > 0 {
+			n := min(len(pending), s.opts.MaxChunk)
+			s.emit.Emit("terminal:data", Data{ID: sess.info.ID, Data: pending[:n]})
+			pending = pending[n:]
+		}
+		pending = nil
+	}
+	for {
+		select {
+		case b, ok := <-reads:
+			if !ok {
+				flush()
+				code := sess.proc.wait()
+				s.mu.Lock()
+				delete(s.sessions, sess.info.ID)
+				s.mu.Unlock()
+				s.emit.Emit("terminal:exit", Exit{ID: sess.info.ID, Code: code})
+				return
+			}
+			if len(pending) == 0 {
+				timer.Reset(s.opts.Flush)
+			}
+			pending = append(pending, b...)
+			if len(pending) >= s.opts.MaxChunk {
+				flush()
+			}
+		case <-timer.C:
+			flush()
+		}
+	}
+}
+
+func newID() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	return "term-" + hex.EncodeToString(b)
+}
