@@ -16,7 +16,7 @@ este documento no las reemplaza, solo secuencia el trabajo sobre ellas.
   `docs/phases/` es histórico (fases 0 y 7).
 - **Al mergear**, actualizar la tabla de estado de este archivo.
 
-## Estado actual (2026-09-23)
+## Estado actual (2026-09-29)
 
 | Fase | Qué es | Estado | Dónde |
 | --- | --- | --- | --- |
@@ -28,7 +28,9 @@ este documento no las reemplaza, solo secuencia el trabajo sobre ellas.
 | 3 | Desktop local-first (Wails, SQLite, outbox, Git) | ✅ Hecha (3a y 3b) | `docs/specs/desktop-local-first.md`, `docs/superpowers/specs/2026-09-23-desktop-git-design.md` |
 | 8 | Componentes de punta a punta (Tasks, Team con chat entre compañeros, Overview, Activity) | ✅ Hecha | `fase-8-componentes`, ver `docs/superpowers/specs/2026-09-23-componentes-e2e-design.md` |
 | 5 | Colaboración en vivo (General, grupos, no leídos, menciones, typing) | ✅ Hecha | `fase-5-colaboracion`, ver `docs/superpowers/specs/2026-09-28-colaboracion-en-vivo-design.md` |
-| 6 | Agentes (`agent_runs`, eventos, worktrees) | ⬜ No empezada | — |
+| 6a | Terminal embebida y CLIs de agentes | ✅ Hecha | `fase-6-agentes`, ver `docs/superpowers/specs/2026-09-29-terminal-agentes-design.md` |
+| 6b | Acciones de git desde teamup (cambiar de rama, pull, commit, push) | ⬜ No empezada | — |
+| 6c | Presencia "trabajando en #N con <CLI>" | ⬜ No empezada | — |
 | — | Endurecimiento (OAuth real e2e, rate limit, limpieza de sesiones, invitaciones por email) | ⬜ No empezada | — |
 
 ## Grafo de dependencias
@@ -154,10 +156,19 @@ dentro del texto del mensaje, indicador de escritura y auto-scroll. Quedó afuer
 notificaciones del sistema, `@todos`, grupos abiertos al equipo, transferir o borrar grupos.
 
 ### Fase 6 — Agentes
-Tabla `agent_runs` (ya creada), eventos `agent.run.start` / `agent.run.update`, worktree por
-ejecución (depende del `GitService`/SQLite de fase 3). También: acciones de git desde teamup
-(cambiar de rama, pull, commit, push), pospuestas desde 3b, y la terminal embebida donde cada
-equipo corre la CLI de su agente.
+teamup no corre agentes: cada persona usa la CLI de su agente (Claude Code, Codex, Cursor
+Agent, Gemini CLI, opencode) en una terminal embebida y se loguea con esa CLI. Se divide en
+tres:
+
+- **6a — Terminal embebida.** ✅ Hecha. Panel inferior con pestañas, menú de CLIs detectadas
+  por el shell de login, comando de instalación precargado sin ejecutar, aviso al cerrar
+  con terminales activas. Solo macOS y Linux.
+- **6b — Acciones de git.** Cambiar de rama, pull, commit y push sobre el clon local.
+- **6c — Presencia de trabajo.** "Fran está trabajando en #12 con Claude Code", sobre los
+  campos `activity` y `currentTaskId` de `Presence`. Sin el modelo: las CLIs no lo exponen.
+
+`agent_runs` y el worktree por ejecución salieron del alcance: nada de lo anterior los
+necesita.
 
 ### Endurecimiento
 OAuth real de punta a punta (hoy los tests usan un proveedor falso — registrar apps de GitHub
