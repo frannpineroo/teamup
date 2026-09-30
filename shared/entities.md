@@ -447,7 +447,8 @@ Defined now so the schema does not need reshaping later; unused while agents are
 
 Served as DTOs by the desktop `GitService`, read from the real local clone:
 
-- `FileNode` (tree), file contents, `DiffLine[]`, branch lists, working-tree status.
+- `FileNode` (tree), file contents, `DiffLine[]`, branch lists, working-tree status,
+  `GitSync` (upstream, ahead/behind) and `GitBranchRef` (local and remote branch list).
 
 Served by the desktop's terminal service:
 

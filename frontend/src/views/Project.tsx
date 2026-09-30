@@ -7,6 +7,11 @@ import type { GitChange } from '../client/types'
 import type { FileNode } from '../types'
 import { CodeLines } from './CodeLines'
 import { LinkRepo } from './LinkRepo'
+import { BranchPicker } from '../components/BranchPicker'
+import { ChangesPanel } from '../components/ChangesPanel'
+import { GitErrorBanner } from '../components/GitErrorBanner'
+import { SyncControls } from '../components/SyncControls'
+import { useGitActions } from '../store/gitActions'
 
 export function Project() {
   const {
@@ -23,6 +28,7 @@ export function Project() {
     gitChanges,
     reloadGit,
   } = useWorkspace()
+  const git = useGitActions()
   const [relinking, setRelinking] = useState(false)
   const fileEntry = filePath ? gitFiles[filePath] : undefined
   const file = filePath && fileEntry?.status === 'ready' ? workspace.fileContents[filePath] : undefined
@@ -64,9 +70,15 @@ export function Project() {
       <div className="tree" data-scroll-root>
         <div className="tree-head">
           <h2>Project</h2>
-          <span className="branch" title="Current branch">
-            {gitFolder.folder.branch}
-          </span>
+          <BranchPicker
+            branch={gitFolder.folder.branch}
+            sync={git.sync}
+            busy={git.busy}
+            onCheckout={(name) => void git.checkout(name)}
+            onCreate={(name) => void git.createBranch(name)}
+            onFetch={git.fetch}
+          />
+          <SyncControls sync={git.sync} busy={git.busy} onPull={() => void git.pull()} onPush={() => void git.push()} />
           <button className="btn" type="button" onClick={reloadGit}>
             Refresh
           </button>
@@ -74,6 +86,14 @@ export function Project() {
             Change folder
           </button>
         </div>
+        {git.error && <GitErrorBanner error={git.error} onDismiss={git.dismissError} onPull={() => void git.pull()} />}
+        <ChangesPanel
+          changes={gitChanges}
+          busy={git.busy}
+          selected={filePath}
+          onOpen={openFile}
+          onCommit={(paths, message) => git.commit(paths, message)}
+        />
         {gitTree.status === 'loading' && (
           <div className="tree-state" role="status">
             Loading files…

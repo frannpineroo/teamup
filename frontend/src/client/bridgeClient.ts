@@ -21,9 +21,11 @@ import {
   type ConnectionStatus,
   type GitDiffLine,
   type GitFile,
+  type GitBranchRef,
   type GitFileNode,
   type GitPort,
   type GitStatus,
+  type GitSync,
   type PresenceInput,
   type Session,
   type SnapshotDTO,
@@ -52,6 +54,14 @@ type BridgeApi = {
   WorkspaceFolder(): Promise<WorkspaceFolder>
   OpenWorkspace(path: string): Promise<WorkspaceFolder>
   CloneWorkspace(url: string, parentDir: string): Promise<WorkspaceFolder>
+  GitSync(): Promise<GitSync>
+  GitFetch(): Promise<void>
+  GitAllBranches(): Promise<GitBranchRef[]>
+  GitCheckout(name: string): Promise<WorkspaceFolder>
+  GitCreateBranch(name: string): Promise<WorkspaceFolder>
+  GitPull(): Promise<void>
+  GitCommit(pathsJson: string, message: string): Promise<void>
+  GitPush(): Promise<void>
   PickWorkspaceFolder(): Promise<string>
   ListMembers(orgId: string): Promise<{ members: OrgMember[] }>
   ListAgents(orgId: string): Promise<{ agents: Agent[] }>
@@ -220,6 +230,14 @@ export class BridgeClient implements WorkspaceClient {
     pickFolder: () => viaBridge(this.api.PickWorkspaceFolder()),
     link: (path) => viaBridge(this.api.OpenWorkspace(path)),
     clone: (url, parentDir) => viaBridge(this.api.CloneWorkspace(url, parentDir)),
+    sync: () => viaBridge(this.api.GitSync()),
+    fetch: () => viaBridge(this.api.GitFetch()),
+    allBranches: () => viaBridge(this.api.GitAllBranches()),
+    checkout: (name) => viaBridge(this.api.GitCheckout(name)),
+    createBranch: (name) => viaBridge(this.api.GitCreateBranch(name)),
+    pull: () => viaBridge(this.api.GitPull()),
+    commit: (paths, message) => viaBridge(this.api.GitCommit(JSON.stringify(paths), message)),
+    push: () => viaBridge(this.api.GitPush()),
   }
 
   private readonly terminalRouter = createTerminalRouter()

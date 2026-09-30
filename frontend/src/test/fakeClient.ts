@@ -3,10 +3,12 @@ import { vi } from 'vitest'
 import { createTerminalRouter } from '../client/terminalEvents'
 import type {
   AgentClis,
+  GitBranchRef,
   GitDiffLine,
   GitFile,
   GitFileNode,
   GitStatus,
+  GitSync,
   AgentInput,
   Invitation,
   OrgMember,
@@ -85,6 +87,18 @@ export class FakeClient implements WorkspaceClient {
     pickFolder: vi.fn(async (): Promise<string> => ''),
     link: vi.fn(async (path: string): Promise<WorkspaceFolder> => ({ path, state: 'linked', branch: 'main' })),
     clone: vi.fn(async (_url: string, parentDir: string): Promise<WorkspaceFolder> => ({ path: `${parentDir}/app`, state: 'linked', branch: 'main' })),
+    sync: vi.fn(async (): Promise<GitSync> => ({ upstream: 'origin/main', ahead: 0, behind: 0, detached: false, hasRemote: true })),
+    fetch: vi.fn(async () => {}),
+    allBranches: vi.fn(async (): Promise<GitBranchRef[]> => [
+      { name: 'main', remote: false, current: true },
+      { name: 'develop', remote: false, current: false },
+      { name: 'origin/feature-login', remote: true, current: false },
+    ]),
+    checkout: vi.fn(async (name: string): Promise<WorkspaceFolder> => ({ path: '/repo', state: 'linked', branch: name.replace(/^origin\//, '') })),
+    createBranch: vi.fn(async (name: string): Promise<WorkspaceFolder> => ({ path: '/repo', state: 'linked', branch: name })),
+    pull: vi.fn(async () => {}),
+    commit: vi.fn(async (_paths: string[], _message: string) => {}),
+    push: vi.fn(async () => {}),
     branches: vi.fn(async () => ['main']),
     head: vi.fn(async () => 'sha-1'),
   }

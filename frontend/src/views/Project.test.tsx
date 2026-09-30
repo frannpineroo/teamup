@@ -11,6 +11,14 @@ async function project() {
   return <Project />
 }
 
+/** A file button in the tree or its Deleted list; the Changes panel repeats the paths. */
+async function findTreeButton(name: RegExp) {
+  await screen.findAllByRole('button', { name })
+  const found = screen.getAllByRole('button', { name }).find((b) => !b.closest('.changes-panel'))
+  if (!found) throw new Error(`no tree button for ${name}`)
+  return found
+}
+
 /** Boots with the fake client prepared by `prepare` before the provider mounts. */
 async function bootWith(prepare: (client: FakeClient) => void) {
   const client = await freshClient()
@@ -133,12 +141,12 @@ describe('Project with a linked folder', () => {
 
   it('marks changed files and lists deleted ones', async () => {
     await bootWith(linked)
-    const a = await screen.findByRole('button', { name: /a\.ts/ })
+    const a = await findTreeButton(/a\.ts/)
     await waitFor(() => expect(a.textContent).toContain('M'))
-    expect(screen.getByRole('button', { name: /b\.ts/ }).textContent).toContain('A')
+    expect((await findTreeButton(/b\.ts/)).textContent).toContain('A')
     expect(screen.getByRole('button', { name: /c\.ts/ }).textContent).toBe('c.ts')
     expect(screen.getByText('Deleted')).toBeTruthy()
-    expect(screen.getByRole('button', { name: /old\.ts/ }).textContent).toContain('D')
+    expect((await findTreeButton(/old\.ts/)).textContent).toContain('D')
   })
 
   it('opens a deleted file with its diff only', async () => {
@@ -146,7 +154,8 @@ describe('Project with a linked folder', () => {
       linked(c)
       c.git.diff.mockResolvedValue([{ type: 'del', text: 'gone' }])
     })
-    await act(async () => fireEvent.click(await screen.findByRole('button', { name: /old\.ts/ })))
+    const old = await findTreeButton(/old\.ts/)
+    await act(async () => fireEvent.click(old))
     expect(client.git.file).not.toHaveBeenCalledWith('old.ts')
     expect(await screen.findByText('gone')).toBeTruthy()
     expect(screen.getByText('Deleted in your working copy.')).toBeTruthy()
@@ -252,5 +261,45 @@ describe('Project tree virtualization (7.12)', () => {
     expect(screen.queryByText('a.ts')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /src/ }))
     expect(screen.getByText('a.ts')).toBeTruthy()
+  })
+})
+
+describe('Project git actions (6b)', () => {
+  it('commits the picked changes from the Changes panel', async () => {
+    const ctx = await bootWith((c) => {
+      c.git.status.mockResolvedValue({ staged: [], unstaged: [], untracked: [], changes: [
+        { path: 'src/a.ts', kind: 'modified' },
+        { path: 'src/b.ts', kind: 'modified' },
+      ] })
+    })
+    await screen.findByText('Changes (2)')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'src/b.ts' }))
+    fireEvent.change(screen.getByPlaceholderText('Commit message'), { target: { value: 'Fix a' } })
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Commit 1 file' })))
+    expect(ctx.client.git.commit).toHaveBeenCalledWith(['src/a.ts'], 'Fix a')
+    await waitFor(() => expect(ctx.store.toasts.map((x) => x.text)).toContain('Committed 1 file'))
+  })
+
+  it('shows the diverged banner and opens the terminal from it', async () => {
+    const ctx = await bootWith((c) => {
+      c.git.sync.mockResolvedValue({ upstream: 'origin/main', ahead: 1, behind: 1, detached: false, hasRemote: true })
+      c.git.pull.mockRejectedValue(new ApiError('diverged', 'Not possible to fast-forward, aborting.'))
+    })
+    await screen.findByText('↑1 ↓1')
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Pull' })))
+    expect(await screen.findByText('Your branch and its upstream have diverged. Resolve it in the terminal.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Open terminal' }))
+    const { terminal } = await import('../store/terminal')
+    await waitFor(() => expect(terminal.getState().mode).toBe('open'))
+    expect(ctx.client.terminal.open).toHaveBeenCalledWith('', 80, 24)
+  })
+
+  it('switches branch from the picker', async () => {
+    const ctx = await bootWith(() => {})
+    fireEvent.click(await screen.findByRole('button', { name: 'main' }))
+    const develop = await screen.findByRole('menuitem', { name: /develop/ })
+    await act(async () => fireEvent.click(develop))
+    expect(ctx.client.git.checkout).toHaveBeenCalledWith('develop')
+    await waitFor(() => expect(ctx.store.toasts.map((x) => x.text)).toContain('Switched to develop'))
   })
 })

@@ -1,0 +1,169 @@
+package bridge_test
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/frannpineroo/teamup/desktop/internal/bridge"
+)
+
+func isolateGit(t *testing.T) {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	cfg := filepath.Join(t.TempDir(), "gitconfig")
+	body := "[user]\n\tname = test\n\temail = test@example.test\n[init]\n\tdefaultBranch = main\n[commit]\n\tgpgsign = false\n"
+	if err := os.WriteFile(cfg, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", cfg)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+}
+
+func sh(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// linkedClone returns a bridge whose active workspace is linked to a clone of a bare
+// origin, plus a second clone ("teammate") of the same origin.
+func linkedClone(t *testing.T) (*bridge.Bridge, string, string) {
+	t.Helper()
+	isolateGit(t)
+	root := t.TempDir()
+	origin := filepath.Join(root, "origin.git")
+	sh(t, root, "init", "--bare", "-b", "main", origin)
+	mate := filepath.Join(root, "mate")
+	sh(t, root, "clone", origin, mate)
+	if err := os.WriteFile(filepath.Join(mate, "README.md"), []byte("hi\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sh(t, mate, "add", "-A")
+	sh(t, mate, "commit", "-m", "initial")
+	sh(t, mate, "push", "-u", "origin", "main")
+	mine := filepath.Join(root, "mine")
+	sh(t, root, "clone", origin, mine)
+	b := gitBridge(t)
+	if _, err := b.OpenWorkspace(mine); err != nil {
+		t.Fatal(err)
+	}
+	mine, _ = filepath.EvalSymlinks(mine)
+	return b, mine, mate
+}
+
+func TestGitWriteFlowThroughTheBridge(t *testing.T) {
+	b, mine, mate := linkedClone(t)
+	if st, err := b.GitSync(); err != nil || st.Upstream != "origin/main" || !st.HasRemote {
+		t.Fatalf("sync = %+v, %v", st, err)
+	}
+	if err := os.WriteFile(filepath.Join(mine, "a.txt"), []byte("a\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(mine, "b.txt"), []byte("b\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.GitCommit(`["a.txt"]`, "Add a"); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := b.GitSync(); st.Ahead != 1 {
+		t.Fatalf("after commit = %+v", st)
+	}
+	if err := b.GitPush(); err != nil {
+		t.Fatal(err)
+	}
+	f, err := b.GitCreateBranch("feature-x")
+	if err != nil || f.Branch != "feature-x" {
+		t.Fatalf("create = %+v, %v", f, err)
+	}
+	if err := b.GitPush(); err != nil { // publishes
+		t.Fatal(err)
+	}
+	f, err = b.GitCheckout("main")
+	if err != nil || f.Branch != "main" {
+		t.Fatalf("checkout = %+v, %v", f, err)
+	}
+	sh(t, mate, "pull", "--ff-only")
+	if err := os.WriteFile(filepath.Join(mate, "m.txt"), []byte("m\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sh(t, mate, "add", "-A")
+	sh(t, mate, "commit", "-m", "mate")
+	sh(t, mate, "push")
+	if err := b.GitFetch(); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := b.GitSync(); st.Behind != 1 {
+		t.Fatalf("behind = %+v", st)
+	}
+	if err := b.GitPull(); err != nil {
+		t.Fatal(err)
+	}
+	branches, err := b.GitAllBranches()
+	if err != nil || len(branches) < 2 || branches[0].Name != "main" || !branches[0].Current {
+		t.Fatalf("branches = %+v, %v", branches, err)
+	}
+}
+
+func TestGitWriteErrorCodes(t *testing.T) {
+	b, mine, mate := linkedClone(t)
+	assertCode(t, b.GitCommit(`["README.md"]`, "   "), "bad_request")
+	assertCode(t, b.GitCommit(`not json`, "msg"), "bad_request")
+	assertCode(t, b.GitCommit(`["README.md"]`, "nothing changed"), "nothing_to_commit")
+	_, err := b.GitCreateBranch("-D")
+	assertCode(t, err, "invalid_branch")
+	_, err = b.GitCheckout("ghost")
+	assertCode(t, err, "invalid_branch")
+
+	// Diverged pull and rejected push.
+	if err := os.WriteFile(filepath.Join(mate, "m.txt"), []byte("m\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sh(t, mate, "add", "-A")
+	sh(t, mate, "commit", "-m", "mate")
+	sh(t, mate, "push")
+	if err := os.WriteFile(filepath.Join(mine, "x.txt"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.GitCommit(`["x.txt"]`, "mine"); err != nil {
+		t.Fatal(err)
+	}
+	assertCode(t, b.GitPush(), "push_rejected")
+	if err := b.GitFetch(); err != nil {
+		t.Fatal(err)
+	}
+	assertCode(t, b.GitPull(), "diverged")
+
+	// Nowhere to go.
+	sh(t, mine, "switch", "--detach", "HEAD")
+	assertCode(t, b.GitPush(), "no_upstream")
+
+	// A failing hook reaches the page with git's message.
+	sh(t, mine, "switch", "main")
+	hook := filepath.Join(mine, ".git", "hooks", "pre-commit")
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho 'lint failed' >&2\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(mine, "y.txt"), []byte("y\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	err = b.GitCommit(`["y.txt"]`, "blocked")
+	assertCode(t, err, "git_failed")
+	if !strings.Contains(err.Error(), "lint failed") {
+		t.Fatalf("message = %v", err)
+	}
+}
+
+func TestGitWritesNeedALinkedFolder(t *testing.T) {
+	b := gitBridge(t)
+	_, err := b.GitSync()
+	assertCode(t, err, "not_linked")
+	assertCode(t, b.GitPush(), "not_linked")
+}

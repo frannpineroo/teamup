@@ -131,10 +131,16 @@ func (b *Bridge) link(ctx context.Context, path string) (Folder, error) {
 	return f, toError(err)
 }
 
+const gitWriteTimeout = 3 * time.Minute // gitsvc bounds each command; this bounds the call
+
 // read runs fn on the linked clone.
 func read[T any](b *Bridge, fn func(context.Context, *gitsvc.Service) (T, error)) (T, error) {
+	return onClone(b, callTimeout, fn)
+}
+
+func onClone[T any](b *Bridge, timeout time.Duration, fn func(context.Context, *gitsvc.Service) (T, error)) (T, error) {
 	var zero T
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	f, svc, err := b.linked(ctx)
 	if err != nil {
@@ -148,6 +154,57 @@ func read[T any](b *Bridge, fn func(context.Context, *gitsvc.Service) (T, error)
 		return zero, gitError(err)
 	}
 	return out, nil
+}
+
+// writeGit runs a write on the linked clone; a nil error needs no result.
+func writeGit(b *Bridge, fn func(context.Context, *gitsvc.Service) error) error {
+	_, err := onClone(b, gitWriteTimeout, func(ctx context.Context, s *gitsvc.Service) (struct{}, error) {
+		return struct{}{}, fn(ctx, s)
+	})
+	return err
+}
+
+func (b *Bridge) GitSync() (gitsvc.SyncState, error) {
+	return read(b, func(ctx context.Context, s *gitsvc.Service) (gitsvc.SyncState, error) { return s.Sync(ctx) })
+}
+
+func (b *Bridge) GitAllBranches() ([]gitsvc.BranchRef, error) {
+	return read(b, func(ctx context.Context, s *gitsvc.Service) ([]gitsvc.BranchRef, error) { return s.AllBranches(ctx) })
+}
+
+func (b *Bridge) GitFetch() error {
+	return writeGit(b, func(ctx context.Context, s *gitsvc.Service) error { return s.Fetch(ctx) })
+}
+
+func (b *Bridge) GitPull() error {
+	return writeGit(b, func(ctx context.Context, s *gitsvc.Service) error { return s.Pull(ctx) })
+}
+
+func (b *Bridge) GitPush() error {
+	return writeGit(b, func(ctx context.Context, s *gitsvc.Service) error { return s.Push(ctx) })
+}
+
+func (b *Bridge) GitCommit(pathsJSON, message string) error {
+	var paths []string
+	if err := json.Unmarshal([]byte(pathsJSON), &paths); err != nil {
+		return &Error{Code: "bad_request", Message: "paths must be a JSON array of strings"}
+	}
+	return writeGit(b, func(ctx context.Context, s *gitsvc.Service) error { return s.Commit(ctx, paths, message) })
+}
+
+// GitCheckout and GitCreateBranch answer with the folder, whose branch is the new one.
+func (b *Bridge) GitCheckout(name string) (Folder, error) {
+	if err := writeGit(b, func(ctx context.Context, s *gitsvc.Service) error { return s.Checkout(ctx, name) }); err != nil {
+		return Folder{}, err
+	}
+	return b.WorkspaceFolder()
+}
+
+func (b *Bridge) GitCreateBranch(name string) (Folder, error) {
+	if err := writeGit(b, func(ctx context.Context, s *gitsvc.Service) error { return s.CreateBranch(ctx, name) }); err != nil {
+		return Folder{}, err
+	}
+	return b.WorkspaceFolder()
 }
 
 func marshal[T any](v T, err error) (json.RawMessage, error) {
@@ -220,6 +277,30 @@ func gitError(err error) error {
 		return &Error{Code: "bad_request", Message: "invalid path"}
 	case errors.Is(err, gitsvc.ErrNotFound):
 		return &Error{Code: "not_found", Message: "not found"}
+	}
+	var ge *gitsvc.GitError
+	errors.As(err, &ge)
+	gitMsg := func(fallback string) string {
+		if ge != nil && ge.Message != "" {
+			return ge.Message
+		}
+		return fallback
+	}
+	switch {
+	case errors.Is(err, gitsvc.ErrDiverged):
+		return &Error{Code: "diverged", Message: gitMsg("the branch and its upstream have diverged")}
+	case errors.Is(err, gitsvc.ErrPushRejected):
+		return &Error{Code: "push_rejected", Message: gitMsg("the remote rejected the push")}
+	case errors.Is(err, gitsvc.ErrNothingToCommit):
+		return &Error{Code: "nothing_to_commit", Message: "nothing to commit"}
+	case errors.Is(err, gitsvc.ErrInvalidMessage):
+		return &Error{Code: "bad_request", Message: "the commit message is empty"}
+	case errors.Is(err, gitsvc.ErrInvalidBranch):
+		return &Error{Code: "invalid_branch", Message: "that is not a valid branch name"}
+	case errors.Is(err, gitsvc.ErrNoUpstreamTarget):
+		return &Error{Code: "no_upstream", Message: "this branch has nowhere to pull from or push to"}
+	case ge != nil:
+		return &Error{Code: "git_failed", Message: ge.Message}
 	}
 	return toError(err)
 }
