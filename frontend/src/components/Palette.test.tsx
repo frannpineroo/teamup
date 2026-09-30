@@ -102,3 +102,29 @@ describe('command palette (7.15)', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 })
+
+describe('terminal commands (6a)', () => {
+  it('offers a new terminal for each installed CLI and a shell, and opens it', async () => {
+    const ctx = await openPalette()
+    await screen.findByText('New terminal: Claude Code')
+    expect(screen.getByText('New terminal: Shell')).toBeTruthy()
+    expect(screen.queryByText('New terminal: Codex')).toBeNull() // not installed
+    fireEvent.click(screen.getByText('New terminal: Claude Code'))
+    const { terminal } = await import('../store/terminal')
+    await vi.waitFor(() => expect(terminal.getState().tabs[0]?.cli).toBe('claude'))
+    expect(ctx.store.paletteOpen).toBe(false)
+  })
+
+  it('offers nothing for the terminal where it is not supported', async () => {
+    const client = await freshClient()
+    client.terminal.supported.mockResolvedValue(false)
+    const overlays = async () => {
+      const { Overlays } = await import('./Overlays')
+      return <Overlays />
+    }
+    const ctx = await bootWorkspace({}, overlays, { client })
+    await act(async () => ctx.store.dispatch({ type: 'set-palette', open: true }))
+    await act(async () => {})
+    expect(screen.queryByText('New terminal: Shell')).toBeNull()
+  })
+})

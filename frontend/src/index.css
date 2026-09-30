@@ -320,6 +320,33 @@ button:focus-visible {
   flex: 0 0 auto;
 }
 
+/* Same look as a nav item; it toggles the terminal panel instead of changing view. */
+.side-terminal {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 30px;
+  margin: -8px 8px 10px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--text-2);
+  text-align: left;
+}
+
+.side-terminal:hover {
+  background: var(--bg-2);
+  color: var(--text);
+}
+
+.side-terminal svg {
+  width: 15px;
+  height: 15px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.6;
+  flex: 0 0 auto;
+}
+
 .side-block {
   padding: 12px 12px 4px;
   border-top: 1px solid var(--line);

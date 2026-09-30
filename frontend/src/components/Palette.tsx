@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from 'react'
+import { client } from '../client'
 import { walkFiles } from '../lib/files'
 import { useDebounced } from '../lib/useDebounced'
 import { useVirtualList } from '../lib/virtual'
+import { terminal } from '../store/terminal'
 import { useWorkspace } from '../store/workspace'
 import { Dialog } from './Dialog'
 
@@ -55,10 +57,44 @@ export function Palette() {
     ]
   })
 
+  // Detection is async, so the terminal commands join the index once the CLIs are known.
+  const [terminalCommands, setTerminalCommands] = useState<Command[]>([])
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      if (!(await client.terminal.supported().catch(() => false))) return
+      const { clis } = await client.terminal.clis().catch(() => ({ clis: [] }))
+      const make = (id: string, label: string, cli: string): Command => ({
+        id,
+        label,
+        group: 'Terminal',
+        haystack: label.toLowerCase(),
+        run: () => {
+          dispatch({ type: 'set-palette', open: false })
+          void terminal.openTab(cli)
+        },
+      })
+      const commands = [
+        ...clis.filter((c) => c.installed).map((c) => make(`terminal-${c.id}`, `New terminal: ${c.name}`, c.id)),
+        make('terminal-shell', 'New terminal: Shell', ''),
+      ]
+      if (live) setTerminalCommands(commands)
+    })()
+    return () => {
+      live = false
+    }
+    // dispatch is stable for the palette's lifetime; detection runs once per opening.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const results = useMemo(() => {
+    // "Terminal" sits after "Actions" and before the channels, files and tasks.
+    const actions = index.findIndex((c) => c.group !== 'Actions')
+    const split = actions < 0 ? index.length : actions
+    const all = [...index.slice(0, split), ...terminalCommands, ...index.slice(split)]
     const q = debounced.trim().toLowerCase()
-    return q ? index.filter((c) => c.haystack.includes(q)) : index
-  }, [index, debounced])
+    return q ? all.filter((c) => c.haystack.includes(q)) : all
+  }, [index, terminalCommands, debounced])
 
   // Group headings are rows of their own so the whole list can be windowed.
   const { rows, rowOfPosition } = useMemo(() => {
