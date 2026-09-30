@@ -13,10 +13,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/frannpineroo/teamup/desktop/internal/agentcli"
 	"github.com/frannpineroo/teamup/desktop/internal/auth"
 	"github.com/frannpineroo/teamup/desktop/internal/gitsvc"
 	"github.com/frannpineroo/teamup/desktop/internal/localstore"
 	"github.com/frannpineroo/teamup/desktop/internal/syncsvc"
+	"github.com/frannpineroo/teamup/desktop/internal/termsvc"
 )
 
 const callTimeout = 30 * time.Second
@@ -34,6 +36,12 @@ type Bridge struct {
 	// not a method, so it is not bound on window.teamup.
 	PickFolder func() (string, error)
 
+	// Terminals and CLIs back the embedded terminal. Fields, not methods, so they are not
+	// bound on window.teamup; main uses Terminals to close sessions on quit, and tests
+	// swap both.
+	Terminals *termsvc.Service
+	CLIs      *agentcli.Detector
+
 	gitMu  sync.Mutex
 	active string // workspace the frontend last loaded a snapshot for
 	git    *gitsvc.Service
@@ -41,7 +49,8 @@ type Bridge struct {
 }
 
 func New(a *auth.Client, st localstore.Store, serverURL string, emit syncsvc.Emitter) *Bridge {
-	return &Bridge{auth: a, store: st, serverURL: serverURL, emit: emit, workspaces: map[string]*syncsvc.Workspace{}}
+	return &Bridge{auth: a, store: st, serverURL: serverURL, emit: emit, workspaces: map[string]*syncsvc.Workspace{},
+		Terminals: termsvc.New(emit, termsvc.Options{}), CLIs: &agentcli.Detector{}}
 }
 
 // Session restores the session from the keychain and returns GET /v1/me, or null when

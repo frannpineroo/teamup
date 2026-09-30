@@ -91,11 +91,13 @@ func assertCode(t *testing.T, err error, code string) {
 }
 
 func TestMethodSetMatchesBridgeApi(t *testing.T) {
-	want := []string{"AcceptInvitation", "CloneWorkspace", "CreateAgent", "CreateInvitation",
+	want := []string{"AcceptInvitation", "AgentCLIs", "CloneWorkspace", "CreateAgent", "CreateInvitation",
 		"GitBranches", "GitDiff", "GitFile", "GitHead", "GitStatus", "GitTree",
 		"ListAgents", "ListMembers",
 		"Mutate", "OpenWorkspace", "PickWorkspaceFolder", "PublishPresence", "Resume",
-		"Session", "SignIn", "SignOut", "Snapshot", "Typing", "WorkspaceFolder"}
+		"Session", "SignIn", "SignOut", "Snapshot",
+		"TerminalClose", "TerminalList", "TerminalOpen", "TerminalResize", "TerminalSupported", "TerminalWrite",
+		"Typing", "WorkspaceFolder"}
 	var got []string
 	ty := reflect.TypeOf(&bridge.Bridge{})
 	for i := 0; i < ty.NumMethod(); i++ {

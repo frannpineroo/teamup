@@ -6,14 +6,17 @@ package main
 import (
 	"context"
 	"embed"
+	"fmt"
 	"io/fs"
 	"log"
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"github.com/frannpineroo/teamup/desktop/internal/auth"
 	"github.com/frannpineroo/teamup/desktop/internal/bridge"
@@ -77,12 +80,16 @@ func run() error {
 	em := &emitter{}
 	br := bridge.New(client, store, serverURL, em)
 
+	// confirmQuit is assigned once app exists; ShouldQuit and the window hook call it.
+	var confirmQuit func() bool
 	app := application.New(application.Options{
 		Name:        "teamup",
 		Description: "teamup desktop",
 		Services:    []application.Service{application.NewService(br)},
 		Assets:      application.AssetOptions{Handler: shell.Handler(application.BundledAssetFileServer(assets))},
 		Mac:         application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+		ShouldQuit:  func() bool { return confirmQuit() },
+		OnShutdown:  func() { br.Terminals.CloseAll() },
 	})
 	em.app = app
 	br.PickFolder = func() (string, error) {
@@ -95,11 +102,50 @@ func run() error {
 	}
 	client.OpenBrowser = app.Browser.OpenURL
 
-	app.Window.NewWithOptions(application.WebviewWindowOptions{
+	var quitting atomic.Bool
+	// confirmQuit asks before ending terminals that are running a program. It returns true
+	// when nothing is running; otherwise it shows the dialog and returns false, and the
+	// dialog's Quit button closes every terminal and quits.
+	confirmQuit = func() bool {
+		if quitting.Load() {
+			return true
+		}
+		active := 0
+		for _, t := range br.TerminalList() {
+			if t.Active {
+				active++
+			}
+		}
+		if active == 0 {
+			return true
+		}
+		msg := fmt.Sprintf("%d terminals are still running. Quit anyway?", active)
+		if active == 1 {
+			msg = "1 terminal is still running. Quit anyway?"
+		}
+		d := app.Dialog.Question().SetTitle("teamup").SetMessage(msg)
+		d.AddButton("Quit").OnClick(func() {
+			quitting.Store(true)
+			br.Terminals.CloseAll()
+			app.Quit()
+		})
+		cancel := d.AddButton("Cancel")
+		d.SetDefaultButton(cancel)
+		d.SetCancelButton(cancel)
+		d.Show()
+		return false
+	}
+
+	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:  "teamup",
 		Width:  1280,
 		Height: 800,
 		URL:    "/",
+	})
+	win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		if !confirmQuit() {
+			e.Cancel()
+		}
 	})
 	return app.Run()
 }
