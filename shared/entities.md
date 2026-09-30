@@ -449,4 +449,9 @@ Served as DTOs by the desktop `GitService`, read from the real local clone:
 
 - `FileNode` (tree), file contents, `DiffLine[]`, branch lists, working-tree status.
 
+Served by the desktop's terminal service:
+
+- `AgentCli` (a catalog entry plus whether this machine has it installed) and
+  `TerminalInfo` (an open terminal session). Terminal input and output are never stored.
+
 The prototype's `fileContents` seed with hardcoded source strings goes away entirely.

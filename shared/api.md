@@ -304,6 +304,7 @@ interface WorkspaceClient {
   }): () => void
   publishPresence(p: PresenceInput): void
   git: GitPort
+  terminal: TerminalPort
   // org administration: REST calls, not ops
   listMembers(orgId: string): Promise<{ user: User; role: OrgRole }[]>
   listAgents(orgId: string): Promise<Agent[]>
@@ -337,6 +338,35 @@ The link lives in the local `device_workspaces` table and never reaches the serv
 bridge answers Git calls for the workspace whose snapshot the frontend loaded last. Bridge
 error codes: `not_linked` (no folder, or it is missing), `not_a_repo`, `git_missing`,
 `destination_exists`, `clone_failed` (message is git's), `bad_request`, `not_found`.
+
+The embedded terminal is desktop only too:
+
+```ts
+type AgentCli = { id: string; name: string; installed: boolean; installCommand: string }
+type AgentClis = { clis: AgentCli[]; failed: boolean }
+type TerminalInfo = { id: string; cli: string; title: string; active: boolean }
+
+interface TerminalPort {
+  supported(): Promise<boolean>                  // false on Windows
+  clis(refresh?: boolean): Promise<AgentClis>    // detected once per app run; refresh detects again
+  open(cli: string, cols: number, rows: number): Promise<TerminalInfo>
+  write(id: string, data: string): void
+  resize(id: string, cols: number, rows: number): void
+  close(id: string): Promise<void>
+  list(): Promise<TerminalInfo[]>                // active: a program other than the shell runs
+  onData(id: string, cb: (data: Uint8Array) => void): () => void
+  onExit(id: string, cb: (code: number) => void): () => void
+}
+```
+
+Sessions are local to the device and never go through the server or the oplog. `cli` is an
+id from the desktop's catalog (`claude`, `codex`, `cursor`, `gemini`, `opencode`) or `''`
+for a plain shell. The shell starts in the active workspace's linked clone, or in the home
+folder when there is none. For an installed CLI the desktop types its binary and Enter; for
+one that is not installed it types the install command without Enter, so nothing is
+installed unless the person runs it. Output arrives as the Wails events `terminal:data`
+`{ id, data }` (base64) and `terminal:exit` `{ id, code }`. Bridge error codes:
+`terminal_failed`, `terminal_unsupported`.
 
 The org calls map one to one to `GET /v1/orgs/{orgId}/members`, `GET`/`POST
 /v1/orgs/{orgId}/agents`, `POST /v1/orgs/{orgId}/invitations` and `POST
