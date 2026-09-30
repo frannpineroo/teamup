@@ -189,3 +189,114 @@ func hasLine(out, want string) bool {
 	}
 	return false
 }
+
+// Checkout switches to a local branch, or to origin/<x> by creating the local x that
+// tracks it. Only names AllBranches would list are accepted.
+func (s *Service) Checkout(ctx context.Context, name string) error {
+	s.wmu.Lock()
+	defer s.wmu.Unlock()
+	branches, err := s.AllBranches(ctx)
+	if err != nil {
+		return err
+	}
+	var target *BranchRef
+	for i := range branches {
+		if branches[i].Name == name {
+			target = &branches[i]
+		}
+	}
+	if target == nil {
+		return ErrInvalidBranch
+	}
+	args := []string{"switch", name}
+	if target.Remote {
+		args = []string{"switch", "--track", name}
+	}
+	out, stderr, err := s.run(ctx, switchTimeout, args...)
+	if err != nil {
+		return gitFailure("switch", out, stderr, err, nil)
+	}
+	s.InvalidateCache()
+	return nil
+}
+
+// CreateBranch creates name from HEAD and switches to it. check-ref-format rejects names
+// git would not accept, including ones that start with "-".
+func (s *Service) CreateBranch(ctx context.Context, name string) error {
+	s.wmu.Lock()
+	defer s.wmu.Unlock()
+	name = strings.TrimSpace(name)
+	if name == "" || strings.HasPrefix(name, "-") {
+		return ErrInvalidBranch
+	}
+	if _, _, err := s.run(ctx, localTimeout, "check-ref-format", "--branch", name); err != nil {
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			return ErrInvalidBranch
+		}
+		return err
+	}
+	out, stderr, err := s.run(ctx, switchTimeout, "switch", "-c", name)
+	if err != nil {
+		return gitFailure("switch", out, stderr, err, nil)
+	}
+	s.InvalidateCache()
+	return nil
+}
+
+// Pull fast-forwards to the upstream. When the branches have diverged it changes nothing
+// and returns ErrDiverged, whatever pull.rebase says in the user's config.
+func (s *Service) Pull(ctx context.Context) error {
+	s.wmu.Lock()
+	defer s.wmu.Unlock()
+	st, err := s.Sync(ctx)
+	if err != nil {
+		return err
+	}
+	if !st.HasRemote || st.Detached || st.Upstream == "" {
+		return ErrNoUpstreamTarget
+	}
+	out, stderr, err := s.run(ctx, networkTimeout, "-c", "pull.rebase=false", "pull", "--ff-only")
+	if err != nil {
+		var kind error
+		msg := out + stderr
+		if strings.Contains(msg, "Not possible to fast-forward") || strings.Contains(msg, "diverging branches") || strings.Contains(msg, "have diverged") {
+			kind = ErrDiverged
+		}
+		return gitFailure("pull", out, stderr, err, kind)
+	}
+	s.InvalidateCache()
+	return nil
+}
+
+// Push sends the branch to its upstream, or publishes it on origin with -u when it has
+// none.
+func (s *Service) Push(ctx context.Context) error {
+	s.wmu.Lock()
+	defer s.wmu.Unlock()
+	st, err := s.Sync(ctx)
+	if err != nil {
+		return err
+	}
+	if !st.HasRemote || st.Detached {
+		return ErrNoUpstreamTarget
+	}
+	args := []string{"push"}
+	if st.Upstream == "" {
+		branch, stderr, err := s.run(ctx, localTimeout, "symbolic-ref", "--short", "HEAD")
+		if err != nil {
+			return gitFailure("symbolic-ref", branch, stderr, err, nil)
+		}
+		args = []string{"push", "-u", "origin", strings.TrimSpace(branch)}
+	}
+	out, stderr, err := s.run(ctx, networkTimeout, args...)
+	if err != nil {
+		var kind error
+		if strings.Contains(stderr, "[rejected]") || strings.Contains(stderr, "non-fast-forward") || strings.Contains(stderr, "fetch first") {
+			kind = ErrPushRejected
+		}
+		return gitFailure("push", out, stderr, err, kind)
+	}
+	s.InvalidateCache()
+	return nil
+}

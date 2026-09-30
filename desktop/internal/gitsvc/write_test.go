@@ -152,3 +152,140 @@ func TestFetchWithoutOrigin(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestCheckoutLocalAndRemote(t *testing.T) {
+	_, a, b := remoteAndClones(t)
+	gitIn(t, b, "switch", "-c", "feature")
+	commitIn(t, b, "f.txt", "f\n", "feature work")
+	gitIn(t, b, "push", "-u", "origin", "feature")
+	svc := open(t, a)
+	if err := svc.Fetch(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Checkout(ctx, "origin/feature"); err != nil {
+		t.Fatal(err)
+	}
+	if got := gitIn(t, a, "rev-parse", "--abbrev-ref", "HEAD"); got != "feature" {
+		t.Fatalf("branch = %q", got)
+	}
+	if got := gitIn(t, a, "rev-parse", "--abbrev-ref", "@{u}"); got != "origin/feature" {
+		t.Fatalf("upstream = %q", got)
+	}
+	if err := svc.Checkout(ctx, "main"); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Checkout(ctx, "ghost"); !errors.Is(err, gitsvc.ErrInvalidBranch) {
+		t.Fatalf("ghost err = %v", err)
+	}
+}
+
+func TestCheckoutRefusesChangesThatWouldBeOverwritten(t *testing.T) {
+	_, a, b := remoteAndClones(t)
+	gitIn(t, b, "switch", "-c", "other")
+	commitIn(t, b, "README.md", "other\n", "other readme")
+	gitIn(t, b, "push", "-u", "origin", "other")
+	svc := open(t, a)
+	if err := svc.Fetch(ctx); err != nil {
+		t.Fatal(err)
+	}
+	write(t, a, "README.md", "local edit\n")
+	err := svc.Checkout(ctx, "origin/other")
+	var ge *gitsvc.GitError
+	if !errors.As(err, &ge) || ge.Kind != nil || !strings.Contains(ge.Message, "overwritten") && !strings.Contains(ge.Message, "Aborting") {
+		t.Fatalf("err = %v", err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(a, "README.md")); string(b) != "local edit\n" {
+		t.Fatalf("local edit lost: %q", b)
+	}
+}
+
+func TestCreateBranchValidatesTheName(t *testing.T) {
+	_, a, _ := remoteAndClones(t)
+	svc := open(t, a)
+	for _, bad := range []string{"", " ", "-D", "--force", "a..b", "has space", "x~1"} {
+		if err := svc.CreateBranch(ctx, bad); !errors.Is(err, gitsvc.ErrInvalidBranch) {
+			t.Fatalf("CreateBranch(%q) err = %v", bad, err)
+		}
+	}
+	if err := svc.CreateBranch(ctx, "feat/new-thing"); err != nil {
+		t.Fatal(err)
+	}
+	if got := gitIn(t, a, "rev-parse", "--abbrev-ref", "HEAD"); got != "feat/new-thing" {
+		t.Fatalf("branch = %q", got)
+	}
+}
+
+func TestPullFastForwardsAndRefusesDiverged(t *testing.T) {
+	_, a, b := remoteAndClones(t)
+	commitIn(t, b, "b.txt", "b\n", "b1")
+	gitIn(t, b, "push")
+	svc := open(t, a)
+	if err := svc.Pull(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(a, "b.txt")); err != nil {
+		t.Fatalf("pull did not bring b.txt: %v", err)
+	}
+
+	commitIn(t, b, "b2.txt", "b\n", "b2")
+	gitIn(t, b, "push")
+	commitIn(t, a, "a.txt", "a\n", "a1")
+	// The user's own config asks for rebase; teamup must still only fast-forward.
+	gitIn(t, a, "config", "pull.rebase", "true")
+	before := gitIn(t, a, "rev-parse", "HEAD")
+	err := svc.Pull(ctx)
+	if !errors.Is(err, gitsvc.ErrDiverged) {
+		t.Fatalf("diverged err = %v", err)
+	}
+	if after := gitIn(t, a, "rev-parse", "HEAD"); after != before {
+		t.Fatalf("HEAD moved from %s to %s", before, after)
+	}
+}
+
+func TestPullAndPushNeedSomewhereToGo(t *testing.T) {
+	_, a, _ := remoteAndClones(t)
+	svc := open(t, a)
+	gitIn(t, a, "switch", "-c", "no-upstream")
+	if err := svc.Pull(ctx); !errors.Is(err, gitsvc.ErrNoUpstreamTarget) {
+		t.Fatalf("pull without upstream err = %v", err)
+	}
+	gitIn(t, a, "switch", "--detach", "HEAD")
+	if err := svc.Push(ctx); !errors.Is(err, gitsvc.ErrNoUpstreamTarget) {
+		t.Fatalf("push detached err = %v", err)
+	}
+	isolateGit(t)
+	local := open(t, newRepo(t, map[string]string{"x": "x"}))
+	if err := local.Push(ctx); !errors.Is(err, gitsvc.ErrNoUpstreamTarget) {
+		t.Fatalf("push without origin err = %v", err)
+	}
+}
+
+func TestPushPublishesAndIsRejectedWhenBehind(t *testing.T) {
+	origin, a, b := remoteAndClones(t)
+	svc := open(t, a)
+	commitIn(t, a, "a.txt", "a\n", "a1")
+	if err := svc.Push(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := gitIn(t, origin, "rev-parse", "main"); got != gitIn(t, a, "rev-parse", "HEAD") {
+		t.Fatalf("origin main = %s", got)
+	}
+
+	gitIn(t, a, "switch", "-c", "fresh")
+	commitIn(t, a, "fresh.txt", "f\n", "fresh")
+	if err := svc.Push(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := gitIn(t, a, "rev-parse", "--abbrev-ref", "@{u}"); got != "origin/fresh" {
+		t.Fatalf("published upstream = %q", got)
+	}
+
+	gitIn(t, a, "switch", "main")
+	gitIn(t, b, "pull", "--ff-only")
+	commitIn(t, b, "b.txt", "b\n", "b1")
+	gitIn(t, b, "push")
+	commitIn(t, a, "a2.txt", "a\n", "a2")
+	if err := svc.Push(ctx); !errors.Is(err, gitsvc.ErrPushRejected) {
+		t.Fatalf("rejected err = %v", err)
+	}
+}
