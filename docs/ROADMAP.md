@@ -32,6 +32,12 @@ este documento no las reemplaza, solo secuencia el trabajo sobre ellas.
 | 6b | Acciones de git desde teamup (cambiar de rama, pull, commit, push) | ⬜ No empezada | — |
 | 6c | Presencia "trabajando en #N con <CLI>" | ⬜ No empezada | — |
 | — | Endurecimiento (OAuth real e2e, rate limit, limpieza de sesiones, invitaciones por email) | ⬜ No empezada | — |
+| 9 | Vista en vivo del modelo de datos | 📝 Planeada | ver "Fases planeadas" |
+| 10 | Configuración de la app (workspaces, invitaciones, grupos) | 📝 Planeada | ver "Fases planeadas" |
+| 11 | Contexto de tarea para el agente ("Trabajar en esto") | 📝 Planeada | ver "Fases planeadas" |
+| 12 | Revisión de código dentro de teamup | 📝 Planeada | ver "Fases planeadas" |
+| 13 | Notificaciones y bandeja | 📝 Planeada | ver "Fases planeadas" |
+| 14 | Búsqueda global | 📝 Planeada | ver "Fases planeadas" |
 
 ## Grafo de dependencias
 
@@ -50,6 +56,12 @@ graph TD
   F3 --> F6
   F7 -.-> F3
   F7 -.-> F5
+  F4 --> F9["Fase 9: Vista del modelo de datos"]
+  F2 --> F10["Fase 10: Configuración"]
+  F6 --> F11["Fase 11: Contexto de tarea"]
+  F3 --> F12["Fase 12: Revisión de código"]
+  F5 --> F13["Fase 13: Notificaciones"]
+  F4 --> F14["Fase 14: Búsqueda global"]
 ```
 
 Las flechas punteadas (`F7 -.-> F3`, `F7 -.-> F5`) no son un bloqueo real, son una
@@ -175,6 +187,40 @@ OAuth real de punta a punta (hoy los tests usan un proveedor falso — registrar
 y Google), rate limiting en endpoints de auth (`rate_limited` existe en la spec, sin uso),
 limpieza periódica de `login_sessions`/`device_sessions` expiradas, envío de invitaciones por
 email (hoy solo devuelven el token).
+
+## Fases planeadas (después de 6b y 6c)
+
+Ideas acordadas el 2026-09-29; cada una lleva su spec en `docs/superpowers/specs/` antes de
+empezar. La numeración no es el orden. Orden sugerido: 6b → 6c → 11 → 10 → 9 → 12 → 13 → 14.
+La 11 va primero porque junta todo lo de la fase 6 mientras está fresco.
+
+### Fase 9 — Vista en vivo del modelo de datos
+Una vista nueva que muestra las entidades y cómo se crean y editan en tiempo real, para que el
+equipo vea crecer el modelo. **Decisión abierta:** si muestra el modelo de teamup (tareas,
+hilos, mensajes, sobre el oplog y el WebSocket de fase 4) o el esquema de la base de datos
+del proyecto clonado (leyendo migraciones del repo o conectándose a una DB del usuario).
+
+### Fase 10 — Configuración
+Pantalla de configuración de la app. Absorbe pendientes de `docs/PENDIENTES.md`: crear
+workspaces desde la app (hoy solo el seed), invitar gente y que al aceptar entre al
+workspace, y administrar grupos (transferir dueño, borrar).
+
+### Fase 11 — Contexto de tarea para el agente
+Desde una tarea, "Trabajar en esto": crea la rama (6b), abre la terminal con la CLI elegida
+(6a) pasándole la descripción, el checklist y el hilo de la tarea, y marca la presencia (6c).
+
+### Fase 12 — Revisión de código
+Ver el diff de una PR o rama, comentar por línea y aprobar o pedir cambios, sobre
+`pull_requests` y las review decisions de `shared/entities.md`. Los comentarios quedan en el
+hilo de la tarea para que el agente los pueda leer.
+
+### Fase 13 — Notificaciones y bandeja
+Notificaciones de macOS por mención, asignación o pedido de review, y una bandeja de "lo que
+te toca". Incluye `@todos` (anotado en `docs/PENDIENTES.md`).
+
+### Fase 14 — Búsqueda global
+Un buscador único para tareas, mensajes, archivos del repo y commits, desde la paleta de
+comandos.
 
 ## Convención de ramas y docs por fase
 
