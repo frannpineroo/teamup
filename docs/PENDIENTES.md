@@ -75,6 +75,12 @@ Anotados al diseñar la fase 6a (`docs/superpowers/specs/2026-09-29-terminal-age
       CLI". Decidir si se borran o se reemplazan.
 - [ ] **Terminal en Windows:** hace falta ConPTY y comandos de instalación de Windows.
 
+Anotados al diseñar la fase 6b (`docs/superpowers/specs/2026-09-29-git-desde-teamup-design.md`):
+
+- [ ] **Pull requests desde teamup:** crear el PR de la rama actual en GitHub.
+- [ ] **Ramas y tareas:** usar `tasks.branch` para crear la rama de una tarea o mostrarla.
+- [ ] **Descartar cambios de un archivo** y deshacer el último commit.
+
 ## 4. Limpieza local (resuelta 2026-09-14)
 
 Se hizo la limpieza que este archivo pedía antes de hacer checkout de la rama:

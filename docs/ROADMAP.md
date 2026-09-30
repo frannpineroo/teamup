@@ -29,7 +29,7 @@ este documento no las reemplaza, solo secuencia el trabajo sobre ellas.
 | 8 | Componentes de punta a punta (Tasks, Team con chat entre compañeros, Overview, Activity) | ✅ Hecha | `fase-8-componentes`, ver `docs/superpowers/specs/2026-09-23-componentes-e2e-design.md` |
 | 5 | Colaboración en vivo (General, grupos, no leídos, menciones, typing) | ✅ Hecha | `fase-5-colaboracion`, ver `docs/superpowers/specs/2026-09-28-colaboracion-en-vivo-design.md` |
 | 6a | Terminal embebida y CLIs de agentes | ✅ Hecha | `fase-6-agentes`, ver `docs/superpowers/specs/2026-09-29-terminal-agentes-design.md` |
-| 6b | Acciones de git desde teamup (cambiar de rama, pull, commit, push) | ⬜ No empezada | — |
+| 6b | Acciones de git desde teamup (cambiar de rama, pull, commit, push) | ✅ Hecha | `fase-6b-git`, ver `docs/superpowers/specs/2026-09-29-git-desde-teamup-design.md` |
 | 6c | Presencia "trabajando en #N con <CLI>" | ⬜ No empezada | — |
 | — | Endurecimiento (OAuth real e2e, rate limit, limpieza de sesiones, invitaciones por email) | ⬜ No empezada | — |
 | 9 | Vista en vivo del modelo de datos | 📝 Planeada | ver "Fases planeadas" |
@@ -175,9 +175,12 @@ tres:
 - **6a — Terminal embebida.** ✅ Hecha. Panel inferior con pestañas, menú de CLIs detectadas
   por el shell de login, comando de instalación precargado sin ejecutar, aviso al cerrar
   con terminales activas. Solo macOS y Linux.
-- **6b — Acciones de git.** Cambiar de rama, pull, commit y push sobre el clon local.
+- **6b — Acciones de git.** ✅ Hecha. En Project: selector de ramas (locales y de origin,
+  crear rama), `↑N ↓N`, Pull solo avance rápido, Push/Publish y panel de cambios con commit
+  por archivos. Todo con el `git` del sistema; conflictos y rebase van a la terminal.
 - **6c — Presencia de trabajo.** "Fran está trabajando en #12 con Claude Code", sobre los
   campos `activity` y `currentTaskId` de `Presence`. Sin el modelo: las CLIs no lo exponen.
+  Candidato: que los push aparezcan en Activity y el Overview.
 
 `agent_runs` y el worktree por ejecución salieron del alcance: nada de lo anterior los
 necesita.
