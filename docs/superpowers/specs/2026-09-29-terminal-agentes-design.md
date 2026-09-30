@@ -70,6 +70,7 @@ Afuera:
 - teamup no ve ni guarda credenciales de ningún proveedor. Cada CLI maneja su login.
 - No se abre ningún puerto: todo viaja por los métodos y eventos de Wails.
 - La salida de la terminal no pasa por el estado de React. Va del evento directo a xterm.
+- Los textos de la interfaz van en inglés, como el resto de la app.
 
 ## Catálogo de CLIs
 
@@ -99,11 +100,12 @@ El orden de la tabla es el orden del menú. Sumar una CLI es sumar una fila al c
 
 ## Sesiones de terminal (`termsvc`)
 
-- **Abrir.** `Open(cli, cols, rows)` arranca `$SHELL -l` en un PTY (`github.com/creack/pty`)
+- **Abrir.** `Open` recibe la CLI ya resuelta por el bridge contra el catálogo (título y
+  texto a escribir) y arranca `$SHELL -l` en un PTY (`github.com/creack/pty`)
   con `TERM=xterm-256color` y el entorno del proceso de la app.
   - Directorio: la carpeta vinculada del workspace activo. Si no hay carpeta vinculada,
     `~`. Si la carpeta vinculada ya no existe, `~` y se escribe en la terminal la línea
-    `La carpeta del repo no existe; arrancando en ~` antes del prompt.
+    `The repository folder does not exist; starting in ~` antes del prompt.
   - `cli` vacío: shell pelado.
   - `cli` instalada: escribe `<binario>\r` apenas arranca el shell. Al salir del agente se
     vuelve al shell y la pestaña sigue abierta.
@@ -144,8 +146,8 @@ Errores con el mismo mecanismo que el resto del bridge (`desktop/internal/bridge
 `terminal_failed` (el PTY no arrancó o la CLI es desconocida) y `terminal_unsupported`.
 
 **Cierre de la app.** Al pedir cerrar la ventana, la desktop llama a `List()`. Si hay
-sesiones `active`, muestra un diálogo nativo: "Hay N terminales activas. ¿Cerrar igual?"
-(Cerrar / Cancelar). Si no hay, o se confirma, llama a `CloseAll()` y cierra.
+sesiones `active`, muestra un diálogo nativo: "N terminals are still running. Quit anyway?"
+(Quit / Cancel). Si no hay, o se confirma, llama a `CloseAll()` y cierra.
 
 ## Frontend
 
@@ -197,30 +199,30 @@ vive en memoria. La salida nunca entra al store.
 - `CliMenu.tsx`, el menú de `[+]`:
   1. CLIs instaladas.
   2. "Shell".
-  3. CLIs no instaladas, en gris, con la aclaración "No instalada: se abrirá el comando de
-     instalación".
-  4. "Volver a detectar" (llama a `clis(true)`).
-  Si la detección falló, arriba del menú: "No se pudieron detectar las CLIs".
+  3. CLIs no instaladas, en gris, con la aclaración "Not installed · opens the install
+     command".
+  4. "Detect again" (llama a `clis(true)`).
+  Si la detección falló, arriba del menú: "Could not detect agent CLIs".
 
 ### Cómo se abre
 
 - Atajo `` Ctrl+` `` para mostrar u ocultar el panel.
 - Botón "Terminal" en la sidebar.
-- Paleta de comandos: "Nueva terminal: <CLI>" por cada CLI instalada, y "Nueva terminal:
+- Paleta de comandos: "New terminal: <CLI>" por cada CLI instalada, y "New terminal:
   Shell".
 
 ### Pestañas
 
-- Cuando llega `terminal:exit`, la pestaña muestra `[proceso terminado · código N]` y queda
+- Cuando llega `terminal:exit`, la pestaña muestra `[process exited · code N]` y queda
   abierta hasta que se cierra.
 - Cerrar una pestaña `active` pide confirmación con `Dialog`.
 - Si `open` falla, no se crea la pestaña y el panel muestra un banner con el mensaje y
-  "Reintentar".
+  "Retry".
 
 ### Windows
 
-Si `supported()` es `false`, el panel muestra "La terminal todavía no está disponible en
-Windows" y no ofrece `[+]` ni las entradas de la paleta.
+Si `supported()` es `false`, el panel muestra "The terminal is not available on Windows
+yet" y no ofrece `[+]` ni las entradas de la paleta.
 
 ## Cambios en las specs normativas
 
@@ -268,7 +270,7 @@ Verificado en la desktop real, en macOS:
    colores, el resize y copiar y pegar funcionan.
 3. Elegir una CLI no instalada deja su comando de instalación escrito en el prompt, sin
    ejecutar.
-4. Salir del agente vuelve al shell; `exit` deja la pestaña en `[proceso terminado]`.
+4. Salir del agente vuelve al shell; `exit` deja la pestaña en `[process exited · code 0]`.
 5. Mientras un agente imprime mucho, el chat y las tareas siguen fluidos.
 6. Maximizar, plegar, el divisor de altura y `` Ctrl+` `` funcionan, y la altura se
    recuerda entre reinicios.
