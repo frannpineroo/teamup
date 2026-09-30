@@ -319,6 +319,8 @@ Git is desktop only: the desktop reads the device's own clone.
 ```ts
 type WorkspaceFolder = { path: string; state: 'none' | 'linked' | 'missing'; branch: string }
 type GitChange = { path: string; kind: 'modified' | 'added' | 'deleted' }
+type GitSync = { upstream: string; ahead: number; behind: number; detached: boolean; hasRemote: boolean }
+type GitBranchRef = { name: string; remote: boolean; current: boolean }
 
 interface GitPort {
   tree(ref?: string): Promise<FileNode>
@@ -331,6 +333,14 @@ interface GitPort {
   pickFolder(): Promise<string>                // system dialog; '' when cancelled
   link(path: string): Promise<WorkspaceFolder> // any folder inside a clone links its root
   clone(url: string, parentDir: string): Promise<WorkspaceFolder> // system git, no prompts
+  sync(): Promise<GitSync>                         // upstream and ahead/behind of the checked-out branch
+  fetch(): Promise<void>                           // git fetch --prune origin
+  allBranches(): Promise<GitBranchRef[]>           // local branches, then origin's without a local twin
+  checkout(name: string): Promise<WorkspaceFolder> // local, or origin/<x> creating the tracking x
+  createBranch(name: string): Promise<WorkspaceFolder>
+  pull(): Promise<void>                            // fast-forward only
+  commit(paths: string[], message: string): Promise<void> // only these paths
+  push(): Promise<void>                            // publishes with -u origin when there is no upstream
 }
 ```
 
@@ -338,6 +348,17 @@ The link lives in the local `device_workspaces` table and never reaches the serv
 bridge answers Git calls for the workspace whose snapshot the frontend loaded last. Bridge
 error codes: `not_linked` (no folder, or it is missing), `not_a_repo`, `git_missing`,
 `destination_exists`, `clone_failed` (message is git's), `bad_request`, `not_found`.
+
+Writes run the system `git` in the linked clone, like clone: the user's credentials,
+hooks, commit signing and identity apply, and git never prompts (a missing credential is an
+error, not a hang). Pull only fast-forwards; when the branch and its upstream have diverged
+it changes nothing and fails with `diverged`, to be resolved in the terminal. Push without
+an upstream publishes the branch with `-u origin <branch>`. Commit takes exactly the given
+paths, even when other changes are staged, and runs the repository's hooks. Write error
+codes: `diverged`, `push_rejected`, `nothing_to_commit`, `invalid_branch`, `no_upstream`
+(no `origin`, no upstream to pull from, or a detached HEAD), `git_failed` (message is
+git's: a failing hook, authentication, changes a checkout would overwrite), and
+`bad_request` for an empty commit message or a path outside the clone.
 
 The embedded terminal is desktop only too:
 
