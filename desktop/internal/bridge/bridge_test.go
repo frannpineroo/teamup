@@ -92,7 +92,8 @@ func assertCode(t *testing.T, err error, code string) {
 
 func TestMethodSetMatchesBridgeApi(t *testing.T) {
 	want := []string{"AcceptInvitation", "AgentCLIs", "CloneWorkspace", "CreateAgent", "CreateInvitation",
-		"GitBranches", "GitDiff", "GitFile", "GitHead", "GitStatus", "GitTree",
+		"GitAllBranches", "GitBranches", "GitCheckout", "GitCommit", "GitCreateBranch", "GitDiff", "GitFetch",
+		"GitFile", "GitHead", "GitPull", "GitPush", "GitStatus", "GitSync", "GitTree",
 		"ListAgents", "ListMembers",
 		"Mutate", "OpenWorkspace", "PickWorkspaceFolder", "PublishPresence", "Resume",
 		"Session", "SignIn", "SignOut", "Snapshot",
