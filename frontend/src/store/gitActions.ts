@@ -14,6 +14,8 @@ export type GitActions = {
   busy: GitBusy
   error: GitActionError | null
   dismissError(): void
+  /** Fetches origin and reloads sync; false when it failed. No toast, no error banner. */
+  fetch(): Promise<boolean>
   pull(): Promise<boolean>
   push(): Promise<boolean>
   commit(paths: string[], message: string): Promise<boolean>
@@ -82,6 +84,21 @@ export function useGitActions(): GitActions {
     busy,
     error,
     dismissError: () => setError(null),
+    fetch: async () => {
+      if (busyRef.current) return false
+      busyRef.current = 'fetch'
+      setBusy('fetch')
+      try {
+        await client.git.fetch()
+        await reloadSync()
+        return true
+      } catch {
+        return false
+      } finally {
+        busyRef.current = null
+        setBusy(null)
+      }
+    },
     pull: () => run('pull', () => client.git.pull(), () => `Pulled from ${sync?.upstream || 'origin'}`),
     push: () => {
       const upstream = sync?.upstream

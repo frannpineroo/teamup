@@ -67,7 +67,7 @@ func (s *Service) run(ctx context.Context, timeout time.Duration, args ...string
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, gitBin, append([]string{"-C", s.root}, args...)...)
-	cmd.Env = gitEnv(ctx, gitBin, path)
+	cmd.Env = gitEnv(ctx, gitBin, path, s.root)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err = cmd.Run()
@@ -88,7 +88,27 @@ func gitFailure(op, stdout, stderr string, err error, kind error) error {
 	if out == "" {
 		out = strings.TrimSpace(stdout)
 	}
-	return &GitError{Op: op, Message: lastLine(out, err), Kind: kind}
+	return &GitError{Op: op, Message: gitMessage(out, err), Kind: kind}
+}
+
+// gitMessage picks the line that explains a failure: git's first "error:" or "fatal:"
+// line, else its last line that is not a hint.
+func gitMessage(out string, runErr error) string {
+	lines := strings.Split(out, "\n")
+	for _, l := range lines {
+		l = strings.TrimSpace(l)
+		for _, prefix := range []string{"error: ", "fatal: "} {
+			if strings.HasPrefix(l, prefix) {
+				return strings.TrimPrefix(l, prefix)
+			}
+		}
+	}
+	for i := len(lines) - 1; i >= 0; i-- {
+		if l := strings.TrimSpace(lines[i]); l != "" && !strings.HasPrefix(l, "hint:") {
+			return l
+		}
+	}
+	return runErr.Error()
 }
 
 // Sync reports the checked-out branch's upstream and how far it is ahead and behind.
@@ -324,11 +344,12 @@ func (s *Service) Commit(ctx context.Context, paths []string, message string) er
 	s.wmu.Lock()
 	defer s.wmu.Unlock()
 	// add first: commit --only needs new files to be known to git.
-	addArgs := append([]string{"add", "-A", "--"}, clean...)
+	// --literal-pathspecs: a path is a file name, never a glob or pathspec magic.
+	addArgs := append([]string{"--literal-pathspecs", "add", "-A", "--"}, clean...)
 	if out, stderr, err := s.run(ctx, networkTimeout, addArgs...); err != nil {
 		return gitFailure("add", out, stderr, err, nil)
 	}
-	commitArgs := append([]string{"commit", "-m", message, "--"}, clean...)
+	commitArgs := append([]string{"--literal-pathspecs", "commit", "-m", message, "--"}, clean...)
 	out, stderr, err := s.run(ctx, networkTimeout, commitArgs...)
 	s.InvalidateCache()
 	if err != nil {

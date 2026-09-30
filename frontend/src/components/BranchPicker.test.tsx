@@ -1,12 +1,13 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { installFakeClient, type FakeClient } from '../test/fakeClient'
+import { installFakeClient } from '../test/fakeClient'
 
 vi.mock('../client', async () => (await import('../test/fakeClient')).clientMockFactory())
 
-let client: FakeClient
+let fetchFails = false
 beforeEach(() => {
-  client = installFakeClient()
+  installFakeClient()
+  fetchFails = false
 })
 
 const sync = { upstream: 'origin/main', ahead: 0, behind: 0, detached: false, hasRemote: true }
@@ -15,6 +16,7 @@ async function renderPicker(over: Partial<{ branch: string; detached: boolean; h
   const { BranchPicker } = await import('./BranchPicker')
   const onCheckout = vi.fn()
   const onCreate = vi.fn()
+  const onFetch = vi.fn(async () => !fetchFails)
   render(
     <BranchPicker
       branch={over.branch ?? 'main'}
@@ -22,17 +24,18 @@ async function renderPicker(over: Partial<{ branch: string; detached: boolean; h
       busy={null}
       onCheckout={onCheckout}
       onCreate={onCreate}
+      onFetch={onFetch}
     />,
   )
-  return { onCheckout, onCreate }
+  return { onCheckout, onCreate, onFetch }
 }
 
 describe('BranchPicker', () => {
   it('fetches, then lists local and remote branches', async () => {
-    await renderPicker()
+    const { onFetch } = await renderPicker()
     fireEvent.click(screen.getByRole('button', { name: /main/ }))
     await screen.findByRole('menuitem', { name: /develop/ })
-    expect(client.git.fetch).toHaveBeenCalled()
+    expect(onFetch).toHaveBeenCalled()
     const items = screen.getAllByRole('menuitem').map((el) => el.textContent)
     expect(items[0]).toContain('main')
     expect(items[1]).toContain('develop')
@@ -61,7 +64,7 @@ describe('BranchPicker', () => {
   })
 
   it('still lists branches when the fetch fails', async () => {
-    client.git.fetch.mockRejectedValueOnce(new Error('offline'))
+    fetchFails = true
     await renderPicker()
     fireEvent.click(screen.getByRole('button', { name: /main/ }))
     await screen.findByRole('menuitem', { name: /develop/ })
@@ -69,11 +72,11 @@ describe('BranchPicker', () => {
   })
 
   it('does not fetch without a remote and shows a detached HEAD', async () => {
-    await renderPicker({ branch: 'abc1234', detached: true, hasRemote: false })
+    const { onFetch } = await renderPicker({ branch: 'abc1234', detached: true, hasRemote: false })
     expect(screen.getByRole('button', { name: /Detached at abc1234/ })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /Detached at abc1234/ }))
     await screen.findByRole('menuitem', { name: /develop/ })
-    expect(client.git.fetch).not.toHaveBeenCalled()
+    expect(onFetch).not.toHaveBeenCalled()
   })
 
   it('closes on Escape', async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { client } from '../client'
 import type { GitBranchRef, GitSync } from '../client/types'
 import type { GitBusy } from '../store/gitActions'
@@ -11,12 +11,15 @@ export function BranchPicker({
   busy,
   onCheckout,
   onCreate,
+  onFetch,
 }: {
   branch: string
   sync: GitSync | null
   busy: GitBusy
   onCheckout(name: string): void
   onCreate(name: string): void
+  /** Fetches origin through the git actions, so sync and busy follow it. */
+  onFetch(): Promise<boolean>
 }) {
   const [open, setOpen] = useState(false)
   const [branches, setBranches] = useState<GitBranchRef[] | null>(null)
@@ -25,6 +28,8 @@ export function BranchPicker({
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
   const detached = Boolean(sync?.detached)
+  const fetchRef = useRef(onFetch)
+  fetchRef.current = onFetch
 
   useEffect(() => {
     if (!open) return
@@ -33,7 +38,7 @@ export function BranchPicker({
     setFetchFailed(false)
     void (async () => {
       if (sync?.hasRemote) {
-        await client.git.fetch().catch(() => live && setFetchFailed(true))
+        if (!(await fetchRef.current()) && live) setFetchFailed(true)
       }
       const list = await client.git.allBranches().catch(() => [] as GitBranchRef[])
       if (live) setBranches(list)

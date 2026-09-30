@@ -76,6 +76,7 @@ export function Project() {
             busy={git.busy}
             onCheckout={(name) => void git.checkout(name)}
             onCreate={(name) => void git.createBranch(name)}
+            onFetch={git.fetch}
           />
           <SyncControls sync={git.sync} busy={git.busy} onPull={() => void git.pull()} onPush={() => void git.push()} />
           <button className="btn" type="button" onClick={reloadGit}>

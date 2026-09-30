@@ -89,4 +89,36 @@ describe('useGitActions', () => {
     await act(async () => void (await t.actions.push()))
     await waitFor(() => expect(t.store.toasts.map((x) => x.text)).toContain('Published develop'))
   })
+
+  it('fetches as a busy action and reloads sync without a toast', async () => {
+    const t = await boot()
+    let release!: () => void
+    t.client.git.fetch.mockImplementationOnce(() => new Promise<void>((r) => (release = r)))
+    t.client.git.sync.mockResolvedValue({ upstream: 'origin/main', ahead: 0, behind: 2, detached: false, hasRemote: true })
+    let done!: Promise<boolean>
+    act(() => {
+      done = t.actions.fetch()
+    })
+    await waitFor(() => expect(screen.getByTestId('busy').textContent).toBe('fetch'))
+    let ok = false
+    await act(async () => {
+      release()
+      ok = await done
+    })
+    expect(ok).toBe(true)
+    expect(t.actions.sync?.behind).toBe(2)
+    expect(t.store.toasts).toEqual([])
+    expect(t.actions.error).toBeNull()
+  })
+
+  it('reports a failed fetch without the error banner', async () => {
+    const t = await boot()
+    t.client.git.fetch.mockRejectedValueOnce(new Error('offline'))
+    let ok = true
+    await act(async () => {
+      ok = await t.actions.fetch()
+    })
+    expect(ok).toBe(false)
+    expect(t.actions.error).toBeNull()
+  })
 })

@@ -80,6 +80,15 @@ Anotados al diseñar la fase 6b (`docs/superpowers/specs/2026-09-29-git-desde-te
 - [ ] **Pull requests desde teamup:** crear el PR de la rama actual en GitHub.
 - [ ] **Ramas y tareas:** usar `tasks.branch` para crear la rama de una tarea o mostrarla.
 - [ ] **Descartar cambios de un archivo** y deshacer el último commit.
+- [ ] **Rediseño visual de las vistas de git en Project:** selector de ramas, `↑N ↓N`,
+      Pull/Push, panel de cambios y banner de error funcionan pero se ven mal.
+- [ ] **Menores de la revisión final de la 6b:** idioma de git (detección por texto en
+      inglés; fijar `LC_ALL=C`), archivos que quedan en stage si un hook rechaza el commit,
+      `git push` sin refspec depende de `push.default`, `--no-rebase` explícito en pull para
+      git viejos, respuestas de `sync` fuera de orden, Refresh y Change folder habilitados
+      durante una acción, tres procesos por comando (cachear `findGit` y el entorno),
+      `Checkout` con rama local llamada `origin/x`, y el mutex de escritura que ignora el
+      contexto.
 
 ## 4. Limpieza local (resuelta 2026-09-14)
 

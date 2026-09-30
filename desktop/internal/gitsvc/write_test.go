@@ -191,7 +191,7 @@ func TestCheckoutRefusesChangesThatWouldBeOverwritten(t *testing.T) {
 	write(t, a, "README.md", "local edit\n")
 	err := svc.Checkout(ctx, "origin/other")
 	var ge *gitsvc.GitError
-	if !errors.As(err, &ge) || ge.Kind != nil || !strings.Contains(ge.Message, "overwritten") && !strings.Contains(ge.Message, "Aborting") {
+	if !errors.As(err, &ge) || ge.Kind != nil || !strings.Contains(ge.Message, "overwritten") {
 		t.Fatalf("err = %v", err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(a, "README.md")); string(b) != "local edit\n" {
@@ -285,7 +285,9 @@ func TestPushPublishesAndIsRejectedWhenBehind(t *testing.T) {
 	commitIn(t, b, "b.txt", "b\n", "b1")
 	gitIn(t, b, "push")
 	commitIn(t, a, "a2.txt", "a\n", "a2")
-	if err := svc.Push(ctx); !errors.Is(err, gitsvc.ErrPushRejected) {
+	err := svc.Push(ctx)
+	var ge *gitsvc.GitError
+	if !errors.Is(err, gitsvc.ErrPushRejected) || !errors.As(err, &ge) || strings.HasPrefix(ge.Message, "hint:") || strings.Contains(ge.Message, "git push --help") {
 		t.Fatalf("rejected err = %v", err)
 	}
 }
@@ -375,5 +377,35 @@ func TestCommitHookFailureKeepsTheChanges(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(a, "README.md")); string(b) != "changed\n" {
 		t.Fatalf("change lost: %q", b)
+	}
+}
+
+func TestCommitTakesPathsLiterally(t *testing.T) {
+	_, a, _ := remoteAndClones(t)
+	write(t, a, "a1.ts", "plain\n")
+	write(t, a, "a[1].ts", "brackets\n")
+	if err := open(t, a).Commit(ctx, []string{"a[1].ts"}, "Only the bracketed one"); err != nil {
+		t.Fatal(err)
+	}
+	if files := gitIn(t, a, "show", "--name-only", "--format=", "HEAD"); files != "a[1].ts" {
+		t.Fatalf("committed = %q", files)
+	}
+}
+
+func TestNetworkWritesUseTheRepositorysSSHCommand(t *testing.T) {
+	if os.Getenv("GIT_SSH_COMMAND") != "" {
+		t.Skip("GIT_SSH_COMMAND is set in this environment")
+	}
+	_, a, _ := remoteAndClones(t)
+	marker := filepath.Join(t.TempDir(), "used")
+	script := filepath.Join(t.TempDir(), "fake-ssh")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\ntouch '"+marker+"'\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, a, "remote", "set-url", "origin", "ssh://git@example.invalid/repo.git")
+	gitIn(t, a, "config", "core.sshCommand", script)
+	_ = open(t, a).Fetch(ctx) // fails: the fake ssh exits 1
+	if _, err := os.Stat(marker); err != nil {
+		t.Fatal("fetch ignored the repository's core.sshCommand")
 	}
 }
