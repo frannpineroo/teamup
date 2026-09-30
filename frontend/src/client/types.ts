@@ -128,9 +128,13 @@ export type GitStatus = {
 /** This device's link between the active workspace and a local clone. */
 export type WorkspaceFolder = { path: string; state: 'none' | 'linked' | 'missing'; branch: string }
 
+/** Where the checked-out branch stands against its upstream on origin. */
+export type GitSync = { upstream: string; ahead: number; behind: number; detached: boolean; hasRemote: boolean }
+export type GitBranchRef = { name: string; remote: boolean; current: boolean }
+
 /**
- * Read-only view of the real repository. Desktop only: the bridge reads this device's
- * clone through go-git; the browser client rejects every call.
+ * The real repository. Desktop only: the bridge reads this device's clone through go-git
+ * and writes with the system git; the browser client rejects every call.
  */
 export type GitPort = {
   tree(ref?: string): Promise<GitFileNode>
@@ -147,6 +151,20 @@ export type GitPort = {
   link(path: string): Promise<WorkspaceFolder>
   /** Clones with the system git into parentDir/<repo name>, then links it. */
   clone(url: string, parentDir: string): Promise<WorkspaceFolder>
+  /** Upstream and ahead/behind counts of the checked-out branch. */
+  sync(): Promise<GitSync>
+  fetch(): Promise<void>
+  /** Local branches, then origin's branches that have no local branch of the same name. */
+  allBranches(): Promise<GitBranchRef[]>
+  /** A local branch, or origin/<x>, which creates the local x that tracks it. */
+  checkout(name: string): Promise<WorkspaceFolder>
+  createBranch(name: string): Promise<WorkspaceFolder>
+  /** Fast-forward only; a diverged branch fails with `diverged`. */
+  pull(): Promise<void>
+  /** Commits exactly these paths, running the repository's hooks. */
+  commit(paths: string[], message: string): Promise<void>
+  /** Publishes the branch on origin when it has no upstream yet. */
+  push(): Promise<void>
 }
 
 /** An agent CLI from the desktop's catalog, and whether this machine has it. */
