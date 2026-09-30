@@ -97,6 +97,9 @@ type Service struct {
 
 	mu    sync.Mutex
 	cache map[string]treeCacheEntry
+
+	// wmu serialises the system-git writes on this clone (see write.go).
+	wmu sync.Mutex
 }
 
 type treeCacheEntry struct {

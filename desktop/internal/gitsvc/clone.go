@@ -84,7 +84,7 @@ func Clone(ctx context.Context, url, parentDir string) (string, error) {
 	}
 
 	cmd := exec.CommandContext(ctx, gitBin, "clone", "--", url, dest)
-	cmd.Env = cloneEnv(ctx, gitBin, path)
+	cmd.Env = gitEnv(ctx, gitBin, path)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
@@ -142,9 +142,9 @@ func withPath(env []string, path string) []string {
 	return append(out, "PATH="+path)
 }
 
-// cloneEnv disables every interactive prompt. SSH runs in batch mode unless the user
+// gitEnv disables every interactive prompt. SSH runs in batch mode unless the user
 // already chose an ssh command, which keeps their setup (and agent) in charge.
-func cloneEnv(ctx context.Context, gitBin, path string) []string {
+func gitEnv(ctx context.Context, gitBin, path string) []string {
 	env := append(withPath(os.Environ(), path), "GIT_TERMINAL_PROMPT=0")
 	if os.Getenv("GIT_SSH_COMMAND") != "" {
 		return env
