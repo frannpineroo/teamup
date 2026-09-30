@@ -1,0 +1,272 @@
+//go:build !windows
+
+package termsvc_test
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/frannpineroo/teamup/desktop/internal/termsvc"
+)
+
+type sink struct {
+	mu    sync.Mutex
+	out   map[string]*bytes.Buffer
+	exits map[string]int
+	sizes []int
+}
+
+func newSink() *sink { return &sink{out: map[string]*bytes.Buffer{}, exits: map[string]int{}} }
+
+func (s *sink) Emit(name string, data any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch d := data.(type) {
+	case termsvc.Data:
+		if s.out[d.ID] == nil {
+			s.out[d.ID] = &bytes.Buffer{}
+		}
+		s.out[d.ID].Write(d.Data)
+		s.sizes = append(s.sizes, len(d.Data))
+	case termsvc.Exit:
+		s.exits[d.ID] = d.Code
+	}
+}
+
+func (s *sink) text(id string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.out[id] == nil {
+		return ""
+	}
+	return s.out[id].String()
+}
+
+func (s *sink) exit(id string) (int, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, ok := s.exits[id]
+	return c, ok
+}
+
+func eventually(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if cond() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %s", what)
+}
+
+func open(t *testing.T, s *termsvc.Service, o termsvc.OpenOptions) termsvc.Info {
+	t.Helper()
+	if o.Dir == "" {
+		o.Dir = t.TempDir()
+	}
+	if o.Cols == 0 {
+		o.Cols, o.Rows = 80, 24
+	}
+	info, err := s.Open(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close(info.ID) })
+	return info
+}
+
+func service(t *testing.T, em termsvc.Emitter, opts termsvc.Options) *termsvc.Service {
+	t.Helper()
+	if opts.Shell == "" {
+		opts.Shell = "/bin/sh"
+	}
+	s := termsvc.New(em, opts)
+	t.Cleanup(s.CloseAll)
+	return s
+}
+
+func TestOpenRunsInDirAndEchoes(t *testing.T) {
+	em := newSink()
+	s := service(t, em, termsvc.Options{})
+	dir := t.TempDir()
+	info := open(t, s, termsvc.OpenOptions{Title: "Shell", Dir: dir})
+	if info.ID == "" || info.Title != "Shell" || info.CLI != "" {
+		t.Fatalf("info = %+v", info)
+	}
+	s.Write(info.ID, "pwd; echo hi-$((40+2))\r")
+	eventually(t, "output", func() bool { return strings.Contains(em.text(info.ID), "hi-42") })
+	if !strings.Contains(em.text(info.ID), dir) {
+		t.Fatalf("output %q does not show the working directory %q", em.text(info.ID), dir)
+	}
+}
+
+func TestInputIsTypedOnStart(t *testing.T) {
+	em := newSink()
+	s := service(t, em, termsvc.Options{})
+	submitted := open(t, s, termsvc.OpenOptions{Input: "echo ran-$((1+1))\r"})
+	eventually(t, "submitted input ran", func() bool { return strings.Contains(em.text(submitted.ID), "ran-2") })
+
+	pending := open(t, s, termsvc.OpenOptions{Input: "echo never-$((2+2))"})
+	eventually(t, "input echoed", func() bool { return strings.Contains(em.text(pending.ID), "echo never-$((2+2))") })
+	time.Sleep(300 * time.Millisecond)
+	if strings.Contains(em.text(pending.ID), "never-4") {
+		t.Fatal("input without \\r was executed")
+	}
+}
+
+func TestNoticeComesFirst(t *testing.T) {
+	em := newSink()
+	s := service(t, em, termsvc.Options{})
+	info := open(t, s, termsvc.OpenOptions{Notice: "The repository folder does not exist; starting in ~"})
+	eventually(t, "notice", func() bool {
+		return strings.HasPrefix(em.text(info.ID), "The repository folder does not exist; starting in ~\r\n")
+	})
+}
+
+func TestExitCodeIsEmittedAndSessionRemoved(t *testing.T) {
+	em := newSink()
+	s := service(t, em, termsvc.Options{})
+	info := open(t, s, termsvc.OpenOptions{})
+	s.Write(info.ID, "exit 3\r")
+	eventually(t, "exit", func() bool { _, ok := em.exit(info.ID); return ok })
+	if code, _ := em.exit(info.ID); code != 3 {
+		t.Fatalf("code = %d", code)
+	}
+	if len(s.List()) != 0 {
+		t.Fatalf("list = %+v", s.List())
+	}
+	s.Write(info.ID, "echo late\r") // unknown session: ignored, no panic
+	s.Resize(info.ID, 100, 30)
+	s.Close(info.ID)
+}
+
+func TestResizeReachesTheShell(t *testing.T) {
+	em := newSink()
+	s := service(t, em, termsvc.Options{})
+	info := open(t, s, termsvc.OpenOptions{})
+	s.Resize(info.ID, 123, 45)
+	s.Write(info.ID, "stty size\r")
+	eventually(t, "new size", func() bool { return strings.Contains(em.text(info.ID), "45 123") })
+}
+
+func TestActiveWhileAForegroundProgramRuns(t *testing.T) {
+	em := newSink()
+	s := service(t, em, termsvc.Options{})
+	info := open(t, s, termsvc.OpenOptions{CLI: "claude", Title: "Claude Code"})
+	eventually(t, "prompt", func() bool { return em.text(info.ID) != "" })
+	if l := s.List(); len(l) != 1 || l[0].Active || l[0].CLI != "claude" {
+		t.Fatalf("idle list = %+v", l)
+	}
+	s.Write(info.ID, "sleep 30\r")
+	eventually(t, "active", func() bool { l := s.List(); return len(l) == 1 && l[0].Active })
+}
+
+func TestCloseKillsTheForegroundProgram(t *testing.T) {
+	em := newSink()
+	s := service(t, em, termsvc.Options{KillAfter: 500 * time.Millisecond})
+	info := open(t, s, termsvc.OpenOptions{})
+	// The child ignores SIGHUP so only the SIGKILL fallback can end it.
+	// printf builds "pid=" at run time, so the echoed command line never matches.
+	s.Write(info.ID, "sh -c 'trap \"\" HUP; printf \"p%sd=%s\\n\" i $$; exec sleep 300'\r")
+	pidRe := regexp.MustCompile(`pid=(\d+)`)
+	var pid int
+	eventually(t, "child pid", func() bool {
+		m := pidRe.FindStringSubmatch(em.text(info.ID))
+		if m == nil {
+			return false
+		}
+		pid, _ = strconv.Atoi(m[1])
+		return pid > 0
+	})
+	s.Close(info.ID)
+	eventually(t, "child gone", func() bool { return syscall.Kill(pid, 0) != nil })
+	eventually(t, "exit event", func() bool { _, ok := em.exit(info.ID); return ok })
+}
+
+func TestOutputIsChunkedBySize(t *testing.T) {
+	em := newSink()
+	s := service(t, em, termsvc.Options{MaxChunk: 1024, Flush: time.Second})
+	info := open(t, s, termsvc.OpenOptions{})
+	s.Write(info.ID, "i=0; while [ $i -lt 400 ]; do echo 0123456789abcdef; i=$((i+1)); done; echo done-$((5*5))\r")
+	eventually(t, "all output", func() bool { return strings.Contains(em.text(info.ID), "done-25") })
+	em.mu.Lock()
+	defer em.mu.Unlock()
+	for _, n := range em.sizes {
+		if n > 1024 {
+			t.Fatalf("chunk of %d bytes exceeds MaxChunk", n)
+		}
+	}
+}
+
+func TestOpenFailsWithABadShell(t *testing.T) {
+	s := service(t, newSink(), termsvc.Options{Shell: "/nonexistent/shell"})
+	if _, err := s.Open(termsvc.OpenOptions{Dir: t.TempDir(), Cols: 80, Rows: 24}); err == nil {
+		t.Fatal("expected an error")
+	}
+	if !s.Supported() {
+		t.Fatal("unix must be supported")
+	}
+}
+
+// A background job keeps the terminal open after the shell exits (bash leaves it running
+// by default); the tab must still learn that its shell is gone.
+func TestExitIsReportedWhileABackgroundJobHoldsTheTerminal(t *testing.T) {
+	em := newSink()
+	s := service(t, em, termsvc.Options{Shell: "/bin/bash"})
+	info := open(t, s, termsvc.OpenOptions{})
+	s.Write(info.ID, "sleep 30 & printf \"b%sg=%s\\n\" p $!\r")
+	pidRe := regexp.MustCompile(`bpg=(\d+)`)
+	var pid int
+	eventually(t, "background pid", func() bool {
+		m := pidRe.FindStringSubmatch(em.text(info.ID))
+		if m == nil {
+			return false
+		}
+		pid, _ = strconv.Atoi(m[1])
+		return pid > 0
+	})
+	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+	s.Write(info.ID, "exit 7\r")
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if code, ok := em.exit(info.ID); ok {
+			if code != 7 {
+				t.Fatalf("code = %d", code)
+			}
+			if len(s.List()) != 0 {
+				t.Fatalf("list = %+v", s.List())
+			}
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("no exit event while the background job still holds the terminal")
+}
+
+// The foreground program gets the grace period to finish after SIGHUP even when the shell
+// itself exits right away.
+func TestCloseGivesTheForegroundProgramItsGracePeriod(t *testing.T) {
+	em := newSink()
+	s := service(t, em, termsvc.Options{KillAfter: 2 * time.Second})
+	info := open(t, s, termsvc.OpenOptions{})
+	done := filepath.Join(t.TempDir(), "done")
+	s.Write(info.ID, "sh -c 'trap \"sleep 0.5; echo ok > "+done+"; exit 0\" HUP; printf \"r%sady\\n\" e; while :; do sleep 0.1; done'\r")
+	eventually(t, "child ready", func() bool {
+		return strings.Contains(em.text(info.ID), "ready\r\n") || strings.Contains(em.text(info.ID), "ready\n")
+	})
+	s.Close(info.ID)
+	eventually(t, "child finished its HUP handler", func() bool {
+		_, err := os.Stat(done)
+		return err == nil
+	})
+}

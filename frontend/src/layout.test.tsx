@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { freshClient } from './test/boot'
 
@@ -74,3 +74,62 @@ describe('navigation semantics (7.16)', () => {
   })
 })
 
+
+describe('terminal isolation (6a)', () => {
+  it('terminal output does not re-render the workspace', async () => {
+    vi.resetModules()
+    let sidebarRenders = 0
+    let overviewRenders = 0
+    vi.doMock('./components/Sidebar', async (importOriginal) => {
+      const real = await importOriginal<typeof import('./components/Sidebar')>()
+      return {
+        Sidebar: () => {
+          sidebarRenders += 1
+          return real.Sidebar()
+        },
+      }
+    })
+    vi.doMock('./views/Overview', async (importOriginal) => {
+      const real = await importOriginal<typeof import('./views/Overview')>()
+      return {
+        ...real,
+        Overview: () => {
+          overviewRenders += 1
+          return real.Overview()
+        },
+      }
+    })
+    // A stand-in view that consumes the output the way xterm does: straight from the client.
+    vi.doMock('./components/TerminalView', async () => {
+      const { useEffect } = await import('react')
+      const { client } = await import('./client')
+      return {
+        TerminalView: ({ tab }: { tab: { id: string } }) => {
+          useEffect(() => client.terminal.onData(tab.id, () => {}), [tab.id])
+          return null
+        },
+      }
+    })
+    const { installFakeClient } = await import('./test/fakeClient')
+    const client = installFakeClient()
+    const { WorkspaceProvider } = await import('./store/workspace')
+    const { default: App } = await import('./App')
+    const { terminal } = await import('./store/terminal')
+    render(
+      <WorkspaceProvider>
+        <App />
+      </WorkspaceProvider>,
+    )
+    await waitFor(() => expect(screen.getByTestId('connection')).toBeTruthy())
+    await act(() => terminal.openTab(''))
+    const before = { sidebar: sidebarRenders, overview: overviewRenders }
+    expect(before.sidebar).toBeGreaterThan(0)
+    act(() => {
+      for (let i = 0; i < 50; i++) client.terminalRouter.data('term-1', new TextEncoder().encode(`line ${i}\r\n`))
+    })
+    expect({ sidebar: sidebarRenders, overview: overviewRenders }).toEqual(before)
+    vi.doUnmock('./components/Sidebar')
+    vi.doUnmock('./views/Overview')
+    vi.doUnmock('./components/TerminalView')
+  })
+})

@@ -3,8 +3,10 @@ import type { ConnectionStatus } from './client/types'
 import { ContextPanel } from './components/ContextPanel'
 import { Overlays } from './components/Overlays'
 import { Sidebar } from './components/Sidebar'
+import { TerminalPanel } from './components/TerminalPanel'
 import { displayName } from './lib/names'
 import { loadPanelOpen, savePanelOpen } from './lib/panelPref'
+import { useTerminal } from './store/terminal'
 import { useDomain, useUi } from './store/workspace'
 import { Activity } from './views/Activity'
 import { Overview } from './views/Overview'
@@ -31,11 +33,13 @@ const MemoProject = memo(Project)
 const MemoTeam = memo(Team)
 const MemoActivity = memo(Activity)
 const MemoOverlays = memo(Overlays)
+const MemoTerminalPanel = memo(TerminalPanel)
 
 export default function App() {
   const { view, workspace, channels, openView, currentUser, dispatch, connection } = useDomain()
   const { focus, taskId, filePath } = useUi()
   const [panelOpen, setPanelOpen] = useState(loadPanelOpen)
+  const maximized = useTerminal((s) => s.mode === 'maximized')
   const togglePanel = () => {
     setPanelOpen(!panelOpen)
     savePanelOpen(!panelOpen)
@@ -121,16 +125,19 @@ export default function App() {
           </div>
         </div>
       </header>
-      <div className={panelOpen ? 'body' : 'body no-panel'}>
+      <div className={panelOpen && !maximized ? 'body' : 'body no-panel'}>
         <MemoSidebar />
-        <main className="main" data-scroll-root>
-          {view === 'overview' && <MemoOverview />}
-          {view === 'tasks' && <MemoTasks />}
-          {view === 'project' && <MemoProject />}
-          {view === 'team' && <MemoTeam />}
-          {view === 'activity' && <MemoActivity />}
-        </main>
-        {panelOpen && <MemoContextPanel />}
+        <div className="work">
+          <main className="main" data-scroll-root hidden={maximized}>
+            {view === 'overview' && <MemoOverview />}
+            {view === 'tasks' && <MemoTasks />}
+            {view === 'project' && <MemoProject />}
+            {view === 'team' && <MemoTeam />}
+            {view === 'activity' && <MemoActivity />}
+          </main>
+          <MemoTerminalPanel />
+        </div>
+        {panelOpen && !maximized && <MemoContextPanel />}
       </div>
       <MemoOverlays />
     </div>

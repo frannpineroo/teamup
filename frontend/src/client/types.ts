@@ -149,6 +149,27 @@ export type GitPort = {
   clone(url: string, parentDir: string): Promise<WorkspaceFolder>
 }
 
+/** An agent CLI from the desktop's catalog, and whether this machine has it. */
+export type AgentCli = { id: string; name: string; installed: boolean; installCommand: string }
+export type AgentClis = { clis: AgentCli[]; failed: boolean }
+export type TerminalInfo = { id: string; cli: string; title: string; active: boolean }
+
+/**
+ * The embedded terminal. Desktop only; sessions never leave the device. `cli` is a catalog
+ * id or '' for a plain shell. Output arrives as bytes so split UTF-8 sequences survive.
+ */
+export type TerminalPort = {
+  supported(): Promise<boolean>
+  clis(refresh?: boolean): Promise<AgentClis>
+  open(cli: string, cols: number, rows: number): Promise<TerminalInfo>
+  write(id: string, data: string): void
+  resize(id: string, cols: number, rows: number): void
+  close(id: string): Promise<void>
+  list(): Promise<TerminalInfo[]>
+  onData(id: string, cb: (data: Uint8Array) => void): () => void
+  onExit(id: string, cb: (code: number) => void): () => void
+}
+
 export type OrgMember = { user: User; role: OrgRole }
 
 /** Body of POST /v1/orgs/{orgId}/agents. The server derives `initials` when omitted. */
@@ -185,6 +206,7 @@ export type WorkspaceClient = {
   publishPresence(workspaceId: string, presence: PresenceInput): void
   typing(workspaceId: string, threadId: string): void
   git: GitPort
+  terminal: TerminalPort
   // Org administration (REST, not ops). After createAgent the client refetches the snapshot.
   listMembers(orgId: string): Promise<OrgMember[]>
   listAgents(orgId: string): Promise<Agent[]>

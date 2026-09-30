@@ -1,3 +1,4 @@
+import { terminal } from '../store/terminal'
 import { useDomain } from '../store/workspace'
 import { icons, UnreadBadge } from './ui'
 import type { View } from '../types'
@@ -32,6 +33,13 @@ export function Sidebar() {
           </button>
         ))}
       </nav>
+
+      <button className="side-terminal" type="button" onClick={() => terminal.toggle()} aria-label="Terminal" title="Terminal (Ctrl+`)">
+        <svg viewBox="0 0 16 16" aria-hidden>
+          <path d="M3 4l4 4-4 4M8 12h5" />
+        </svg>
+        <span className="nav-label">Terminal</span>
+      </button>
 
       <div className="side-block">
         <h2>{workspace.repo.replace('github.com/', '')}</h2>

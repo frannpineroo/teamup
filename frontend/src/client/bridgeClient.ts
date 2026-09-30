@@ -10,8 +10,10 @@
 
 import type { AnyOp } from '../domain/ops'
 import type { Agent, Org, OrgRole, Presence } from '../domain/types'
+import { createTerminalRouter, decodeBase64 } from './terminalEvents'
 import {
   ApiError,
+  type AgentClis,
   type AgentInput,
   type Invitation,
   type OrgMember,
@@ -26,6 +28,8 @@ import {
   type Session,
   type SnapshotDTO,
   type SubscriptionHandlers,
+  type TerminalInfo,
+  type TerminalPort,
   type WorkspaceClient,
   type WorkspaceFolder,
 } from './types'
@@ -54,6 +58,13 @@ type BridgeApi = {
   CreateAgent(orgId: string, inputJson: string): Promise<{ agent: Agent }>
   CreateInvitation(orgId: string, email: string, role: OrgRole): Promise<{ invitation: Invitation; token: string }>
   AcceptInvitation(token: string): Promise<{ org: Org; role: OrgRole }>
+  TerminalSupported(): Promise<boolean>
+  AgentCLIs(refresh: boolean): Promise<AgentClis>
+  TerminalOpen(cli: string, cols: number, rows: number): Promise<TerminalInfo>
+  TerminalWrite(id: string, data: string): Promise<void>
+  TerminalResize(id: string, cols: number, rows: number): Promise<void>
+  TerminalClose(id: string): Promise<void>
+  TerminalList(): Promise<TerminalInfo[]>
 }
 
 type WailsRuntime = {
@@ -110,6 +121,7 @@ export class BridgeClient implements WorkspaceClient {
   constructor() {
     if (!window.teamup) throw new ApiError('internal', 'the desktop bridge is not available')
     this.api = window.teamup
+    this.listenTerminal()
   }
 
   session(): Promise<Session | null> {
@@ -208,5 +220,40 @@ export class BridgeClient implements WorkspaceClient {
     pickFolder: () => viaBridge(this.api.PickWorkspaceFolder()),
     link: (path) => viaBridge(this.api.OpenWorkspace(path)),
     clone: (url, parentDir) => viaBridge(this.api.CloneWorkspace(url, parentDir)),
+  }
+
+  private readonly terminalRouter = createTerminalRouter()
+  private terminalEventsOn = false
+
+  /** One listener per event for the app's lifetime; the router fans out by session id. */
+  private listenTerminal() {
+    if (this.terminalEventsOn || !window.wails) return
+    this.terminalEventsOn = true
+    window.wails.Events.On('terminal:data', (event) => {
+      const frame = payloadOf<{ id: string; data: string }>(event)
+      if (frame) this.terminalRouter.data(frame.id, decodeBase64(frame.data))
+    })
+    window.wails.Events.On('terminal:exit', (event) => {
+      const frame = payloadOf<{ id: string; code: number }>(event)
+      if (frame) this.terminalRouter.exit(frame.id, frame.code)
+    })
+  }
+
+  readonly terminal: TerminalPort = {
+    supported: () => viaBridge(this.api.TerminalSupported()),
+    clis: (refresh = false) => viaBridge(this.api.AgentCLIs(refresh)),
+    open: (cli, cols, rows) => {
+      this.listenTerminal()
+      return viaBridge(this.api.TerminalOpen(cli, cols, rows))
+    },
+    write: (id, data) => void this.api.TerminalWrite(id, data).catch(() => {}),
+    resize: (id, cols, rows) => void this.api.TerminalResize(id, cols, rows).catch(() => {}),
+    close: async (id) => {
+      await viaBridge(this.api.TerminalClose(id))
+      this.terminalRouter.forget(id)
+    },
+    list: () => viaBridge(this.api.TerminalList()),
+    onData: (id, cb) => this.terminalRouter.onData(id, cb),
+    onExit: (id, cb) => this.terminalRouter.onExit(id, cb),
   }
 }

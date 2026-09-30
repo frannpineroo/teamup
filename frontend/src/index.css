@@ -320,6 +320,33 @@ button:focus-visible {
   flex: 0 0 auto;
 }
 
+/* Same look as a nav item; it toggles the terminal panel instead of changing view. */
+.side-terminal {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 30px;
+  margin: -8px 8px 10px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--text-2);
+  text-align: left;
+}
+
+.side-terminal:hover {
+  background: var(--bg-2);
+  color: var(--text);
+}
+
+.side-terminal svg {
+  width: 15px;
+  height: 15px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.6;
+  flex: 0 0 auto;
+}
+
 .side-block {
   padding: 12px 12px 4px;
   border-top: 1px solid var(--line);
@@ -366,6 +393,159 @@ button:focus-visible {
   min-height: 0;
   overflow: auto;
   background: var(--bg-1);
+}
+
+.work {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.work > .main {
+  flex: 1;
+}
+
+.terminal-panel {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  min-height: 0;
+  border-top: 1px solid var(--line);
+  background: var(--bg-1);
+}
+
+.terminal-panel.terminal-maximized {
+  flex: 1;
+}
+
+.terminal-resize {
+  position: absolute;
+  inset: -3px 0 auto 0;
+  height: 6px;
+  cursor: row-resize;
+  z-index: 1;
+}
+
+.terminal-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px;
+  background: var(--bg-2);
+}
+
+.terminal-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.terminal-tab-wrap {
+  display: flex;
+  align-items: center;
+}
+
+.terminal-tab {
+  padding: 4px 8px;
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.terminal-tab.on {
+  color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--brass);
+}
+
+.terminal-tab[data-exited='true'] {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+
+.terminal-tab-close {
+  padding: 0 6px;
+  color: var(--text-3);
+}
+
+.terminal-new {
+  position: relative;
+}
+
+.terminal-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.terminal-body {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 8px;
+}
+
+.terminal-view {
+  height: 100%;
+}
+
+.terminal-empty,
+.terminal-error {
+  margin: 0;
+  padding: 8px 12px;
+  color: var(--text-2);
+}
+
+.terminal-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--danger);
+}
+
+.cli-menu {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  display: grid;
+  min-width: 260px;
+  padding: 4px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  background: var(--bg-2);
+}
+
+.cli-menu > button {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 8px;
+  text-align: left;
+  color: var(--text);
+}
+
+.cli-menu > button:hover,
+.cli-menu > button:focus-visible {
+  background: var(--bg-3);
+}
+
+.cli-menu .cli-missing {
+  color: var(--text-3);
+}
+
+.cli-menu .cli-refresh {
+  border-top: 1px solid var(--line);
+  color: var(--text-2);
+}
+
+.cli-menu-warn {
+  margin: 0;
+  padding: 6px 8px;
+  color: var(--danger);
 }
 
 .panel {

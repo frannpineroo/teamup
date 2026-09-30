@@ -1,0 +1,175 @@
+//go:build !windows
+
+package bridge_test
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/frannpineroo/teamup/desktop/internal/agentcli"
+	"github.com/frannpineroo/teamup/desktop/internal/bridge"
+	"github.com/frannpineroo/teamup/desktop/internal/termsvc"
+)
+
+// capture keeps terminal output per session, on top of the plain recorder.
+type capture struct {
+	recorder
+	data map[string][]byte
+}
+
+func (c *capture) Emit(name string, data any) {
+	c.recorder.Emit(name, data)
+	if d, ok := data.(termsvc.Data); ok {
+		c.mu.Lock()
+		c.data[d.ID] = append(c.data[d.ID], d.Data...)
+		c.mu.Unlock()
+	}
+}
+
+func (c *capture) text(id string) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return string(c.data[id])
+}
+
+func terminalBridge(t *testing.T) (*bridge.Bridge, *capture) {
+	t.Helper()
+	b := gitBridge(t)
+	em := &capture{data: map[string][]byte{}}
+	// An interactive sh with a bare PATH: no login profile, so a real "claude" on the
+	// developer's machine can never start from these tests.
+	tsh := filepath.Join(t.TempDir(), "testsh")
+	if err := os.WriteFile(tsh, []byte("#!/bin/sh\nPATH=/usr/bin:/bin; export PATH\nexec /bin/sh -i\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	b.Terminals = termsvc.New(em, termsvc.Options{Shell: tsh})
+	t.Cleanup(b.Terminals.CloseAll)
+	sh := filepath.Join(t.TempDir(), "fakesh")
+	body := "#!/bin/sh\nprintf '__teamup__\\tclaude\\t/usr/local/bin/claude\\n'\n"
+	if err := os.WriteFile(sh, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	b.CLIs = &agentcli.Detector{Shell: sh, Timeout: 5 * time.Second}
+	return b, em
+}
+
+func waitFor(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if cond() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %s", what)
+}
+
+func TestAgentCLIsReportsDetection(t *testing.T) {
+	b, _ := terminalBridge(t)
+	r := b.AgentCLIs(false)
+	if r.Failed || len(r.CLIs) != 5 || !r.CLIs[0].Installed || r.CLIs[1].Installed {
+		t.Fatalf("result = %+v", r)
+	}
+	if !b.TerminalSupported() {
+		t.Fatal("unsupported on unix")
+	}
+}
+
+func TestTerminalOpenShellStartsInHomeWithoutAFolder(t *testing.T) {
+	b, em := terminalBridge(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	info, err := b.TerminalOpen("", 80, 24)
+	if err != nil || info.Title != "Shell" || info.CLI != "" {
+		t.Fatalf("open = %+v, %v", info, err)
+	}
+	b.TerminalWrite(info.ID, "pwd\r")
+	waitFor(t, "pwd", func() bool { return strings.Contains(em.text(info.ID), home) })
+}
+
+func TestTerminalOpenUsesTheLinkedFolder(t *testing.T) {
+	b, em := terminalBridge(t)
+	root := initRepo(t, t.TempDir())
+	if _, err := b.OpenWorkspace(root); err != nil {
+		t.Fatal(err)
+	}
+	info, err := b.TerminalOpen("", 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.TerminalWrite(info.ID, "pwd\r")
+	waitFor(t, "pwd", func() bool { return strings.Contains(em.text(info.ID), root) })
+}
+
+func TestTerminalOpenWarnsWhenTheFolderIsMissing(t *testing.T) {
+	b, em := terminalBridge(t)
+	root := initRepo(t, filepath.Join(t.TempDir(), "repo"))
+	if _, err := b.OpenWorkspace(root); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(root); err != nil {
+		t.Fatal(err)
+	}
+	info, err := b.TerminalOpen("", 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "notice", func() bool {
+		return strings.Contains(em.text(info.ID), "The repository folder does not exist; starting in ~")
+	})
+}
+
+func TestTerminalOpenTypesTheCLIOrItsInstallCommand(t *testing.T) {
+	b, em := terminalBridge(t)
+	claude, err := b.TerminalOpen("claude", 80, 24)
+	if err != nil || claude.Title != "Claude Code" || claude.CLI != "claude" {
+		t.Fatalf("claude = %+v, %v", claude, err)
+	}
+	// "claude" is not really installed here, so the shell answers "not found": proof it ran.
+	waitFor(t, "claude ran", func() bool {
+		return strings.Contains(em.text(claude.ID), "claude") && strings.Contains(em.text(claude.ID), "not found")
+	})
+
+	codex, err := b.TerminalOpen("codex", 80, 24)
+	if err != nil || codex.Title != "Codex" {
+		t.Fatalf("codex = %+v, %v", codex, err)
+	}
+	waitFor(t, "install command typed", func() bool { return strings.Contains(em.text(codex.ID), "npm install -g @openai/codex") })
+	time.Sleep(300 * time.Millisecond)
+	if strings.Contains(em.text(codex.ID), "not found") || strings.Contains(em.text(codex.ID), "npm ERR") {
+		t.Fatalf("install command was executed: %q", em.text(codex.ID))
+	}
+}
+
+func TestTerminalErrors(t *testing.T) {
+	b, _ := terminalBridge(t)
+	_, err := b.TerminalOpen("nope", 80, 24)
+	assertCode(t, err, "terminal_failed")
+
+	b.Terminals = termsvc.New(&recorder{}, termsvc.Options{Shell: "/nonexistent/shell"})
+	_, err = b.TerminalOpen("", 80, 24)
+	assertCode(t, err, "terminal_failed")
+	if e := err.Error(); strings.Contains(e, "/nonexistent") {
+		t.Fatalf("error leaks a path: %s", e)
+	}
+}
+
+func TestTerminalListAndClose(t *testing.T) {
+	b, _ := terminalBridge(t)
+	info, err := b.TerminalOpen("", 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := b.TerminalList(); len(l) != 1 || l[0].ID != info.ID {
+		t.Fatalf("list = %+v", l)
+	}
+	b.TerminalClose(info.ID)
+	waitFor(t, "closed", func() bool { return len(b.TerminalList()) == 0 })
+	b.TerminalWrite(info.ID, "x")   // closed session: ignored
+	b.TerminalResize(info.ID, 1, 1) // closed session: ignored
+	b.TerminalClose(info.ID)
+}

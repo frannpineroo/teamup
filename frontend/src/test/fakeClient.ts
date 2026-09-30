@@ -1,6 +1,8 @@
 /** In-memory WorkspaceClient for tests only. Starts empty; tests fill it. */
 import { vi } from 'vitest'
+import { createTerminalRouter } from '../client/terminalEvents'
 import type {
+  AgentClis,
   GitDiffLine,
   GitFile,
   GitFileNode,
@@ -12,6 +14,7 @@ import type {
   Session,
   SnapshotDTO,
   SubscriptionHandlers,
+  TerminalInfo,
   WorkspaceClient,
   WorkspaceFolder,
 } from '../client/types'
@@ -84,6 +87,30 @@ export class FakeClient implements WorkspaceClient {
     clone: vi.fn(async (_url: string, parentDir: string): Promise<WorkspaceFolder> => ({ path: `${parentDir}/app`, state: 'linked', branch: 'main' })),
     branches: vi.fn(async () => ['main']),
     head: vi.fn(async () => 'sha-1'),
+  }
+
+  terminalRouter = createTerminalRouter()
+  terminalClis: AgentClis = {
+    failed: false,
+    clis: [
+      { id: 'claude', name: 'Claude Code', installed: true, installCommand: 'curl -fsSL https://claude.ai/install.sh | bash' },
+      { id: 'codex', name: 'Codex', installed: false, installCommand: 'npm install -g @openai/codex' },
+    ],
+  }
+  private terminalSeq = 0
+  terminal = {
+    supported: vi.fn(async () => true),
+    clis: vi.fn(async (_refresh?: boolean) => this.terminalClis),
+    open: vi.fn(async (cli: string): Promise<TerminalInfo> => {
+      const name = this.terminalClis.clis.find((c) => c.id === cli)?.name
+      return { id: `term-${(this.terminalSeq += 1)}`, cli, title: name ?? 'Shell', active: false }
+    }),
+    write: vi.fn((_id: string, _data: string) => {}),
+    resize: vi.fn((_id: string, _cols: number, _rows: number) => {}),
+    close: vi.fn(async (_id: string) => {}),
+    list: vi.fn(async (): Promise<TerminalInfo[]> => []),
+    onData: (id: string, cb: (b: Uint8Array) => void) => this.terminalRouter.onData(id, cb),
+    onExit: (id: string, cb: (code: number) => void) => this.terminalRouter.onExit(id, cb),
   }
 
   /** Delivers ops as the server would: same ids, with a seq. */

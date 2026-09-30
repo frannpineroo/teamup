@@ -12,7 +12,8 @@ const BridgeFQN = "github.com/frannpineroo/teamup/desktop/internal/bridge.Bridge
 var Methods = []string{"Session", "SignIn", "SignOut", "Snapshot", "Mutate", "PublishPresence",
 	"Typing", "Resume", "GitTree", "GitFile", "GitDiff", "GitStatus", "GitBranches", "GitHead",
 	"OpenWorkspace", "PickWorkspaceFolder", "WorkspaceFolder", "CloneWorkspace", "ListMembers", "ListAgents", "CreateAgent",
-	"CreateInvitation", "AcceptInvitation"}
+	"CreateInvitation", "AcceptInvitation",
+	"TerminalSupported", "AgentCLIs", "TerminalOpen", "TerminalWrite", "TerminalResize", "TerminalClose", "TerminalList"}
 
 // bridgeJS defines what frontend/src/client/bridgeClient.ts expects to find: window.teamup
 // with one function per bound Go method, and window.wails.Events. Wails itself only

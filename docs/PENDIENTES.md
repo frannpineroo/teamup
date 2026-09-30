@@ -67,6 +67,14 @@ Anotados al cerrar la fase 5 (`docs/superpowers/specs/2026-09-28-colaboracion-en
 - [ ] **Transferir y borrar grupos:** hoy si el owner sale nadie puede sacar a otros, y no
       existe `thread.delete`.
 
+Anotados al diseñar la fase 6a (`docs/superpowers/specs/2026-09-29-terminal-agentes-design.md`):
+
+- [ ] **Modelo de agentes viejo:** la tabla `agents` (provider, model y system_prompt
+      cargados a mano), `chat_configs.agent_id`, `agent_runs` y la UI de agentes de hoy
+      (sección Agents de Team, asignar o arrancar agente, notas) chocan con "cada usuario, su
+      CLI". Decidir si se borran o se reemplazan.
+- [ ] **Terminal en Windows:** hace falta ConPTY y comandos de instalación de Windows.
+
 ## 4. Limpieza local (resuelta 2026-09-14)
 
 Se hizo la limpieza que este archivo pedía antes de hacer checkout de la rama:
