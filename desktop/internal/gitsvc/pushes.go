@@ -50,14 +50,16 @@ func (s *Service) Pushes(ctx context.Context, since map[string]Cursor) ([]Push, 
 	if err != nil {
 		return nil, nil, gitFailure("reflog", out, stderr, err, nil)
 	}
-	logs, stderr, err := s.run(ctx, localTimeout, "rev-parse", "--git-path", "logs")
+	// Remote-tracking refs and their reflogs live in the common dir, also from a worktree.
+	common, stderr, err := s.run(ctx, localTimeout, "rev-parse", "--git-common-dir")
 	if err != nil {
-		return nil, nil, gitFailure("reflog", logs, stderr, err, nil)
+		return nil, nil, gitFailure("reflog", common, stderr, err, nil)
 	}
-	logDir := strings.TrimSpace(logs)
+	logDir := strings.TrimSpace(common)
 	if !filepath.IsAbs(logDir) {
 		logDir = filepath.Join(s.root, logDir)
 	}
+	logDir = filepath.Join(logDir, "logs")
 	next := map[string]Cursor{}
 	var all []Push
 	for _, ref := range strings.Fields(out) {

@@ -128,7 +128,7 @@ Afuera:
 vista del reflog de una ref, sea o no un push:
 
 - Lista las refs `refs/remotes/origin/*` sin `origin/HEAD`.
-- Por cada ref lee su archivo de reflog (`<git rev-parse --git-path logs>/<ref>`, un solo
+- Por cada ref lee su archivo de reflog (`<git rev-parse --git-common-dir>/logs/<ref>`, un solo
   proceso para todas las refs; cada
   línea es `<sha viejo> <sha nuevo> <quién> <unix> <tz>\t<mensaje>`). Las entradas nuevas son las que están por encima de la entrada del cursor (mismo
   sha y misma fecha). Si esa entrada ya no está (reflog podado), son las de fecha posterior
