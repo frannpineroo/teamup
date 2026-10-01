@@ -3,6 +3,7 @@ import { client } from '../client'
 import { CliMenu } from '../components/CliMenu'
 import { displayName } from '../lib/names'
 import { terminal } from '../store/terminal'
+import { useWorkOnTask } from '../store/workOnTask'
 import { useWorkspace } from '../store/workspace'
 import { Avatar, Bar, MemberChip, StatusBadge, TestMark } from '../components/ui'
 import type { Task, TaskStatus } from '../types'
@@ -238,6 +239,7 @@ export function TaskDetail({ task }: { task: Task }) {
 function WorkOnThis({ task }: { task: Task }) {
   const [supported, setSupported] = useState(false)
   const [menu, setMenu] = useState(false)
+  const work = useWorkOnTask(task)
   useEffect(() => {
     let live = true
     void client.terminal.supported().then(
@@ -256,20 +258,32 @@ function WorkOnThis({ task }: { task: Task }) {
         type="button"
         aria-haspopup="menu"
         aria-expanded={menu}
+        disabled={work.busy}
         onClick={() => {
           if (!terminal.focusTask(task.id)) setMenu(!menu)
         }}
       >
-        Work on this
+        {work.busy ? 'Preparing…' : 'Work on this'}
       </button>
       {menu && (
         <CliMenu
           onClose={() => setMenu(false)}
           onPick={(cli) => {
             setMenu(false)
-            void terminal.openTab(cli, 80, 24, { id: task.id, seq: task.seq })
+            void work.start(cli)
           }}
         />
+      )}
+      {work.error && (
+        <span className="work-error" role="alert">
+          <span>{work.error.message}</span>
+          <button className="btn" type="button" onClick={() => void work.openAnyway()}>
+            Open anyway
+          </button>
+          <button className="btn" type="button" onClick={work.dismiss}>
+            Cancel
+          </button>
+        </span>
       )}
     </span>
   )
