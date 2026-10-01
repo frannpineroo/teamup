@@ -128,22 +128,21 @@ Afuera:
 vista del reflog de una ref, sea o no un push:
 
 - Lista las refs `refs/remotes/origin/*` sin `origin/HEAD`.
-- Por cada ref lee su reflog
-  (`git reflog show --date=unix --format=%H%x09%gd%x09%gs <ref>`, de la más nueva a la más
-  vieja). Las entradas nuevas son las que están por encima de la entrada del cursor (mismo
+- Por cada ref lee su archivo de reflog (ruta de `git rev-parse --git-path logs/<ref>`; cada
+  línea es `<sha viejo> <sha nuevo> <quién> <unix> <tz>\t<mensaje>`). Las entradas nuevas son las que están por encima de la entrada del cursor (mismo
   sha y misma fecha). Si esa entrada ya no está (reflog podado), son las de fecha posterior
   a `since[ref].At`. Git anota varios push en el mismo segundo con la misma fecha: por eso
   el cursor es una entrada y no solo una fecha.
 - De las entradas nuevas se queda con las de mensaje `update by push`.
-- El sha anterior de una entrada es el de la entrada siguiente del mismo reflog.
-- Para cada push:
-  - sin sha anterior: `newBranch: true`, `commits: 0`;
+- Para cada push, con el sha viejo de su línea:
+  - sha viejo en ceros: `newBranch: true`, `commits: 0`;
   - si `git merge-base --is-ancestor <viejo> <nuevo>` falla: `forced: true`, `commits: 0`;
   - si no: `commits` = `git rev-list --count <viejo>..<nuevo>`.
 - Devuelve también el nuevo cursor por ref: la entrada más nueva de cada reflog, haya
   emitido o no.
-- Una ref cuyo reflog no existe (por ejemplo `core.logAllRefUpdates` desactivado) no emite y
-  no es error.
+- Una ref cuyo reflog no existe (por ejemplo `core.logAllRefUpdates` desactivado, o una
+  clone recién hecha) recibe un cursor vacío y no es error. Sin ningún cursor es el punto de
+  partida; si hay cursores, una ref sin cursor apareció después y todos sus push cuentan.
 - `Push { Branch, HeadSHA string; Commits int; Forced, NewBranch bool; At time.Time }`.
   `Branch` es el nombre sin `origin/`.
 
