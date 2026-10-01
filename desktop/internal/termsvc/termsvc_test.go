@@ -270,3 +270,15 @@ func TestCloseGivesTheForegroundProgramItsGracePeriod(t *testing.T) {
 		return err == nil
 	})
 }
+
+func TestOpenKeepsTheTask(t *testing.T) {
+	s := service(t, newSink(), termsvc.Options{})
+	info := open(t, s, termsvc.OpenOptions{CLI: "claude", Title: "#12 · Claude Code", TaskID: "task-12"})
+	if info.TaskID != "task-12" {
+		t.Fatalf("info = %+v", info)
+	}
+	list := s.List()
+	if len(list) != 1 || list[0].TaskID != "task-12" || list[0].Title != "#12 · Claude Code" {
+		t.Fatalf("list = %+v", list)
+	}
+}

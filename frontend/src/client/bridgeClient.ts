@@ -70,7 +70,7 @@ type BridgeApi = {
   AcceptInvitation(token: string): Promise<{ org: Org; role: OrgRole }>
   TerminalSupported(): Promise<boolean>
   AgentCLIs(refresh: boolean): Promise<AgentClis>
-  TerminalOpen(cli: string, cols: number, rows: number): Promise<TerminalInfo>
+  TerminalOpen(cli: string, taskId: string, taskSeq: number, cols: number, rows: number): Promise<TerminalInfo>
   TerminalWrite(id: string, data: string): Promise<void>
   TerminalResize(id: string, cols: number, rows: number): Promise<void>
   TerminalClose(id: string): Promise<void>
@@ -260,9 +260,9 @@ export class BridgeClient implements WorkspaceClient {
   readonly terminal: TerminalPort = {
     supported: () => viaBridge(this.api.TerminalSupported()),
     clis: (refresh = false) => viaBridge(this.api.AgentCLIs(refresh)),
-    open: (cli, cols, rows) => {
+    open: (cli, cols, rows, task) => {
       this.listenTerminal()
-      return viaBridge(this.api.TerminalOpen(cli, cols, rows))
+      return viaBridge(this.api.TerminalOpen(cli, task?.id ?? '', task?.seq ?? 0, cols, rows))
     },
     write: (id, data) => void this.api.TerminalWrite(id, data).catch(() => {}),
     resize: (id, cols, rows) => void this.api.TerminalResize(id, cols, rows).catch(() => {}),

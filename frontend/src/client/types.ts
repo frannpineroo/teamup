@@ -170,7 +170,9 @@ export type GitPort = {
 /** An agent CLI from the desktop's catalog, and whether this machine has it. */
 export type AgentCli = { id: string; name: string; installed: boolean; installCommand: string }
 export type AgentClis = { clis: AgentCli[]; failed: boolean }
-export type TerminalInfo = { id: string; cli: string; title: string; active: boolean }
+export type TerminalInfo = { id: string; cli: string; title: string; active: boolean; taskId?: string }
+/** The task a terminal tab is opened for: its owner shows as working on it while it lives. */
+export type TerminalTask = { id: string; seq: number }
 
 /**
  * The embedded terminal. Desktop only; sessions never leave the device. `cli` is a catalog
@@ -179,7 +181,7 @@ export type TerminalInfo = { id: string; cli: string; title: string; active: boo
 export type TerminalPort = {
   supported(): Promise<boolean>
   clis(refresh?: boolean): Promise<AgentClis>
-  open(cli: string, cols: number, rows: number): Promise<TerminalInfo>
+  open(cli: string, cols: number, rows: number, task?: TerminalTask): Promise<TerminalInfo>
   write(id: string, data: string): void
   resize(id: string, cols: number, rows: number): void
   close(id: string): Promise<void>

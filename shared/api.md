@@ -369,12 +369,12 @@ The embedded terminal is desktop only too:
 ```ts
 type AgentCli = { id: string; name: string; installed: boolean; installCommand: string }
 type AgentClis = { clis: AgentCli[]; failed: boolean }
-type TerminalInfo = { id: string; cli: string; title: string; active: boolean }
+type TerminalInfo = { id: string; cli: string; title: string; active: boolean; taskId?: string }
 
 interface TerminalPort {
   supported(): Promise<boolean>                  // false on Windows
   clis(refresh?: boolean): Promise<AgentClis>    // detected once per app run; refresh detects again
-  open(cli: string, cols: number, rows: number): Promise<TerminalInfo>
+  open(cli: string, cols: number, rows: number, task?: { id: string; seq: number }): Promise<TerminalInfo>
   write(id: string, data: string): void
   resize(id: string, cols: number, rows: number): void
   close(id: string): Promise<void>
@@ -392,6 +392,12 @@ one that is not installed it types the install command without Enter, so nothing
 installed unless the person runs it. Output arrives as the Wails events `terminal:data`
 `{ id, data }` (base64) and `terminal:exit` `{ id, code }`. Bridge error codes:
 `terminal_failed`, `terminal_unsupported`.
+
+A tab opened with a task carries its `taskId` (also in `list()`) and is titled
+`#<seq> · <CLI>` (`#<seq>` for a plain shell). While such a tab is alive, the desktop
+publishes presence `working` with that `currentTaskId` and `activity`
+`Working on #<seq> with <CLI>` (`Working on #<seq>` for a shell). When a tab ends, the
+desktop reads the clone's reflog for new pushes (see `git.push`).
 
 The org calls map one to one to `GET /v1/orgs/{orgId}/members`, `GET`/`POST
 /v1/orgs/{orgId}/agents`, `POST /v1/orgs/{orgId}/invitations` and `POST
