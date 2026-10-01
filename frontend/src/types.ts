@@ -108,6 +108,7 @@ export type PullRequest = {
 
 export type Task = {
   id: string
+  seq: number
   title: string
   description: string
   status: TaskStatus

@@ -1,5 +1,10 @@
+import { useEffect, useState } from 'react'
+import { client } from '../client'
+import { CliMenu } from '../components/CliMenu'
+import { displayName } from '../lib/names'
+import { terminal } from '../store/terminal'
 import { useWorkspace } from '../store/workspace'
-import { Bar, MemberChip, StatusBadge, TestMark } from '../components/ui'
+import { Avatar, Bar, MemberChip, StatusBadge, TestMark } from '../components/ui'
 import type { Task, TaskStatus } from '../types'
 
 const NEXT: TaskStatus[] = ['backlog', 'in_progress', 'review', 'completed']
@@ -50,6 +55,7 @@ export function TaskDetail({ task }: { task: Task }) {
                 }
               }}
             />
+            <WorkOnThis task={task} />
             {task.pr && (
               <button className="pill" type="button" onClick={() => openPr(task.pr!.number)}>
                 PR #{task.pr.number}
@@ -64,6 +70,8 @@ export function TaskDetail({ task }: { task: Task }) {
           </div>
         </div>
       </div>
+
+      <WorkingOnThis taskId={task.id} />
 
       <section className="block">
         <h2>What’s going on</h2>
@@ -222,5 +230,67 @@ export function TaskDetail({ task }: { task: Task }) {
       </section>
 
     </div>
+  )
+}
+
+/** Opens a terminal tab for this task with the picked CLI, or brings up the one that is
+ * already open. Its owner shows as working on the task while that tab lives. */
+function WorkOnThis({ task }: { task: Task }) {
+  const [supported, setSupported] = useState(false)
+  const [menu, setMenu] = useState(false)
+  useEffect(() => {
+    let live = true
+    void client.terminal.supported().then(
+      (ok) => live && setSupported(ok),
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [])
+  if (!supported) return null
+  return (
+    <span className="work-on-this">
+      <button
+        className="pill"
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={menu}
+        onClick={() => {
+          if (!terminal.focusTask(task.id)) setMenu(!menu)
+        }}
+      >
+        Work on this
+      </button>
+      {menu && (
+        <CliMenu
+          onClose={() => setMenu(false)}
+          onPick={(cli) => {
+            setMenu(false)
+            void terminal.openTab(cli, 80, 24, { id: task.id, seq: task.seq })
+          }}
+        />
+      )}
+    </span>
+  )
+}
+
+/** Teammates (and the viewer) whose presence says they work on this task right now. */
+function WorkingOnThis({ taskId }: { taskId: string }) {
+  const { workspace } = useWorkspace()
+  const working = workspace.members.filter((m) => m.state === 'working' && m.currentTaskId === taskId)
+  if (working.length === 0) return null
+  return (
+    <section className="block working-on-this">
+      {working.map((m) => {
+        const cli = m.activity.split(' with ')[1]
+        return (
+          <div key={m.id} className="working-row">
+            <Avatar member={m} />
+            <span>{`${displayName(m)} is working on this${cli ? ` with ${cli}` : ''}`}</span>
+          </div>
+        )
+      })}
+    </section>
   )
 }
