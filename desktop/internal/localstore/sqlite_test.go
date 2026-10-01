@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/frannpineroo/teamup/desktop/internal/localstore"
 )
@@ -200,5 +201,49 @@ func TestMigrationAddsWorkspaceFolders(t *testing.T) {
 	must(t, s.Close())
 	if p, ok, _ := open(t, path).WorkspaceFolder(ctx, "ws"); !ok || p != "/code/app-2" {
 		t.Fatalf("folder after reopen = %q %v", p, ok)
+	}
+}
+
+func TestPushCursors(t *testing.T) {
+	st := open(t, filepath.Join(t.TempDir(), "teamup.db"))
+	got, err := st.PushCursors(ctx, "ws")
+	if err != nil || len(got) != 0 {
+		t.Fatalf("empty = %v, %v", got, err)
+	}
+	at := time.Unix(1790000000, 0).UTC()
+	want := map[string]localstore.PushCursor{
+		"refs/remotes/origin/main": {SHA: "aaa", At: at},
+		"refs/remotes/origin/feat": {SHA: "bbb", At: at.Add(time.Second)},
+		"refs/remotes/origin/new":  {},
+	}
+	if err := st.SavePushCursors(ctx, "ws", want); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SavePushCursors(ctx, "ws", map[string]localstore.PushCursor{"refs/remotes/origin/main": {SHA: "ccc", At: at}}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = st.PushCursors(ctx, "ws")
+	if got["refs/remotes/origin/main"].SHA != "ccc" || !got["refs/remotes/origin/feat"].At.Equal(at.Add(time.Second)) || len(got) != 3 {
+		t.Fatalf("got %v", got)
+	}
+	if empty := got["refs/remotes/origin/new"]; empty.SHA != "" || !empty.At.IsZero() {
+		t.Fatalf("an empty cursor must stay empty: %+v", empty)
+	}
+	if other, _ := st.PushCursors(ctx, "ws2"); len(other) != 0 {
+		t.Fatalf("ws2 = %v", other)
+	}
+	if err := st.SetWorkspaceFolder(ctx, "ws", "/a"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SavePushCursors(ctx, "ws", want); err != nil {
+		t.Fatal(err)
+	}
+	_ = st.SetWorkspaceFolder(ctx, "ws", "/a")
+	if kept, _ := st.PushCursors(ctx, "ws"); len(kept) != 3 {
+		t.Fatalf("same folder must keep cursors: %v", kept)
+	}
+	_ = st.SetWorkspaceFolder(ctx, "ws", "/b")
+	if gone, _ := st.PushCursors(ctx, "ws"); len(gone) != 0 {
+		t.Fatalf("new folder must drop cursors: %v", gone)
 	}
 }

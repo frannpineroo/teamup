@@ -93,7 +93,7 @@ go run ./cmd/teamup                 # needs the server on TEAMUP_SERVER_URL
 go test ./...
 ```
 
-- Local data lives in `<UserConfigDir>/teamup/teamup.db` (SQLite: snapshot, oplog tail, outbox).
+- Local data lives in `<UserConfigDir>/teamup/teamup.db` (SQLite: snapshot, oplog tail, outbox, push cursors).
 - The refresh token lives only in the OS keychain, under service `teamup` (account = server
   base URL); the access token is kept in memory.
 

@@ -172,6 +172,21 @@ The clone path is per device, never a workspace property.
 Primary key `(device_id, workspace_id)`. Lives in the **local SQLite only**; the server
 does not need to know where a user keeps their checkout.
 
+### `push_cursor`
+
+The newest reflog entry the desktop has read for each remote-tracking ref of a workspace's
+linked clone, so each push becomes one `git.push` op (phase 6c).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `workspace_id` | text not null | |
+| `ref` | text not null | e.g. `refs/remotes/origin/main` |
+| `last_sha` | text not null | sha of that entry; empty when the ref had no reflog |
+| `last_at` | text not null | its reflog time, RFC 3339, second precision |
+
+Primary key `(workspace_id, ref)`. Lives in the **local SQLite only**. Linking another folder
+to the workspace deletes its rows; with no rows, the next read only records a baseline.
+
 ### `integrations`
 
 | Column | Type | Notes |
