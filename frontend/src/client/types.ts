@@ -172,7 +172,7 @@ export type AgentCli = { id: string; name: string; installed: boolean; installCo
 export type AgentClis = { clis: AgentCli[]; failed: boolean }
 export type TerminalInfo = { id: string; cli: string; title: string; active: boolean; taskId?: string }
 /** The task a terminal tab is opened for: its owner shows as working on it while it lives. */
-export type TerminalTask = { id: string; seq: number }
+export type TerminalTask = { id: string; seq: number; prompt?: string }
 
 /**
  * The embedded terminal. Desktop only; sessions never leave the device. `cli` is a catalog

@@ -34,7 +34,7 @@ este documento no las reemplaza, solo secuencia el trabajo sobre ellas.
 | — | Endurecimiento (OAuth real e2e, rate limit, limpieza de sesiones, invitaciones por email) | ⬜ No empezada | — |
 | 9 | Vista en vivo del modelo de datos | 📝 Planeada | ver "Fases planeadas" |
 | 10 | Configuración de la app (workspaces, invitaciones, grupos) | 📝 Planeada | ver "Fases planeadas" |
-| 11 | Contexto de tarea para el agente ("Trabajar en esto") | 📝 Planeada | ver "Fases planeadas" |
+| 11 | Contexto de tarea para el agente ("Trabajar en esto") | ✅ Hecha | `fase-11-contexto-agente`, ver `docs/superpowers/specs/2026-10-01-contexto-de-tarea-design.md` |
 | 12 | Revisión de código dentro de teamup | 📝 Planeada | ver "Fases planeadas" |
 | 13 | Notificaciones y bandeja | 📝 Planeada | ver "Fases planeadas" |
 | 14 | Búsqueda global | 📝 Planeada | ver "Fases planeadas" |
@@ -213,8 +213,9 @@ workspace, y administrar grupos (transferir dueño, borrar).
 ### Fase 11 — Contexto de tarea para el agente
 Desde una tarea, "Trabajar en esto": crea la rama (6b), abre la terminal con la CLI elegida
 (6a) pasándole la descripción, el checklist y el hilo de la tarea, y marca la presencia (6c).
-El botón **Work on this** ya existe (6c) y marca la presencia: falta crear la rama y pasarle
-el contexto a la CLI.
+✅ Hecha. Work on this cambia a la rama de la tarea (o crea `task-N-<slug>` y la guarda en la
+tarea) y arranca la CLI con un prompt con título, descripción, checklist y los últimos 20
+mensajes del hilo.
 
 ### Fase 12 — Revisión de código
 Ver el diff de una PR o rama, comentar por línea y aprobar o pedir cambios, sobre

@@ -110,3 +110,13 @@ func TestDetectCachesUntilRefresh(t *testing.T) {
 		t.Fatalf("shell ran %d times, want 2", n)
 	}
 }
+
+func TestPromptFlags(t *testing.T) {
+	want := map[string]string{"claude": "", "codex": "", "cursor": "", "gemini": "-i", "opencode": "--prompt"}
+	for id, flag := range want {
+		c, ok := agentcli.Find(id)
+		if !ok || c.PromptFlag != flag {
+			t.Fatalf("%s: flag = %q, want %q", id, c.PromptFlag, flag)
+		}
+	}
+}

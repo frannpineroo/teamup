@@ -35,9 +35,11 @@ describe('BridgeClient.terminal', () => {
     // Output before open resolves is held for the view.
     listeners['terminal:data']({ data: { id: 't1', data: btoa('prompt$ ') } })
     const info = await client.terminal.open('claude', 80, 24)
-    expect(api.TerminalOpen).toHaveBeenCalledWith('claude', '', 0, 80, 24)
+    expect(api.TerminalOpen).toHaveBeenCalledWith('claude', '', 0, '', 80, 24)
     await client.terminal.open('claude', 80, 24, { id: 'task-12', seq: 12 })
-    expect(api.TerminalOpen).toHaveBeenLastCalledWith('claude', 'task-12', 12, 80, 24)
+    expect(api.TerminalOpen).toHaveBeenLastCalledWith('claude', 'task-12', 12, '', 80, 24)
+    await client.terminal.open('claude', 80, 24, { id: 'task-12', seq: 12, prompt: 'P' })
+    expect(api.TerminalOpen).toHaveBeenLastCalledWith('claude', 'task-12', 12, 'P', 80, 24)
     const got: string[] = []
     client.terminal.onData(info.id, (b) => got.push(new TextDecoder().decode(b)))
     listeners['terminal:data']({ data: { id: 't2', data: btoa('other') } })

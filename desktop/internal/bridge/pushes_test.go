@@ -146,7 +146,7 @@ func TestPushScanWhenATerminalEnds(t *testing.T) {
 	_ = b.Resume("ws", 0)
 	_, _ = b.GitSync() // baseline
 	time.Sleep(100 * time.Millisecond)
-	info, err := b.TerminalOpen("", "", 0, 80, 24)
+	info, err := b.TerminalOpen("", "", 0, "", 80, 24)
 	if err != nil {
 		t.Fatal(err)
 	}

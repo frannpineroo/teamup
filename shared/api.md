@@ -374,7 +374,7 @@ type TerminalInfo = { id: string; cli: string; title: string; active: boolean; t
 interface TerminalPort {
   supported(): Promise<boolean>                  // false on Windows
   clis(refresh?: boolean): Promise<AgentClis>    // detected once per app run; refresh detects again
-  open(cli: string, cols: number, rows: number, task?: { id: string; seq: number }): Promise<TerminalInfo>
+  open(cli: string, cols: number, rows: number, task?: { id: string; seq: number; prompt?: string }): Promise<TerminalInfo>
   write(id: string, data: string): void
   resize(id: string, cols: number, rows: number): void
   close(id: string): Promise<void>
@@ -398,6 +398,15 @@ A tab opened with a task carries its `taskId` (also in `list()`) and is titled
 publishes presence `working` with that `currentTaskId` and `activity`
 `Working on #<seq> with <CLI>` (`Working on #<seq>` for a shell). When a tab ends, the
 desktop reads the clone's reflog for new pushes (see `git.push`).
+
+With a `prompt`, the desktop writes it to `<UserConfigDir>/teamup/context/<taskId>.md`
+(folder `0700`, file `0600`, deleted when the tab ends; `taskId` must match
+`[A-Za-z0-9_-]+`) and starts an installed CLI with `"$(cat '<path>')"` as its initial
+prompt (`-i` for Gemini CLI, `--prompt` for opencode, a positional argument otherwise). For a
+CLI that is not installed, or a plain shell, the tab shows `Task context: <path>` instead.
+If the file cannot be written the CLI starts without a prompt and the tab says so. A prompt
+starting with `-` is stored with a leading space, so it never reads as an option. Files left
+by a quit or a crash are deleted when the app starts and when it shuts down.
 
 The org calls map one to one to `GET /v1/orgs/{orgId}/members`, `GET`/`POST
 /v1/orgs/{orgId}/agents`, `POST /v1/orgs/{orgId}/invitations` and `POST
