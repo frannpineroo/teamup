@@ -152,6 +152,8 @@ vista del reflog de una ref, sea o no un push:
 - Tabla nueva en el SQLite local (migración nueva de `localstore`):
   `push_cursor (workspace_id text not null, ref text not null, last_sha text not null, last_at text not null, primary key (workspace_id, ref))`.
 - Sin filas para el workspace: la lectura guarda los cursores devueltos y no emite nada.
+  Siempre guarda además una fila con `ref` vacía que marca el punto de partida como tomado:
+  así una clone sin refs de `origin` todavía (un repo nuevo) reporta su primer publish.
 - Al vincular otra carpeta al workspace se borran sus filas: la nueva clone toma su propio
   punto de partida.
 - El cursor avanza recién después de encolar los ops del push.
@@ -173,8 +175,8 @@ vista del reflog de una ref, sea o no un push:
 En el bridge, de a una por vez (un mutex: una lectura espera a la que está corriendo, así
 ningún push queda para la próxima):
 
-- dentro de `GitSync` (el frontend lo llama al volver el foco y después de cada acción de
-  git);
+- dentro de `GitStatus` (el frontend lo llama al volver el foco, en cualquier vista);
+- dentro de `GitSync` (lo llama Project al abrirse y después de cada acción de git);
 - después de un `GitPush` exitoso;
 - cuando termina una pestaña de terminal.
 
@@ -188,9 +190,8 @@ Solo con la carpeta vinculada y una sesión activa.
   `commits >= 0`. Si no, `invalid`.
 - Apply: nada que guardar fuera del oplog; el op queda en el oplog y deriva un evento.
 - Visibilidad: lo ven todos los miembros del workspace, como los ops de tareas.
-- Si para el evento hace falta buscar tareas por rama, `store.Tx` suma
-  `TasksByBranch(ctx, workspaceID, branch) ([]domain.Task, error)` en memstore y pgstore,
-  con casos en `storetest`. Si ya hay un método que sirva, se reusa.
+- Para el evento, `store.Tx` suma `TaskIDsByBranch(ctx, branch) ([]string, error)` (tareas
+  del workspace de la transacción) en memstore y pgstore, con casos en `storetest`.
 
 ## Evento
 
@@ -217,8 +218,9 @@ muestra cuando tiene `taskId`.
 - El shell de la pestaña termina y la pestaña queda abierta mostrando la salida: deja de
   contar (`exited` no es `null`).
 - Se sale de la CLI pero el shell sigue: la pestaña sigue contando hasta que se cierra.
-- Recargar el frontend con pestañas vivas: `list()` devuelve el `taskId` y la presencia se
-  recupera.
+- Recargar el frontend con pestañas vivas: el desktop devuelve el `taskId` en `list()`, pero
+  el frontend no reconstruye pestañas desde `list()` (ya pasaba en la 6a): la presencia vuelve
+  a la normal hasta que se reabre la pestaña.
 - Push de una rama local con otro nombre en el remoto: cuenta la rama remota.
 - Varios push seguidos antes de leer: un op por entrada del reflog, en orden.
 - El mismo push leído dos veces (por ejemplo, el cursor no llegó a avanzar): mismo id, el

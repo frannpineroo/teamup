@@ -185,7 +185,9 @@ linked clone, so each push becomes one `git.push` op (phase 6c).
 | `last_at` | text not null | its reflog time, RFC 3339, second precision |
 
 Primary key `(workspace_id, ref)`. Lives in the **local SQLite only**. Linking another folder
-to the workspace deletes its rows; with no rows, the next read only records a baseline.
+to the workspace deletes its rows; with no rows, the next read only records a baseline. Every
+read also stores a row with an empty `ref`, which marks the baseline as taken even when the
+clone has no remote refs yet.
 
 ### `integrations`
 

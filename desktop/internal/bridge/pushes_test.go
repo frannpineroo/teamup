@@ -154,3 +154,42 @@ func TestPushScanWhenATerminalEnds(t *testing.T) {
 	b.TerminalWrite(info.ID, "exit\r")
 	waitPushes(t, srv.AcceptedIDs, 1)
 }
+
+// The frontend calls GitStatus on every window focus, in any view; GitSync only runs while
+// Project is open. A push must be read either way.
+func TestPushScanOnGitStatus(t *testing.T) {
+	b, srv, mine := linkedCloneWithServer(t)
+	_ = b.Resume("ws", 0)
+	if _, err := b.GitStatus(); err != nil { // baseline
+		t.Fatal(err)
+	}
+	commitAndPush(t, mine, "s.txt")
+	if _, err := b.GitStatus(); err != nil {
+		t.Fatal(err)
+	}
+	waitPushes(t, srv.AcceptedIDs, 1)
+}
+
+// A brand-new repository has no origin refs at the first read; its first publish must
+// still count instead of being taken as the baseline.
+func TestPushScanFirstPublishOfAnEmptyRemote(t *testing.T) {
+	isolateGit(t)
+	root := t.TempDir()
+	origin := filepath.Join(root, "origin.git")
+	sh(t, root, "init", "--bare", "-b", "main", origin)
+	mine := filepath.Join(root, "mine")
+	sh(t, root, "clone", origin, mine)
+	srv := fakeserver.New(t)
+	b, _ := signedInBridge(t, srv, &auth.MemKeychain{})
+	if _, err := b.Snapshot("ws"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.OpenWorkspace(mine); err != nil {
+		t.Fatal(err)
+	}
+	_ = b.Resume("ws", 0)
+	_, _ = b.GitStatus() // baseline: no origin refs yet
+	commitAndPush(t, mine, "first.txt", "-u", "origin", "main")
+	_, _ = b.GitStatus()
+	waitPushes(t, srv.AcceptedIDs, 1)
+}

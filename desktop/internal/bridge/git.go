@@ -242,10 +242,16 @@ func (b *Bridge) GitDiff(path, from, to string) (json.RawMessage, error) {
 	})
 }
 
+// GitStatus also reads new pushes: the frontend calls it on every window focus, in any
+// view, while GitSync only runs with Project open.
 func (b *Bridge) GitStatus() (json.RawMessage, error) {
-	return read(b, func(ctx context.Context, s *gitsvc.Service) (json.RawMessage, error) {
+	out, err := read(b, func(ctx context.Context, s *gitsvc.Service) (json.RawMessage, error) {
 		return marshal(s.Status(ctx))
 	})
+	if err == nil {
+		b.scanPushes()
+	}
+	return out, err
 }
 
 func (b *Bridge) GitBranches() ([]string, error) {

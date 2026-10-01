@@ -59,7 +59,9 @@ func (b *Bridge) scanPushes() {
 			return
 		}
 	}
-	save := make(map[string]localstore.PushCursor, len(next))
+	// The "" row marks the baseline as taken, so a clone with no origin refs yet (a new
+	// repository) still reports its first publish. Pushes never sees a ref named "".
+	save := map[string]localstore.PushCursor{"": {}}
 	for ref, c := range next {
 		save[ref] = localstore.PushCursor{SHA: c.SHA, At: c.At}
 	}
