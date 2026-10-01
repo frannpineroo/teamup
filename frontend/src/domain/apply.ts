@@ -116,6 +116,16 @@ export function deriveEvent(entities: Entities, op: AnyOp): WorkEvent | null {
         filePath: null,
       }
     }
+    case 'git.push': {
+      const payload = op.payload as Op<'git.push'>['payload']
+      const onBranch = Object.values(entities.tasks).filter((t) => t.branch === payload.branch)
+      const text = payload.newBranch
+        ? `published branch ${payload.branch}`
+        : payload.forced
+          ? `force-pushed to ${payload.branch}`
+          : `pushed ${payload.commits} ${payload.commits === 1 ? 'commit' : 'commits'} to ${payload.branch}`
+      return { ...base, verb: 'git.pushed', text, taskId: onBranch.length === 1 ? onBranch[0].id : null, filePath: null }
+    }
     // Conversation is not work narration; the activity feed stays about the project.
     default:
       return null
@@ -504,6 +514,9 @@ export function applyOp(entities: Entities, op: AnyOp): Entities {
       break
     case 'review.decide':
       next = applyReviewDecide(next, op as Op<'review.decide'>)
+      break
+    case 'git.push':
+      // A push changes no entity; it only narrates.
       break
     default:
       // Agent-run ops are accepted by the schema but have no UI surface until phase 6.

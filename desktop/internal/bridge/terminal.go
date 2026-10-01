@@ -3,6 +3,7 @@ package bridge
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 
 	"github.com/frannpineroo/teamup/desktop/internal/agentcli"
@@ -26,14 +27,16 @@ func (b *Bridge) AgentCLIs(refresh bool) agentcli.Result {
 
 // TerminalOpen starts a shell in the active workspace's clone (or ~). With a cli id it
 // types that CLI's binary and Enter when it is installed, or only its install command
-// when it is not: teamup never runs an install on its own.
-func (b *Bridge) TerminalOpen(cli string, cols, rows int) (termsvc.Info, error) {
+// when it is not: teamup never runs an install on its own. With a task, the tab belongs to
+// it: the frontend shows its owner as working on that task while the tab lives.
+func (b *Bridge) TerminalOpen(cli, taskID string, taskSeq, cols, rows int) (termsvc.Info, error) {
 	if !b.Terminals.Supported() {
 		return termsvc.Info{}, errTerminalUnsupported
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
-	opts := termsvc.OpenOptions{CLI: cli, Title: "Shell", Cols: cols, Rows: rows}
+	// A tab may push (an agent often does): read the reflog when it ends.
+	opts := termsvc.OpenOptions{CLI: cli, Title: "Shell", TaskID: taskID, Cols: cols, Rows: rows, OnExit: b.scanPushes}
 	if cli != "" {
 		c, ok := agentcli.Find(cli)
 		if !ok {
@@ -45,6 +48,13 @@ func (b *Bridge) TerminalOpen(cli string, cols, rows int) (termsvc.Info, error) 
 			if s.ID == cli && s.Installed {
 				opts.Input = c.Binary + "\r"
 			}
+		}
+	}
+	if taskID != "" {
+		if cli == "" {
+			opts.Title = fmt.Sprintf("#%d", taskSeq)
+		} else {
+			opts.Title = fmt.Sprintf("#%d · %s", taskSeq, opts.Title)
 		}
 	}
 	opts.Dir, opts.Notice = b.terminalDir(ctx)

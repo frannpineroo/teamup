@@ -17,6 +17,7 @@ import type {
   SnapshotDTO,
   SubscriptionHandlers,
   TerminalInfo,
+  TerminalTask,
   WorkspaceClient,
   WorkspaceFolder,
 } from '../client/types'
@@ -115,9 +116,11 @@ export class FakeClient implements WorkspaceClient {
   terminal = {
     supported: vi.fn(async () => true),
     clis: vi.fn(async (_refresh?: boolean) => this.terminalClis),
-    open: vi.fn(async (cli: string): Promise<TerminalInfo> => {
+    open: vi.fn(async (cli: string, _cols?: number, _rows?: number, task?: TerminalTask): Promise<TerminalInfo> => {
       const name = this.terminalClis.clis.find((c) => c.id === cli)?.name
-      return { id: `term-${(this.terminalSeq += 1)}`, cli, title: name ?? 'Shell', active: false }
+      // Same titles as the bridge: "#12 · Claude Code", or "#12" for a plain shell.
+      const title = task ? (name ? `#${task.seq} · ${name}` : `#${task.seq}`) : (name ?? 'Shell')
+      return { id: `term-${(this.terminalSeq += 1)}`, cli, title, active: false, ...(task ? { taskId: task.id } : {}) }
     }),
     write: vi.fn((_id: string, _data: string) => {}),
     resize: vi.fn((_id: string, _cols: number, _rows: number) => {}),

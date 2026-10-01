@@ -164,8 +164,14 @@ func writeGit(b *Bridge, fn func(context.Context, *gitsvc.Service) error) error 
 	return err
 }
 
+// GitSync also reads new pushes: the frontend calls it when the window regains focus and
+// after every git action, which is when a push made elsewhere becomes visible.
 func (b *Bridge) GitSync() (gitsvc.SyncState, error) {
-	return read(b, func(ctx context.Context, s *gitsvc.Service) (gitsvc.SyncState, error) { return s.Sync(ctx) })
+	st, err := read(b, func(ctx context.Context, s *gitsvc.Service) (gitsvc.SyncState, error) { return s.Sync(ctx) })
+	if err == nil {
+		b.scanPushes()
+	}
+	return st, err
 }
 
 func (b *Bridge) GitAllBranches() ([]gitsvc.BranchRef, error) {
@@ -181,7 +187,11 @@ func (b *Bridge) GitPull() error {
 }
 
 func (b *Bridge) GitPush() error {
-	return writeGit(b, func(ctx context.Context, s *gitsvc.Service) error { return s.Push(ctx) })
+	err := writeGit(b, func(ctx context.Context, s *gitsvc.Service) error { return s.Push(ctx) })
+	if err == nil {
+		b.scanPushes()
+	}
+	return err
 }
 
 func (b *Bridge) GitCommit(pathsJSON, message string) error {
@@ -232,10 +242,16 @@ func (b *Bridge) GitDiff(path, from, to string) (json.RawMessage, error) {
 	})
 }
 
+// GitStatus also reads new pushes: the frontend calls it on every window focus, in any
+// view, while GitSync only runs with Project open.
 func (b *Bridge) GitStatus() (json.RawMessage, error) {
-	return read(b, func(ctx context.Context, s *gitsvc.Service) (json.RawMessage, error) {
+	out, err := read(b, func(ctx context.Context, s *gitsvc.Service) (json.RawMessage, error) {
 		return marshal(s.Status(ctx))
 	})
+	if err == nil {
+		b.scanPushes()
+	}
+	return out, err
 }
 
 func (b *Bridge) GitBranches() ([]string, error) {

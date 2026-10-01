@@ -13,7 +13,16 @@ export function Avatar({ member, large }: { member: Member; large?: boolean }) {
 export function Presence({ member }: { member: Member }) {
   const live = member.state === 'active' || member.state === 'working' || member.state === 'review'
   const away = member.state === 'away' || member.state === 'paused'
-  const cls = member.kind === 'agent' ? 'dot agent' : live ? 'dot live' : away ? 'dot away' : 'dot'
+  const cls =
+    member.kind === 'agent'
+      ? 'dot agent'
+      : member.state === 'working'
+        ? 'dot live working'
+        : live
+          ? 'dot live'
+          : away
+            ? 'dot away'
+            : 'dot'
   return <i className={cls} role="img" aria-label={member.state} />
 }
 

@@ -20,7 +20,7 @@ describe('terminal store', () => {
 
   it('opening a tab adds it, selects it and opens the panel', async () => {
     await mod.terminal.openTab('claude', 100, 30)
-    expect(client.terminal.open).toHaveBeenCalledWith('claude', 100, 30)
+    expect(client.terminal.open).toHaveBeenCalledWith('claude', 100, 30, undefined)
     const s = mod.terminal.getState()
     expect(s.tabs).toHaveLength(1)
     expect(s.tabs[0]).toMatchObject({ cli: 'claude', title: 'Claude Code', exited: null })
@@ -67,5 +67,31 @@ describe('terminal store', () => {
     expect(mod.terminal.getState().height).toBe(120)
     mod.terminal.setHeight(333)
     expect(localStorage.getItem('teamup.terminalHeight')).toBe('333')
+  })
+
+  it('openTab passes the task and keeps taskId on the tab', async () => {
+    await mod.terminal.openTab('claude', 80, 24, { id: 'task-12', seq: 12 })
+    expect(client.terminal.open).toHaveBeenLastCalledWith('claude', 80, 24, { id: 'task-12', seq: 12 })
+    expect(mod.terminal.getState().tabs.at(-1)).toMatchObject({ taskId: 'task-12', title: '#12 · Claude Code', exited: null })
+  })
+
+  it('focusTask selects the live tab of that task and opens the panel', async () => {
+    await mod.terminal.openTab('claude', 80, 24, { id: 'task-12', seq: 12 })
+    await mod.terminal.openTab('', 80, 24)
+    mod.terminal.setMode('collapsed')
+    expect(mod.terminal.focusTask('task-12')).toBe(true)
+    const s = mod.terminal.getState()
+    expect(s.tabs.find((t) => t.id === s.activeId)?.taskId).toBe('task-12')
+    expect(s.mode).toBe('open')
+    mod.terminal.markExited(s.activeId!, 0)
+    expect(mod.terminal.focusTask('task-12')).toBe(false)
+    expect(mod.terminal.focusTask('task-99')).toBe(false)
+  })
+
+  it('retry after a failed task open reopens it for the same task', async () => {
+    client.terminal.open.mockRejectedValueOnce(new Error('boom'))
+    await mod.terminal.openTab('claude', 80, 24, { id: 'task-12', seq: 12 })
+    await mod.terminal.retry()
+    expect(client.terminal.open).toHaveBeenLastCalledWith('claude', 80, 24, { id: 'task-12', seq: 12 })
   })
 })

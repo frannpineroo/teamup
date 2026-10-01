@@ -82,6 +82,15 @@ Anotados al diseñar la fase 6b (`docs/superpowers/specs/2026-09-29-git-desde-te
 - [ ] **Descartar cambios de un archivo** y deshacer el último commit.
 - [ ] **Rediseño visual de las vistas de git en Project:** selector de ramas, `↑N ↓N`,
       Pull/Push, panel de cambios y banner de error funcionan pero se ven mal.
+- [ ] **Menores de la revisión final de la 6c:** `isAncestor` toma cualquier error de git
+      como force push (y `countBetween` con error da "pushed 0 commits"); `scanPushes` lee el
+      workspace activo dos veces (carrera con un cambio de workspace); la lectura corre para
+      roles sin escritura y sin sesión (el server rechaza esos ops); al cerrar la app las
+      pestañas disparan lecturas contra el store que se cierra; cursores de ramas borradas que
+      nunca se limpian; doble clic rápido en Work on this abre dos pestañas, y una CLI no
+      instalada igual publica "Working on … with <CLI>".
+- [ ] **Quién trabaja en cada tarjeta:** indicador en el board y la lista de tareas (la 6c lo
+      muestra solo en Team, el Overview y el detalle de la tarea).
 - [ ] **Menores de la revisión final de la 6b:** idioma de git (detección por texto en
       inglés; fijar `LC_ALL=C`), archivos que quedan en stage si un hook rechaza el commit,
       `git push` sin refspec depende de `push.default`, `--no-rebase` explícito en pull para

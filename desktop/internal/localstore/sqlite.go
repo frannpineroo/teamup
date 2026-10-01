@@ -32,6 +32,10 @@ var migrations = [][]string{
 		// shared/entities.md device_workspaces; workspaces are not stored locally, so no fk.
 		`create table device_workspaces (device_id text not null, workspace_id text not null, local_path text not null, last_indexed_at text, primary key (device_id, workspace_id))`,
 	},
+	{
+		// shared/entities.md push_cursor: newest reflog entry read per remote ref.
+		`create table push_cursor (workspace_id text not null, ref text not null, last_sha text not null, last_at text not null, primary key (workspace_id, ref))`,
+	},
 }
 
 type SQLite struct {
@@ -386,12 +390,65 @@ func (s *SQLite) SetWorkspaceFolder(ctx context.Context, workspaceID, path strin
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx,
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	// Another clone has its own reflog: its push cursors start over from a baseline.
+	if _, err := tx.ExecContext(ctx,
+		`delete from push_cursor where workspace_id = ? and exists (
+		   select 1 from device_workspaces where device_id = ? and workspace_id = ? and local_path <> ?)`,
+		workspaceID, device.ID, workspaceID, path,
+	); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx,
 		`insert into device_workspaces (device_id, workspace_id, local_path) values (?, ?, ?)
 		 on conflict (device_id, workspace_id) do update set local_path = excluded.local_path`,
 		device.ID, workspaceID, path,
-	)
-	return err
+	); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *SQLite) PushCursors(ctx context.Context, workspaceID string) (map[string]PushCursor, error) {
+	rows, err := s.db.QueryContext(ctx, `select ref, last_sha, last_at from push_cursor where workspace_id = ?`, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]PushCursor{}
+	for rows.Next() {
+		var ref, sha, at string
+		if err := rows.Scan(&ref, &sha, &at); err != nil {
+			return nil, err
+		}
+		t, err := time.Parse(time.RFC3339, at)
+		if err != nil {
+			return nil, err
+		}
+		out[ref] = PushCursor{SHA: sha, At: t}
+	}
+	return out, rows.Err()
+}
+
+func (s *SQLite) SavePushCursors(ctx context.Context, workspaceID string, cursors map[string]PushCursor) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	for ref, c := range cursors {
+		if _, err := tx.ExecContext(ctx,
+			`insert into push_cursor (workspace_id, ref, last_sha, last_at) values (?, ?, ?, ?)
+			 on conflict (workspace_id, ref) do update set last_sha = excluded.last_sha, last_at = excluded.last_at`,
+			workspaceID, ref, c.SHA, c.At.UTC().Format(time.RFC3339)); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func (s *SQLite) Close() error {

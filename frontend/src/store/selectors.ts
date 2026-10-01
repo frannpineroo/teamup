@@ -131,6 +131,7 @@ export function buildTask(entities: Entities, taskId: Id, lookups?: TaskLookups)
 
   return {
     id: task.id,
+    seq: task.seq,
     title: task.title,
     description: task.description,
     status: task.status,

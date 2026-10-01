@@ -80,7 +80,7 @@ export function Team() {
             <Presence member={member} />
             <div>
               <b>{displayName(member)}</b>
-              <div className="mute">{roles[member.id] ?? member.activity}</div>
+              <div className="mute">{member.state === 'working' ? member.activity : (roles[member.id] ?? member.activity)}</div>
             </div>
             <UnreadBadge unread={unread.byMember[member.id]} />
           </button>

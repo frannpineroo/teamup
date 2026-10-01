@@ -642,6 +642,12 @@ button:focus-visible {
 
 .dot.live { background: var(--live); }
 .dot.away { background: var(--brass); }
+.dot.working { box-shadow: 0 0 0 3px rgba(60, 186, 124, 0.28); }
+
+.work-on-this { position: relative; display: inline-flex; }
+.work-on-this .cli-menu { top: calc(100% + 4px); bottom: auto; }
+.working-on-this { display: grid; gap: 6px; }
+.working-row { display: flex; align-items: center; gap: 8px; color: var(--text-2); }
 .dot.agent { background: var(--agent); border-radius: 1px; transform: rotate(45deg); }
 
 .who {

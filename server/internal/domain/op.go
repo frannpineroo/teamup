@@ -37,6 +37,8 @@ const (
 
 	OpAgentRunStart  OpKind = "agent.run.start"
 	OpAgentRunUpdate OpKind = "agent.run.update"
+
+	OpGitPush OpKind = "git.push"
 )
 
 // AllOpKinds is the complete vocabulary, used for validation and by tests that assert
@@ -49,6 +51,7 @@ var AllOpKinds = []OpKind{
 	OpMessageCreate, OpMessageUpdate,
 	OpReviewDecide,
 	OpAgentRunStart, OpAgentRunUpdate,
+	OpGitPush,
 }
 
 func (k OpKind) Valid() bool {
@@ -77,6 +80,8 @@ func (k OpKind) EntityType() string {
 		return "reviewDecision"
 	case OpAgentRunStart, OpAgentRunUpdate:
 		return "agentRun"
+	case OpGitPush:
+		return "branch"
 	}
 	return ""
 }

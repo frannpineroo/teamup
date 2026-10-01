@@ -157,6 +157,8 @@ type Tx interface {
 
 	// --- tasks ---
 	GetTask(ctx context.Context, id string) (*domain.Task, error)
+	// TaskIDsByBranch returns the ids of this workspace's tasks whose branch is branch.
+	TaskIDsByBranch(ctx context.Context, branch string) ([]string, error)
 	PutTask(ctx context.Context, t *domain.Task) error
 	NextTaskSeq(ctx context.Context) (int, error)
 	GetTaskAssignee(ctx context.Context, taskID, actorID string) (*domain.TaskAssignee, error)

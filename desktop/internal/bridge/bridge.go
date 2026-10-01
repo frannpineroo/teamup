@@ -42,6 +42,8 @@ type Bridge struct {
 	Terminals *termsvc.Service
 	CLIs      *agentcli.Detector
 
+	scanMu sync.Mutex // one push scan at a time; see scanPushes
+
 	gitMu  sync.Mutex
 	active string // workspace the frontend last loaded a snapshot for
 	git    *gitsvc.Service

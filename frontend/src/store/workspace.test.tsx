@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ConnectionStatus, SubscriptionHandlers } from '../client/types'
 import { bootWorkspace, freshClient, Probe, type Store } from '../test/boot'
-import { at, serverOp, snapshotDTO, user } from '../test/builders'
+import { at, serverOp, snapshotDTO, task, user } from '../test/builders'
 import type { FakeClient } from '../test/fakeClient'
 
 vi.mock('../client', async () => (await import('../test/fakeClient')).clientMockFactory())
@@ -555,5 +555,41 @@ describe('BootScreen without a workspace', () => {
     expect((await screen.findByRole('alert')).textContent).toContain(
       'You joined the organization, but you have no workspace access yet.',
     )
+  })
+})
+
+describe('working presence', () => {
+  it('publishes working while a task tab lives, then falls back', async () => {
+    const { client } = await bootWorkspace({ tasks: [task('task-12', { seq: 12 })] })
+    const { terminal } = await import('./terminal')
+    await act(() => terminal.openTab('claude', 80, 24, { id: 'task-12', seq: 12 }))
+    expect(client.presence.at(-1)).toMatchObject({ state: 'working', currentTaskId: 'task-12', activity: 'Working on #12 with Claude Code' })
+    act(() => terminal.markExited(terminal.getState().tabs.at(-1)!.id, 0))
+    expect(client.presence.at(-1)).toMatchObject({ state: 'active' })
+  })
+
+  it('the newest live task tab wins; a shell tab names no CLI', async () => {
+    const { client } = await bootWorkspace({ tasks: [task('task-1', { seq: 1 }), task('task-2', { seq: 2 })] })
+    const { terminal } = await import('./terminal')
+    await act(() => terminal.openTab('claude', 80, 24, { id: 'task-1', seq: 1 }))
+    await act(() => terminal.openTab('', 80, 24, { id: 'task-2', seq: 2 }))
+    expect(client.presence.at(-1)).toMatchObject({ currentTaskId: 'task-2', activity: 'Working on #2' })
+    await act(() => terminal.closeTab(terminal.getState().tabs.at(-1)!.id))
+    expect(client.presence.at(-1)).toMatchObject({ currentTaskId: 'task-1', activity: 'Working on #1 with Claude Code' })
+  })
+
+  it('a tab whose task is gone does not count', async () => {
+    const { client } = await bootWorkspace({ tasks: [] })
+    const { terminal } = await import('./terminal')
+    await act(() => terminal.openTab('claude', 80, 24, { id: 'task-gone', seq: 9 }))
+    expect(client.presence.at(-1)).toMatchObject({ state: 'active' })
+  })
+
+  it('plain tabs do not change presence', async () => {
+    const { client } = await bootWorkspace({ tasks: [task('task-1')] })
+    const { terminal } = await import('./terminal')
+    const before = client.presence.length
+    await act(() => terminal.openTab('claude', 80, 24))
+    expect(client.presence.length).toBe(before)
   })
 })

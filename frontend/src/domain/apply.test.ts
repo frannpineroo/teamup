@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { applyOps } from './apply'
+import { applyOps, deriveEvent } from './apply'
 import { fromSnapshot } from './snapshot'
-import { serverOp, snapshotDTO } from '../test/builders'
+import { serverOp, snapshotDTO, task } from '../test/builders'
 
 const viewer = { userId: 'user-1', orgRole: 'owner' as const }
 
@@ -31,5 +31,41 @@ describe('applyOps with server-shaped ops', () => {
     const op = serverOp('task.create', 'task-1', { title: 'Ship' }, 1)
     const [event] = applyOps(base, [op]).events
     expect(event).toMatchObject({ id: `ev_${op.id}`, verb: 'task.create', text: 'created “Ship”', taskId: 'task-1' })
+  })
+})
+
+describe('git.push', () => {
+  const sha = '0123456789abcdef0123456789abcdef01234567'
+  const push = (payload: Partial<{ commits: number; forced: boolean; newBranch: boolean }>, branch = 'main') =>
+    serverOp('git.push', branch, { branch, headSha: sha, commits: 0, ...payload }, 9)
+
+  it('narrates like the server', () => {
+    const e = fromSnapshot(snapshotDTO(), viewer)
+    const text = (op: ReturnType<typeof push>) => deriveEvent(e, op)?.text
+    expect(text(push({ commits: 1 }))).toBe('pushed 1 commit to main')
+    expect(text(push({ commits: 3 }))).toBe('pushed 3 commits to main')
+    expect(text(push({ forced: true }))).toBe('force-pushed to main')
+    expect(text(push({ newBranch: true }))).toBe('published branch main')
+    const op = push({ commits: 1 })
+    expect(deriveEvent(e, op)).toMatchObject({ id: `ev_${op.id}`, verb: 'git.pushed', taskId: null, filePath: null })
+  })
+
+  it('links the only task on the branch', () => {
+    const e = fromSnapshot(
+      snapshotDTO({ tasks: [task('t1', { branch: 'feat/a' }), task('t2', { branch: 'feat/b' }), task('t3', { branch: 'feat/b' })] }),
+      viewer,
+    )
+    expect(deriveEvent(e, push({ commits: 1 }, 'feat/a'))?.taskId).toBe('t1')
+    expect(deriveEvent(e, push({ commits: 1 }, 'feat/b'))?.taskId).toBeNull()
+    expect(deriveEvent(e, push({ commits: 1 }, 'feat/c'))?.taskId).toBeNull()
+  })
+
+  it('applying it adds the event once and changes nothing else', () => {
+    const e = fromSnapshot(snapshotDTO({ tasks: [task('t1')] }), viewer)
+    const op = push({ commits: 1 })
+    const once = applyOps(e, [op])
+    expect(once.events[0].id).toBe(`ev_${op.id}`)
+    expect(once.tasks).toBe(e.tasks)
+    expect(applyOps(once, [op]).events.filter((ev) => ev.id === `ev_${op.id}`)).toHaveLength(1)
   })
 })

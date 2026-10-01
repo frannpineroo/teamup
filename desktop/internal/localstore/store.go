@@ -17,6 +17,13 @@ type Op struct {
 	Body json.RawMessage // server op JSON, verbatim
 }
 
+// PushCursor is the newest reflog entry read for one remote ref (shared/entities.md
+// push_cursor). The zero value means the ref had no reflog yet.
+type PushCursor struct {
+	SHA string
+	At  time.Time
+}
+
 type OutboxOp struct {
 	ID   string          // op id, the idempotency key
 	Body json.RawMessage // op JSON as the frontend sent it
@@ -56,5 +63,10 @@ type Store interface {
 	// none is linked). SetWorkspaceFolder links or replaces it. Local only, never synced.
 	WorkspaceFolder(ctx context.Context, workspaceID string) (string, bool, error)
 	SetWorkspaceFolder(ctx context.Context, workspaceID, path string) error
+	// PushCursors returns the push cursors of a workspace's linked clone, by ref; empty
+	// when the clone has not been read yet. SavePushCursors upserts them. Linking another
+	// folder (SetWorkspaceFolder with a different path) deletes them.
+	PushCursors(ctx context.Context, workspaceID string) (map[string]PushCursor, error)
+	SavePushCursors(ctx context.Context, workspaceID string, cursors map[string]PushCursor) error
 	Close() error
 }

@@ -203,11 +203,15 @@ Op {
 | `review.decide` | reviewDecision | `filePath`, `commitSha`, `decision`, `note?` |
 | `agent.run.start` | agentRun | `agentId`, `taskId?`, `threadId?` (phase 6) |
 | `agent.run.update` | agentRun | `status`, `error?` (phase 6) |
+| `git.push` | branch | `branch`, `headSha`, `commits`, `forced?`, `newBranch?` (phase 6c; sent by the desktop for each push read from the clone's reflog) |
 
 Server-side validation for every op: the actor must be a workspace member, the target must
 belong to the workspace, and thread ops must pass the visibility rule. `message.update` is
 also refused (`forbidden`) unless the actor wrote the message. `event` rows are
 derived by the server from ops; clients never write events directly.
+`git.push` requires `actorKind: user`, `branch` equal to `entityId`, a 40-character
+lowercase hex `headSha` and `commits >= 0`; otherwise `invalid`. It changes no entity; it
+only derives a `git.pushed` event, linked to a task when exactly one task has that `branch`.
 
 Thread membership rules (fase 5):
 
@@ -271,7 +275,7 @@ Rules:
   snapshot: thread and message ops reach only viewers who can see the thread. The one
   exception is a `thread.participant.remove` op, which also reaches the person it removes, so
   their device can drop the thread. Task,
-  checklist, review and `agent.run` ops are visible to every workspace member.
+  checklist, review, `agent.run` and `git.push` ops are visible to every workspace member.
 - Rate limit: 100 ops/s and 20 presence frames/s per connection (`typing` counts as a
   presence frame). A `mutate` over the limit is rejected whole, nothing applied, with an
   `error` frame of code `rate_limited`.
@@ -365,12 +369,12 @@ The embedded terminal is desktop only too:
 ```ts
 type AgentCli = { id: string; name: string; installed: boolean; installCommand: string }
 type AgentClis = { clis: AgentCli[]; failed: boolean }
-type TerminalInfo = { id: string; cli: string; title: string; active: boolean }
+type TerminalInfo = { id: string; cli: string; title: string; active: boolean; taskId?: string }
 
 interface TerminalPort {
   supported(): Promise<boolean>                  // false on Windows
   clis(refresh?: boolean): Promise<AgentClis>    // detected once per app run; refresh detects again
-  open(cli: string, cols: number, rows: number): Promise<TerminalInfo>
+  open(cli: string, cols: number, rows: number, task?: { id: string; seq: number }): Promise<TerminalInfo>
   write(id: string, data: string): void
   resize(id: string, cols: number, rows: number): void
   close(id: string): Promise<void>
@@ -388,6 +392,12 @@ one that is not installed it types the install command without Enter, so nothing
 installed unless the person runs it. Output arrives as the Wails events `terminal:data`
 `{ id, data }` (base64) and `terminal:exit` `{ id, code }`. Bridge error codes:
 `terminal_failed`, `terminal_unsupported`.
+
+A tab opened with a task carries its `taskId` (also in `list()`) and is titled
+`#<seq> · <CLI>` (`#<seq>` for a plain shell). While such a tab is alive, the desktop
+publishes presence `working` with that `currentTaskId` and `activity`
+`Working on #<seq> with <CLI>` (`Working on #<seq>` for a shell). When a tab ends, the
+desktop reads the clone's reflog for new pushes (see `git.push`).
 
 The org calls map one to one to `GET /v1/orgs/{orgId}/members`, `GET`/`POST
 /v1/orgs/{orgId}/agents`, `POST /v1/orgs/{orgId}/invitations` and `POST

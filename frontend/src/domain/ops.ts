@@ -30,6 +30,7 @@ export type OpName =
   | 'review.decide'
   | 'agent.run.start'
   | 'agent.run.update'
+  | 'git.push'
 
 export type OpPayloads = {
   'task.create': {
@@ -80,6 +81,8 @@ export type OpPayloads = {
   }
   'agent.run.start': { agentId: Id; taskId?: Id | null; threadId?: Id | null }
   'agent.run.update': { status: string; error?: string | null }
+  /** Sent by the desktop for each push it reads from the clone's reflog. */
+  'git.push': { branch: string; headSha: string; commits: number; forced?: boolean; newBranch?: boolean }
 }
 
 export type Op<K extends OpName = OpName> = {
@@ -121,6 +124,7 @@ const ENTITY_BY_OP: Record<OpName, string> = {
   'review.decide': 'reviewDecision',
   'agent.run.start': 'agentRun',
   'agent.run.update': 'agentRun',
+  'git.push': 'branch',
 }
 
 export function entityTypeFor(op: OpName): string {
