@@ -33,8 +33,9 @@ Al terminar:
 - Desde el detalle de una tarea, una persona elige una CLI con **Work on this** y se abre una
   pestaña de terminal en la carpeta del repo, ligada a esa tarea.
 - Mientras esa pestaña siga viva, sus compañeros ven "Working on #12 with Claude Code" en
-  Team, en el Overview y en el detalle de la tarea #12. Cuando la CLI termina o la pestaña se
-  cierra, vuelve a la presencia normal; si la app se cierra, la presencia expira sola.
+  Team, en el Overview y en el detalle de la tarea #12. Cuando la pestaña termina (se sale
+  del shell) o se cierra, vuelve a la presencia normal; si la app se cierra, la presencia
+  expira sola. Salir de la CLI deja el shell de la pestaña vivo: la pestaña sigue contando.
 - Cada push hecho desde la clone vinculada, venga del botón Push, de la terminal embebida o
   de una terminal externa, aparece una vez en Activity y el Overview ("pushed 3 commits to
   main"). Si la rama pertenece a una tarea, aparece también en la actividad de esa tarea.
@@ -82,8 +83,8 @@ Afuera:
 - `Bridge.TerminalOpen(cli, cols, rows)` pasa a
   `TerminalOpen(cli, taskID string, taskSeq, cols, rows int)`. `taskID` vacío abre una
   pestaña común, como hoy. Con `taskID`, el título de la pestaña es
-  `#<taskSeq> · <nombre de la CLI>` (el nombre sale del catálogo de `agentcli`). La carpeta
-  sigue siendo la del repo.
+  `#<taskSeq> · <nombre de la CLI>` (el nombre sale del catálogo de `agentcli`), o solo
+  `#<taskSeq>` si es Shell. La carpeta sigue siendo la del repo.
 - El comportamiento con una CLI no instalada no cambia: comando de instalación precargado,
   sin ejecutar.
 
@@ -101,7 +102,8 @@ Afuera:
   devuelve solo `{ taskId, cli }` de esa pestaña (o `null`), para que el tráfico de la
   terminal no re-renderice el workspace.
   - Con pestaña de tarea viva: `state: 'working'`, `currentTaskId: <taskId>`,
-    `activity: "Working on #<seq> with <nombre de la CLI>"`, y `filePath` como hoy.
+    `activity: "Working on " + título de la pestaña con " · " cambiado por " with "`
+    ("Working on #12 with Claude Code"; con Shell, "Working on #12"), y `filePath` como hoy.
   - Sin pestaña de tarea viva: lo de hoy (`state: 'active'`, `activityLabel(focus)`,
     `currentTaskId` y `filePath` del foco).
   - "Más reciente" es el orden de apertura en el store: la última abierta que siga viva.
@@ -113,27 +115,33 @@ Afuera:
   - Overview: el bloque de presencia muestra `working` y su `activity`.
   - `TaskDetail`: fila nueva con un renglón por persona cuya presencia tiene
     `state: 'working'` y `currentTaskId` igual a la tarea: avatar y "<Nombre> is working on
-    this with <CLI>". El texto de la CLI sale del `activity`; la persona actual también
-    aparece. Sin nadie trabajando, la fila no se muestra.
+    this with <CLI>" (sin " with <CLI>" si el `activity` no la nombra). La CLI sale de lo que
+    sigue a " with " en el `activity`; la persona actual también aparece. Sin nadie
+    trabajando, la fila no se muestra.
 
 ## Detección de push
 
 ### Lectura (`gitsvc/pushes.go`)
 
-`Service.Pushes(ctx, since map[string]time.Time) ([]Push, map[string]time.Time, error)`, con el
-`git` del sistema (`s.run`):
+`Service.Pushes(ctx, since map[string]Cursor) ([]Push, map[string]Cursor, error)`, con el
+`git` del sistema (`s.run`). `Cursor { SHA string; At time.Time }` es la entrada más nueva ya
+vista del reflog de una ref, sea o no un push:
 
 - Lista las refs `refs/remotes/origin/*` sin `origin/HEAD`.
-- Por cada ref lee su reflog (`git log -g --format=<sha nuevo, fecha, mensaje> <ref>`) y se
-  queda con las entradas cuyo mensaje es `update by push` y cuya fecha es posterior a
-  `since[ref]`.
+- Por cada ref lee su reflog
+  (`git reflog show --date=unix --format=%H%x09%gd%x09%gs <ref>`, de la más nueva a la más
+  vieja). Las entradas nuevas son las que están por encima de la entrada del cursor (mismo
+  sha y misma fecha). Si esa entrada ya no está (reflog podado), son las de fecha posterior
+  a `since[ref].At`. Git anota varios push en el mismo segundo con la misma fecha: por eso
+  el cursor es una entrada y no solo una fecha.
+- De las entradas nuevas se queda con las de mensaje `update by push`.
 - El sha anterior de una entrada es el de la entrada siguiente del mismo reflog.
 - Para cada push:
   - sin sha anterior: `newBranch: true`, `commits: 0`;
   - si `git merge-base --is-ancestor <viejo> <nuevo>` falla: `forced: true`, `commits: 0`;
   - si no: `commits` = `git rev-list --count <viejo>..<nuevo>`.
-- Devuelve también el nuevo `since` por ref: la fecha de la entrada más nueva de cada reflog,
-  haya emitido o no.
+- Devuelve también el nuevo cursor por ref: la entrada más nueva de cada reflog, haya
+  emitido o no.
 - Una ref cuyo reflog no existe (por ejemplo `core.logAllRefUpdates` desactivado) no emite y
   no es error.
 - `Push { Branch, HeadSHA string; Commits int; Forced, NewBranch bool; At time.Time }`.
@@ -142,8 +150,8 @@ Afuera:
 ### Cursor local
 
 - Tabla nueva en el SQLite local (migración nueva de `localstore`):
-  `push_cursor (workspace_id text not null, ref text not null, last_at text not null, primary key (workspace_id, ref))`.
-- Sin filas para el workspace: la lectura guarda los `since` devueltos y no emite nada.
+  `push_cursor (workspace_id text not null, ref text not null, last_sha text not null, last_at text not null, primary key (workspace_id, ref))`.
+- Sin filas para el workspace: la lectura guarda los cursores devueltos y no emite nada.
 - Al vincular otra carpeta al workspace se borran sus filas: la nueva clone toma su propio
   punto de partida.
 - El cursor avanza recién después de encolar los ops del push.
@@ -152,9 +160,12 @@ Afuera:
 
 - Cada `Push` se vuelve un op `git.push` encolado con `Workspace.Mutate`, el mismo outbox
   que ya reintenta cuando no hay conexión.
-- `id`: `push_` + los primeros 32 caracteres hex de `sha256(workspaceId + "\x00" + ref + "\x00" + headSha)`.
+- `id`: `push_` + los primeros 32 caracteres hex de
+  `sha256(workspaceId + "\x00" + ref + "\x00" + headSha + "\x00" + fecha unix)`. Incluye la
+  fecha para que volver a pushear un sha ya pusheado (por ejemplo, un force push de vuelta)
+  cuente como push nuevo.
 - `entityType: "branch"`, `entityId`: la rama. `actorId`/`actorKind`: la persona logueada.
-  `at`: la fecha del reflog.
+  `at`: la hora local; el server la reemplaza por la suya, como en todo op.
 - `payload`: `branch`, `headSha`, `commits`, `forced`, `newBranch`.
 
 ### Cuándo se lee
@@ -195,15 +206,17 @@ Igual en `server/internal/ops/events.go` y en `deriveEvent` del frontend:
 - `filePath: null`. `payload`: `branch`, `headSha`, `commits`.
 
 En el frontend, `Op<'git.push'>` se suma a los tipos; `apply` no cambia entidades y solo
-agrega el evento. Activity y el Overview pintan el evento por su `text`; se agrega el ícono de
-`git.pushed`. La actividad del detalle de tarea lo muestra cuando tiene `taskId`.
+agrega el evento. Activity y el Overview pintan el evento por su `text`, como cualquier otro
+evento: no hace falta nada nuevo en esas vistas. La actividad del detalle de tarea lo
+muestra cuando tiene `taskId`.
 
 ## Casos borde
 
 - Dos pestañas de tareas distintas vivas: manda la última abierta; al cerrarla, pasa a la
   anterior que siga viva.
-- La CLI termina pero la pestaña queda abierta mostrando la salida: deja de contar
-  (`exited` no es `null`).
+- El shell de la pestaña termina y la pestaña queda abierta mostrando la salida: deja de
+  contar (`exited` no es `null`).
+- Se sale de la CLI pero el shell sigue: la pestaña sigue contando hasta que se cierra.
 - Recargar el frontend con pestañas vivas: `list()` devuelve el `taskId` y la presencia se
   recupera.
 - Push de una rama local con otro nombre en el remoto: cuenta la rama remota.
@@ -257,8 +270,8 @@ Server:
 Frontend (Vitest):
 
 - `deriveEvent` de `git.push`, con los mismos casos de texto y `taskId` que el server.
-- Presencia: pestaña de tarea viva publica `working`; al salir la CLI vuelve a `active`; dos
-  pestañas, manda la última.
+- Presencia: pestaña de tarea viva publica `working`; al terminar la pestaña vuelve a
+  `active`; dos pestañas, manda la última.
 - **Work on this**: abre el menú y llama a `open` con la tarea; con pestaña viva la enfoca;
   oculto sin soporte de terminal.
 - `TaskDetail`: fila "working on this" con una y dos personas; oculta sin nadie.
@@ -268,7 +281,8 @@ Frontend (Vitest):
 - Los tests de server, desktop y frontend pasan, incluidos los de Postgres con
   `TEAMUP_TEST_DB_URL`.
 - En la app real, con dos sesiones: **Work on this** en una tarea muestra "Working on #N with
-  <CLI>" en Team, el Overview y la tarea de la otra sesión, y desaparece al salir de la CLI.
+  <CLI>" en Team, el Overview y la tarea de la otra sesión, y desaparece al cerrar la
+  pestaña.
 - Un push desde la terminal embebida y otro desde Project aparecen una vez cada uno en
   Activity y el Overview de la otra sesión; si la rama es de una tarea, también en esa tarea.
 - `shared/api.md`, `shared/entities.md` y los docs están actualizados en la misma rama.
