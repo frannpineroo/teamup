@@ -125,6 +125,10 @@ func (b *Bridge) writeContext(taskID, prompt string) (string, error) {
 	if err := os.Chmod(dir, 0o700); err != nil { // MkdirAll keeps an existing folder's mode
 		return "", err
 	}
+	// The file becomes one argv word of the CLI: a leading "-" would read as an option.
+	if strings.HasPrefix(prompt, "-") {
+		prompt = " " + prompt
+	}
 	path := filepath.Join(dir, taskID+".md")
 	if err := os.WriteFile(path, []byte(prompt), 0o600); err != nil {
 		return "", err

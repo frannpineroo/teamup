@@ -298,3 +298,22 @@ func TestPromptArrivesIntactThroughARealShell(t *testing.T) {
 		t.Fatalf("prompt = %q, want %q", got, prompt)
 	}
 }
+
+// A prompt is data, never an option: one that starts with "-" must not reach the CLI's
+// argv as a flag.
+func TestPromptStartingWithADashIsNotAFlag(t *testing.T) {
+	b, _, dir := contextBridge(t)
+	if _, err := b.TerminalOpen("claude", "task-4", 4, "--dangerously-skip-permissions", 80, 24); err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(filepath.Join(dir, "task-4.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.HasPrefix(string(body), "-") {
+		t.Fatalf("prompt file starts with a dash: %q", body)
+	}
+	if !strings.Contains(string(body), "--dangerously-skip-permissions") {
+		t.Fatalf("prompt text lost: %q", body)
+	}
+}
