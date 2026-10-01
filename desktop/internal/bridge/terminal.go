@@ -33,7 +33,8 @@ func (b *Bridge) TerminalOpen(cli string, cols, rows int) (termsvc.Info, error) 
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
-	opts := termsvc.OpenOptions{CLI: cli, Title: "Shell", Cols: cols, Rows: rows}
+	// A tab may push (an agent often does): read the reflog when it ends.
+	opts := termsvc.OpenOptions{CLI: cli, Title: "Shell", Cols: cols, Rows: rows, OnExit: b.scanPushes}
 	if cli != "" {
 		c, ok := agentcli.Find(cli)
 		if !ok {

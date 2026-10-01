@@ -50,13 +50,21 @@ func (s *Service) Pushes(ctx context.Context, since map[string]Cursor) ([]Push, 
 	if err != nil {
 		return nil, nil, gitFailure("reflog", out, stderr, err, nil)
 	}
+	logs, stderr, err := s.run(ctx, localTimeout, "rev-parse", "--git-path", "logs")
+	if err != nil {
+		return nil, nil, gitFailure("reflog", logs, stderr, err, nil)
+	}
+	logDir := strings.TrimSpace(logs)
+	if !filepath.IsAbs(logDir) {
+		logDir = filepath.Join(s.root, logDir)
+	}
 	next := map[string]Cursor{}
 	var all []Push
 	for _, ref := range strings.Fields(out) {
 		if ref == remotePrefix+"HEAD" {
 			continue
 		}
-		entries, err := s.reflog(ctx, ref)
+		entries, err := reflog(filepath.Join(logDir, filepath.FromSlash(ref)))
 		if err != nil {
 			return nil, nil, err
 		}
@@ -91,15 +99,7 @@ func (s *Service) Pushes(ctx context.Context, since map[string]Cursor) ([]Push, 
 // reflog returns a ref's entries, newest first, read from its reflog file: each line is
 // "<old> <new> <who> <unix> <tz>\t<message>", and the old value is what tells a new branch
 // or a force push apart. A ref without a reflog has none.
-func (s *Service) reflog(ctx context.Context, ref string) ([]reflogEntry, error) {
-	out, stderr, err := s.run(ctx, localTimeout, "rev-parse", "--git-path", "logs/"+ref)
-	if err != nil {
-		return nil, gitFailure("reflog", out, stderr, err, nil)
-	}
-	path := strings.TrimSpace(out)
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(s.root, path)
-	}
+func reflog(path string) ([]reflogEntry, error) {
 	body, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil

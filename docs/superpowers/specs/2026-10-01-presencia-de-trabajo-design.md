@@ -128,7 +128,8 @@ Afuera:
 vista del reflog de una ref, sea o no un push:
 
 - Lista las refs `refs/remotes/origin/*` sin `origin/HEAD`.
-- Por cada ref lee su archivo de reflog (ruta de `git rev-parse --git-path logs/<ref>`; cada
+- Por cada ref lee su archivo de reflog (`<git rev-parse --git-path logs>/<ref>`, un solo
+  proceso para todas las refs; cada
   línea es `<sha viejo> <sha nuevo> <quién> <unix> <tz>\t<mensaje>`). Las entradas nuevas son las que están por encima de la entrada del cursor (mismo
   sha y misma fecha). Si esa entrada ya no está (reflog podado), son las de fecha posterior
   a `since[ref].At`. Git anota varios push en el mismo segundo con la misma fecha: por eso
@@ -169,8 +170,8 @@ vista del reflog de una ref, sea o no un push:
 
 ### Cuándo se lee
 
-En el bridge, con un mutex que evita dos lecturas simultáneas (si hay una corriendo, la
-segunda se omite):
+En el bridge, de a una por vez (un mutex: una lectura espera a la que está corriendo, así
+ningún push queda para la próxima):
 
 - dentro de `GitSync` (el frontend lo llama al volver el foco y después de cada acción de
   git);
