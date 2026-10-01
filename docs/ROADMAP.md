@@ -30,7 +30,7 @@ este documento no las reemplaza, solo secuencia el trabajo sobre ellas.
 | 5 | Colaboración en vivo (General, grupos, no leídos, menciones, typing) | ✅ Hecha | `fase-5-colaboracion`, ver `docs/superpowers/specs/2026-09-28-colaboracion-en-vivo-design.md` |
 | 6a | Terminal embebida y CLIs de agentes | ✅ Hecha | `fase-6-agentes`, ver `docs/superpowers/specs/2026-09-29-terminal-agentes-design.md` |
 | 6b | Acciones de git desde teamup (cambiar de rama, pull, commit, push) | ✅ Hecha | `fase-6b-git`, ver `docs/superpowers/specs/2026-09-29-git-desde-teamup-design.md` |
-| 6c | Presencia "trabajando en #N con <CLI>" | ⬜ No empezada | — |
+| 6c | Presencia "trabajando en #N con <CLI>" y push en Activity | ✅ Hecha | `fase-6c-presencia`, ver `docs/superpowers/specs/2026-10-01-presencia-de-trabajo-design.md` |
 | — | Endurecimiento (OAuth real e2e, rate limit, limpieza de sesiones, invitaciones por email) | ⬜ No empezada | — |
 | 9 | Vista en vivo del modelo de datos | 📝 Planeada | ver "Fases planeadas" |
 | 10 | Configuración de la app (workspaces, invitaciones, grupos) | 📝 Planeada | ver "Fases planeadas" |
@@ -178,9 +178,11 @@ tres:
 - **6b — Acciones de git.** ✅ Hecha. En Project: selector de ramas (locales y de origin,
   crear rama), `↑N ↓N`, Pull solo avance rápido, Push/Publish y panel de cambios con commit
   por archivos. Todo con el `git` del sistema; conflictos y rebase van a la terminal.
-- **6c — Presencia de trabajo.** "Fran está trabajando en #12 con Claude Code", sobre los
-  campos `activity` y `currentTaskId` de `Presence`. Sin el modelo: las CLIs no lo exponen.
-  Candidato: que los push aparezcan en Activity y el Overview.
+- **6c — Presencia de trabajo.** ✅ Hecha. **Work on this** en la tarea abre una pestaña de
+  terminal ligada a ella y la presencia dice "Working on #12 with Claude Code" en Team, el
+  Overview y la tarea, mientras la pestaña viva. Cada push hecho desde la clone (botón,
+  terminal embebida o externa) se lee del reflog y aparece una vez en Activity y el
+  Overview, ligado a la tarea de la rama. Sin el modelo: las CLIs no lo exponen.
 
 `agent_runs` y el worktree por ejecución salieron del alcance: nada de lo anterior los
 necesita.
@@ -211,6 +213,8 @@ workspace, y administrar grupos (transferir dueño, borrar).
 ### Fase 11 — Contexto de tarea para el agente
 Desde una tarea, "Trabajar en esto": crea la rama (6b), abre la terminal con la CLI elegida
 (6a) pasándole la descripción, el checklist y el hilo de la tarea, y marca la presencia (6c).
+El botón **Work on this** ya existe (6c) y marca la presencia: falta crear la rama y pasarle
+el contexto a la CLI.
 
 ### Fase 12 — Revisión de código
 Ver el diff de una PR o rama, comentar por línea y aprobar o pedir cambios, sobre
