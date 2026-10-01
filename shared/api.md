@@ -404,7 +404,9 @@ With a `prompt`, the desktop writes it to `<UserConfigDir>/teamup/context/<taskI
 `[A-Za-z0-9_-]+`) and starts an installed CLI with `"$(cat '<path>')"` as its initial
 prompt (`-i` for Gemini CLI, `--prompt` for opencode, a positional argument otherwise). For a
 CLI that is not installed, or a plain shell, the tab shows `Task context: <path>` instead.
-If the file cannot be written the CLI starts without a prompt and the tab says so.
+If the file cannot be written the CLI starts without a prompt and the tab says so. A prompt
+starting with `-` is stored with a leading space, so it never reads as an option. Files left
+by a quit or a crash are deleted when the app starts and when it shuts down.
 
 The org calls map one to one to `GET /v1/orgs/{orgId}/members`, `GET`/`POST
 /v1/orgs/{orgId}/agents`, `POST /v1/orgs/{orgId}/invitations` and `POST

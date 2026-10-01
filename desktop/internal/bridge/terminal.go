@@ -136,6 +136,16 @@ func (b *Bridge) writeContext(taskID, prompt string) (string, error) {
 	return path, os.Chmod(path, 0o600) // WriteFile keeps an existing file's mode
 }
 
+// SweepContext deletes the task prompts left in dir by a quit or a crash. main calls it
+// at start, before any tab exists, and after closing every tab at shutdown. A function,
+// not a method, so it is not bound on window.teamup.
+func SweepContext(dir string) {
+	files, _ := filepath.Glob(filepath.Join(dir, "*.md"))
+	for _, f := range files {
+		_ = os.Remove(f)
+	}
+}
+
 // launchWithPrompt types the CLI with the prompt file's contents as its first message.
 // The contents never pass through the shell parser: "$(cat …)" expands to one word.
 func launchWithPrompt(c agentcli.CLI, path string) string {

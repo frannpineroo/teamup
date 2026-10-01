@@ -317,3 +317,23 @@ func TestPromptStartingWithADashIsNotAFlag(t *testing.T) {
 		t.Fatalf("prompt text lost: %q", body)
 	}
 }
+
+// Files left by a quit or a crash hold task text and teammates' messages: the app clears
+// them when it starts, before any tab can exist, and only the .md files it writes.
+func TestSweepContextRemovesLeftovers(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "context")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"task-1.md", "task-2.md", "keep.txt"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bridge.SweepContext(dir)
+	left, _ := os.ReadDir(dir)
+	if len(left) != 1 || left[0].Name() != "keep.txt" {
+		t.Fatalf("left = %v", left)
+	}
+	bridge.SweepContext(filepath.Join(t.TempDir(), "missing")) // no folder yet: no panic, no error
+}

@@ -170,4 +170,15 @@ describe('Work on this with task context (fase 11)', () => {
     await vi.waitFor(() => expect(client.terminal.open).toHaveBeenCalledTimes(1))
     expect(client.git.createBranch).toHaveBeenCalledTimes(1)
   })
+
+  it('a git error on one task does not follow to another task', async () => {
+    const client = await freshClient()
+    client.git.createBranch.mockRejectedValue(new Error('conflict on A'))
+    const { store } = await openDetail({ tasks: [task('task-12', { seq: 12, title: 'Login' }), task('task-13', { seq: 13, title: 'Other' })] }, client)
+    await pick()
+    expect(await screen.findByText('conflict on A')).toBeTruthy()
+    await act(() => store.dispatch({ type: 'open-task', id: 'task-13' }))
+    expect(screen.queryByText('conflict on A')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Open anyway' })).toBeNull()
+  })
 })

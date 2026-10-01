@@ -56,7 +56,7 @@ export function TaskDetail({ task }: { task: Task }) {
                 }
               }}
             />
-            <WorkOnThis task={task} />
+            <WorkOnThis key={task.id} task={task} />
             {task.pr && (
               <button className="pill" type="button" onClick={() => openPr(task.pr!.number)}>
                 PR #{task.pr.number}

@@ -162,7 +162,11 @@ Work on this task in this repository. Ask before doing anything destructive.
   - CLI no instalada: `Input` = comando de instalación (como hoy) y `Notice` =
     `Task context: <ruta>`;
   - Shell: sin `Input`, `Notice` = `Task context: <ruta>`;
-  - el `OnExit` de la pestaña borra el archivo y después lee los push (6c).
+  - el `OnExit` de la pestaña borra el archivo y después lee los push (6c);
+  - los archivos que quedan por un cierre de la app o un cuelgue se borran al arrancar
+    (antes de que exista cualquier pestaña) y al cerrar, después de terminar las pestañas;
+  - un prompt que empieza con `-` se guarda con un espacio adelante, para que la CLI nunca
+    lo lea como una opción.
 - Si no puede escribir el archivo: la pestaña abre como hoy (binario sin prompt) con
   `Notice` = `Could not write the task context`.
 

@@ -80,6 +80,7 @@ func run() error {
 	em := &emitter{}
 	br := bridge.New(client, store, serverURL, em)
 	br.ContextDir = filepath.Join(dataDir, "context")
+	bridge.SweepContext(br.ContextDir) // prompts left by a quit or a crash
 
 	// confirmQuit is assigned once app exists; ShouldQuit and the window hook call it.
 	var confirmQuit func() bool
@@ -90,7 +91,10 @@ func run() error {
 		Assets:      application.AssetOptions{Handler: shell.Handler(application.BundledAssetFileServer(assets))},
 		Mac:         application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		ShouldQuit:  func() bool { return confirmQuit() },
-		OnShutdown:  func() { br.Terminals.CloseAll() },
+		OnShutdown: func() {
+			br.Terminals.CloseAll()
+			bridge.SweepContext(br.ContextDir)
+		},
 	})
 	em.app = app
 	br.PickFolder = func() (string, error) {
