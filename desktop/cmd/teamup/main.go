@@ -79,6 +79,7 @@ func run() error {
 	}
 	em := &emitter{}
 	br := bridge.New(client, store, serverURL, em)
+	br.ContextDir = filepath.Join(dataDir, "context")
 
 	// confirmQuit is assigned once app exists; ShouldQuit and the window hook call it.
 	var confirmQuit func() bool

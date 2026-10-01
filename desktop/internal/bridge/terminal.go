@@ -5,6 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
 
 	"github.com/frannpineroo/teamup/desktop/internal/agentcli"
 	"github.com/frannpineroo/teamup/desktop/internal/termsvc"
@@ -25,18 +28,41 @@ func (b *Bridge) AgentCLIs(refresh bool) agentcli.Result {
 	return b.CLIs.Detect(ctx, refresh)
 }
 
+var safeTaskID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
 // TerminalOpen starts a shell in the active workspace's clone (or ~). With a cli id it
 // types that CLI's binary and Enter when it is installed, or only its install command
 // when it is not: teamup never runs an install on its own. With a task, the tab belongs to
-// it: the frontend shows its owner as working on that task while the tab lives.
-func (b *Bridge) TerminalOpen(cli, taskID string, taskSeq, cols, rows int) (termsvc.Info, error) {
+// it: the frontend shows its owner as working on that task while the tab lives. With a
+// prompt, the CLI starts with it as its first message (see writeContext).
+func (b *Bridge) TerminalOpen(cli, taskID string, taskSeq int, prompt string, cols, rows int) (termsvc.Info, error) {
 	if !b.Terminals.Supported() {
 		return termsvc.Info{}, errTerminalUnsupported
 	}
+	if taskID != "" && !safeTaskID.MatchString(taskID) {
+		return termsvc.Info{}, &Error{Code: "bad_request", Message: "invalid task id"}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
+	var notices []string
+	ctxFile := ""
+	if prompt != "" && taskID != "" {
+		if path, err := b.writeContext(taskID, prompt); err != nil {
+			notices = append(notices, "Could not write the task context")
+		} else {
+			ctxFile = path
+		}
+	}
 	// A tab may push (an agent often does): read the reflog when it ends.
-	opts := termsvc.OpenOptions{CLI: cli, Title: "Shell", TaskID: taskID, Cols: cols, Rows: rows, OnExit: b.scanPushes}
+	onExit := b.scanPushes
+	if ctxFile != "" {
+		onExit = func() {
+			_ = os.Remove(ctxFile)
+			b.scanPushes()
+		}
+	}
+	opts := termsvc.OpenOptions{CLI: cli, Title: "Shell", TaskID: taskID, Cols: cols, Rows: rows, OnExit: onExit}
+	installed := false
 	if cli != "" {
 		c, ok := agentcli.Find(cli)
 		if !ok {
@@ -46,9 +72,16 @@ func (b *Bridge) TerminalOpen(cli, taskID string, taskSeq, cols, rows int) (term
 		opts.Input = c.InstallCommand
 		for _, s := range b.CLIs.Detect(ctx, false).CLIs {
 			if s.ID == cli && s.Installed {
+				installed = true
 				opts.Input = c.Binary + "\r"
+				if ctxFile != "" {
+					opts.Input = launchWithPrompt(c, ctxFile)
+				}
 			}
 		}
+	}
+	if ctxFile != "" && !installed {
+		notices = append(notices, "Task context: "+ctxFile)
 	}
 	if taskID != "" {
 		if cli == "" {
@@ -57,15 +90,57 @@ func (b *Bridge) TerminalOpen(cli, taskID string, taskSeq, cols, rows int) (term
 			opts.Title = fmt.Sprintf("#%d · %s", taskSeq, opts.Title)
 		}
 	}
-	opts.Dir, opts.Notice = b.terminalDir(ctx)
+	dir, dirNotice := b.terminalDir(ctx)
+	opts.Dir = dir
+	if dirNotice != "" {
+		notices = append([]string{dirNotice}, notices...)
+	}
+	opts.Notice = strings.Join(notices, "\r\n")
 	info, err := b.Terminals.Open(opts)
 	if errors.Is(err, termsvc.ErrUnsupported) {
 		return termsvc.Info{}, errTerminalUnsupported
 	}
 	if err != nil {
+		if ctxFile != "" {
+			_ = os.Remove(ctxFile)
+		}
 		return termsvc.Info{}, errTerminalFailed
 	}
 	return info, nil
+}
+
+// writeContext stores a task prompt outside the repository, readable only by the user.
+func (b *Bridge) writeContext(taskID, prompt string) (string, error) {
+	dir := b.ContextDir
+	if dir == "" {
+		base, err := os.UserConfigDir()
+		if err != nil {
+			return "", err
+		}
+		dir = filepath.Join(base, "teamup", "context")
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	if err := os.Chmod(dir, 0o700); err != nil { // MkdirAll keeps an existing folder's mode
+		return "", err
+	}
+	path := filepath.Join(dir, taskID+".md")
+	if err := os.WriteFile(path, []byte(prompt), 0o600); err != nil {
+		return "", err
+	}
+	return path, os.Chmod(path, 0o600) // WriteFile keeps an existing file's mode
+}
+
+// launchWithPrompt types the CLI with the prompt file's contents as its first message.
+// The contents never pass through the shell parser: "$(cat …)" expands to one word.
+func launchWithPrompt(c agentcli.CLI, path string) string {
+	quoted := "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
+	arg := `"$(cat ` + quoted + `)"`
+	if c.PromptFlag != "" {
+		arg = c.PromptFlag + " " + arg
+	}
+	return c.Binary + " " + arg + "\r"
 }
 
 // terminalDir is the linked clone when there is one, else the home folder.

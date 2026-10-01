@@ -94,6 +94,8 @@ go test ./...
 ```
 
 - Local data lives in `<UserConfigDir>/teamup/teamup.db` (SQLite: snapshot, oplog tail, outbox, push cursors).
+- Task prompts for agent CLIs are written to `<UserConfigDir>/teamup/context/` (`0600`) and
+  deleted when their terminal tab ends.
 - The refresh token lives only in the OS keychain, under service `teamup` (account = server
   base URL); the access token is kept in memory.
 

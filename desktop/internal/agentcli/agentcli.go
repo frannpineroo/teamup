@@ -10,8 +10,10 @@ import (
 	"time"
 )
 
+// PromptFlag passes an initial prompt and stays interactive; empty means a positional
+// argument.
 type CLI struct {
-	ID, Name, Binary, InstallCommand string
+	ID, Name, Binary, InstallCommand, PromptFlag string
 }
 
 // Catalog is the menu order. Install commands are the vendors' official ones for macOS and Linux.
@@ -19,8 +21,8 @@ var Catalog = []CLI{
 	{ID: "claude", Name: "Claude Code", Binary: "claude", InstallCommand: "curl -fsSL https://claude.ai/install.sh | bash"},
 	{ID: "codex", Name: "Codex", Binary: "codex", InstallCommand: "npm install -g @openai/codex"},
 	{ID: "cursor", Name: "Cursor Agent", Binary: "cursor-agent", InstallCommand: "curl https://cursor.com/install -fsS | bash"},
-	{ID: "gemini", Name: "Gemini CLI", Binary: "gemini", InstallCommand: "npm install -g @google/gemini-cli"},
-	{ID: "opencode", Name: "opencode", Binary: "opencode", InstallCommand: "curl -fsSL https://opencode.ai/install | bash"},
+	{ID: "gemini", Name: "Gemini CLI", Binary: "gemini", InstallCommand: "npm install -g @google/gemini-cli", PromptFlag: "-i"},
+	{ID: "opencode", Name: "opencode", Binary: "opencode", InstallCommand: "curl -fsSL https://opencode.ai/install | bash", PromptFlag: "--prompt"},
 }
 
 func Find(id string) (CLI, bool) {

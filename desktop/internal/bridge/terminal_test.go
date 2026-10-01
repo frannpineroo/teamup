@@ -3,6 +3,8 @@
 package bridge_test
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -83,7 +85,7 @@ func TestTerminalOpenShellStartsInHomeWithoutAFolder(t *testing.T) {
 	b, em := terminalBridge(t)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	info, err := b.TerminalOpen("", "", 0, 80, 24)
+	info, err := b.TerminalOpen("", "", 0, "", 80, 24)
 	if err != nil || info.Title != "Shell" || info.CLI != "" {
 		t.Fatalf("open = %+v, %v", info, err)
 	}
@@ -97,7 +99,7 @@ func TestTerminalOpenUsesTheLinkedFolder(t *testing.T) {
 	if _, err := b.OpenWorkspace(root); err != nil {
 		t.Fatal(err)
 	}
-	info, err := b.TerminalOpen("", "", 0, 80, 24)
+	info, err := b.TerminalOpen("", "", 0, "", 80, 24)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +116,7 @@ func TestTerminalOpenWarnsWhenTheFolderIsMissing(t *testing.T) {
 	if err := os.RemoveAll(root); err != nil {
 		t.Fatal(err)
 	}
-	info, err := b.TerminalOpen("", "", 0, 80, 24)
+	info, err := b.TerminalOpen("", "", 0, "", 80, 24)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +127,7 @@ func TestTerminalOpenWarnsWhenTheFolderIsMissing(t *testing.T) {
 
 func TestTerminalOpenTypesTheCLIOrItsInstallCommand(t *testing.T) {
 	b, em := terminalBridge(t)
-	claude, err := b.TerminalOpen("claude", "", 0, 80, 24)
+	claude, err := b.TerminalOpen("claude", "", 0, "", 80, 24)
 	if err != nil || claude.Title != "Claude Code" || claude.CLI != "claude" {
 		t.Fatalf("claude = %+v, %v", claude, err)
 	}
@@ -134,7 +136,7 @@ func TestTerminalOpenTypesTheCLIOrItsInstallCommand(t *testing.T) {
 		return strings.Contains(em.text(claude.ID), "claude") && strings.Contains(em.text(claude.ID), "not found")
 	})
 
-	codex, err := b.TerminalOpen("codex", "", 0, 80, 24)
+	codex, err := b.TerminalOpen("codex", "", 0, "", 80, 24)
 	if err != nil || codex.Title != "Codex" {
 		t.Fatalf("codex = %+v, %v", codex, err)
 	}
@@ -147,11 +149,11 @@ func TestTerminalOpenTypesTheCLIOrItsInstallCommand(t *testing.T) {
 
 func TestTerminalErrors(t *testing.T) {
 	b, _ := terminalBridge(t)
-	_, err := b.TerminalOpen("nope", "", 0, 80, 24)
+	_, err := b.TerminalOpen("nope", "", 0, "", 80, 24)
 	assertCode(t, err, "terminal_failed")
 
 	b.Terminals = termsvc.New(&recorder{}, termsvc.Options{Shell: "/nonexistent/shell"})
-	_, err = b.TerminalOpen("", "", 0, 80, 24)
+	_, err = b.TerminalOpen("", "", 0, "", 80, 24)
 	assertCode(t, err, "terminal_failed")
 	if e := err.Error(); strings.Contains(e, "/nonexistent") {
 		t.Fatalf("error leaks a path: %s", e)
@@ -160,7 +162,7 @@ func TestTerminalErrors(t *testing.T) {
 
 func TestTerminalListAndClose(t *testing.T) {
 	b, _ := terminalBridge(t)
-	info, err := b.TerminalOpen("", "", 0, 80, 24)
+	info, err := b.TerminalOpen("", "", 0, "", 80, 24)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,16 +178,123 @@ func TestTerminalListAndClose(t *testing.T) {
 
 func TestTerminalOpenForATask(t *testing.T) {
 	b, _ := terminalBridge(t)
-	info, err := b.TerminalOpen("claude", "task-12", 12, 80, 24)
+	info, err := b.TerminalOpen("claude", "task-12", 12, "", 80, 24)
 	if err != nil || info.TaskID != "task-12" || info.Title != "#12 · Claude Code" {
 		t.Fatalf("claude = %+v, %v", info, err)
 	}
-	shell, err := b.TerminalOpen("", "task-12", 12, 80, 24)
+	shell, err := b.TerminalOpen("", "task-12", 12, "", 80, 24)
 	if err != nil || shell.Title != "#12" || shell.TaskID != "task-12" {
 		t.Fatalf("shell = %+v, %v", shell, err)
 	}
-	plain, err := b.TerminalOpen("", "", 0, 80, 24)
+	plain, err := b.TerminalOpen("", "", 0, "", 80, 24)
 	if err != nil || plain.TaskID != "" || plain.Title != "Shell" {
 		t.Fatalf("plain = %+v, %v", plain, err)
+	}
+}
+
+func contextBridge(t *testing.T) (*bridge.Bridge, *capture, string) {
+	t.Helper()
+	b, em := terminalBridge(t)
+	dir := filepath.Join(t.TempDir(), "Application Support", "it's here")
+	b.ContextDir = dir
+	return b, em, dir
+}
+
+func TestTerminalOpenWritesThePromptFile(t *testing.T) {
+	b, em, dir := contextBridge(t)
+	info, err := b.TerminalOpen("claude", "task-12", 12, "# Task #12\nbody", 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "task-12.md")
+	body, err := os.ReadFile(path)
+	if err != nil || string(body) != "# Task #12\nbody" {
+		t.Fatalf("file = %q, %v", body, err)
+	}
+	if st, _ := os.Stat(path); st.Mode().Perm() != 0o600 {
+		t.Fatalf("mode = %v", st.Mode().Perm())
+	}
+	if st, _ := os.Stat(dir); st.Mode().Perm() != 0o700 {
+		t.Fatalf("dir mode = %v", st.Mode().Perm())
+	}
+	quoted := "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
+	waitFor(t, "typed command", func() bool { return strings.Contains(em.text(info.ID), `claude "$(cat `+quoted+`)"`) })
+	b.TerminalWrite(info.ID, "exit\r")
+	waitFor(t, "file removed on exit", func() bool { _, err := os.Stat(path); return errors.Is(err, fs.ErrNotExist) })
+}
+
+func TestTerminalOpenPromptForShellAndMissingCLI(t *testing.T) {
+	b, em, dir := contextBridge(t)
+	shell, err := b.TerminalOpen("", "task-1", 1, "ctx", 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "task-1.md")
+	waitFor(t, "shell notice", func() bool { return strings.Contains(em.text(shell.ID), "Task context: "+path) })
+	codex, err := b.TerminalOpen("codex", "task-2", 2, "ctx", 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "install + notice", func() bool {
+		out := em.text(codex.ID)
+		return strings.Contains(out, "npm install -g @openai/codex") && strings.Contains(out, "Task context: ")
+	})
+}
+
+func TestTerminalOpenRejectsAnUnsafeTaskID(t *testing.T) {
+	b, _, dir := contextBridge(t)
+	if _, err := b.TerminalOpen("claude", "../evil", 1, "x", 80, 24); err == nil {
+		t.Fatal("a task id with path characters must be rejected")
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(dir), "evil.md")); err == nil {
+		t.Fatal("wrote outside the context dir")
+	}
+}
+
+func TestTerminalOpenWithoutContextFileStillOpens(t *testing.T) {
+	b, em := terminalBridge(t)
+	blocker := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b.ContextDir = filepath.Join(blocker, "sub") // cannot be created
+	info, err := b.TerminalOpen("claude", "task-3", 3, "ctx", 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "notice and bare CLI", func() bool {
+		out := em.text(info.ID)
+		return strings.Contains(out, "Could not write the task context") && strings.Contains(out, "claude")
+	})
+}
+
+// The prompt must reach the CLI as one argument, byte for byte, whatever it contains.
+func TestPromptArrivesIntactThroughARealShell(t *testing.T) {
+	b, em, _ := contextBridge(t)
+	bin := t.TempDir()
+	// A fake "claude" on PATH that prints its first argument between markers.
+	script := "#!/bin/sh\nprintf '<<%s>>' \"$1\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tsh := filepath.Join(t.TempDir(), "testsh")
+	body := "#!/bin/sh\nPATH=" + bin + ":/usr/bin:/bin; export PATH\nexec /bin/sh -i\n"
+	if err := os.WriteFile(tsh, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	b.Terminals = termsvc.New(em, termsvc.Options{Shell: tsh})
+	t.Cleanup(b.Terminals.CloseAll)
+	prompt := "line one\nsay \"hi\" $HOME `id` \\ it's\nend"
+	info, err := b.TerminalOpen("claude", "task-9", 9, prompt, 200, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "fake claude output", func() bool { return strings.Contains(em.text(info.ID), "<<line one") })
+	out := em.text(info.ID)
+	got := out[strings.LastIndex(out, "<<")+2:]
+	got = got[:strings.Index(got, ">>")]
+	got = strings.ReplaceAll(got, "\r\n", "\n")
+	if got != prompt {
+		t.Fatalf("prompt = %q, want %q", got, prompt)
 	}
 }

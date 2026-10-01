@@ -42,6 +42,10 @@ type Bridge struct {
 	Terminals *termsvc.Service
 	CLIs      *agentcli.Detector
 
+	// ContextDir holds the task prompts handed to agent CLIs; empty means
+	// <UserConfigDir>/teamup/context. A field, so it is not bound on window.teamup.
+	ContextDir string
+
 	scanMu sync.Mutex // one push scan at a time; see scanPushes
 
 	gitMu  sync.Mutex
