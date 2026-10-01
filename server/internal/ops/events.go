@@ -105,6 +105,22 @@ func deriveEvent(ctx context.Context, tx store.Tx, workspaceID string, op domain
 			base.Text = "started working"
 		}
 		return base, nil
+	case domain.OpGitPush:
+		var p gitPushPayload
+		if err := decode(op, &p); err != nil {
+			return nil, err
+		}
+		base.Verb = "git.pushed"
+		base.Text = pushText(p)
+		base.Payload = map[string]any{"branch": p.Branch, "headSha": p.HeadSha, "commits": p.Commits}
+		ids, err := tx.TaskIDsByBranch(ctx, p.Branch)
+		if err != nil {
+			return nil, err
+		}
+		if len(ids) == 1 {
+			base.TaskID = domain.Ptr(ids[0])
+		}
+		return base, nil
 	default:
 		return nil, nil
 	}

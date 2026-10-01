@@ -196,6 +196,16 @@ func (t *memTx) GetTask(_ context.Context, id string) (*domain.Task, error) {
 	return clone(task), nil
 }
 
+func (t *memTx) TaskIDsByBranch(_ context.Context, branch string) ([]string, error) {
+	var ids []string
+	for id, task := range t.d.tasks {
+		if task.Branch != nil && *task.Branch == branch {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
+}
+
 func (t *memTx) PutTask(_ context.Context, task *domain.Task) error {
 	t.d.tasks[task.ID] = clone(task)
 	if task.Seq > t.d.taskSeq {

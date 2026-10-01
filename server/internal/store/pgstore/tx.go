@@ -208,6 +208,23 @@ func (t *pgTx) GetTask(ctx context.Context, id string) (*domain.Task, error) {
 	return tk, nil
 }
 
+func (t *pgTx) TaskIDsByBranch(ctx context.Context, branch string) ([]string, error) {
+	rows, err := t.tx.Query(ctx, `select id from tasks where workspace_id = $1 and branch = $2`, t.workspaceID, branch)
+	if err != nil {
+		return nil, wrap(err, "tasks by branch %q", branch)
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 func (t *pgTx) PutTask(ctx context.Context, tk *domain.Task) error {
 	tk.WorkspaceID = t.workspaceID
 	err := t.exec(ctx, "put task %q", tk.ID, `insert into tasks (`+taskCols+`)

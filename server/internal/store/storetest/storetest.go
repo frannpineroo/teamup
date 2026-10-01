@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -26,6 +27,7 @@ func Run(t *testing.T, open Opener) {
 	t.Run("invitations", func(t *testing.T) { testInvitations(t, open(t)) })
 	t.Run("agents integrations workspaces", func(t *testing.T) { testAgentsWorkspaces(t, open(t)) })
 	t.Run("apply", func(t *testing.T) { testApply(t, open(t)) })
+	t.Run("tasks by branch", func(t *testing.T) { testTasksByBranch(t, open(t)) })
 	t.Run("snapshot visibility", func(t *testing.T) { testSnapshotVisibility(t, open(t)) })
 	t.Run("seed", func(t *testing.T) { testSeed(t, open(t)) })
 }
@@ -516,4 +518,42 @@ func testSeed(t *testing.T, s store.Store) {
 	if len(memberSnap.Threads) != 1 || memberSnap.Threads[0].ID != general.ID {
 		t.Fatalf("a member does not see General: %+v", memberSnap.Threads)
 	}
+}
+
+func testTasksByBranch(t *testing.T, s store.Store) {
+	mkUser(t, s, "u1")
+	mkOrg(t, s, "o1", domain.LicenseStandard)
+	mkWorkspace(t, s, "w1", "o1")
+	mkWorkspace(t, s, "w2", "o1")
+	n := now()
+	must(t, s.Apply(ctx, "w1", func(ctx context.Context, tx store.Tx) error {
+		for i, b := range []string{"feat/x", "feat/y", "feat/y"} {
+			seq, err := tx.NextTaskSeq(ctx)
+			if err != nil {
+				return err
+			}
+			id := fmt.Sprintf("tb%d", i)
+			if err := tx.PutTask(ctx, &domain.Task{ID: id, WorkspaceID: "w1", Seq: seq, Title: id, Status: domain.TaskBacklog,
+				Branch: domain.Ptr(b), CreatedBy: "u1", CreatedAt: n, UpdatedAt: n}); err != nil {
+				return err
+			}
+		}
+		x, err := tx.TaskIDsByBranch(ctx, "feat/x")
+		if err != nil || len(x) != 1 || x[0] != "tb0" {
+			t.Fatalf("feat/x = %v, %v", x, err)
+		}
+		y, _ := tx.TaskIDsByBranch(ctx, "feat/y")
+		none, _ := tx.TaskIDsByBranch(ctx, "nope")
+		if len(y) != 2 || len(none) != 0 {
+			t.Fatalf("feat/y = %v, nope = %v", y, none)
+		}
+		return nil
+	}))
+	must(t, s.Apply(ctx, "w2", func(ctx context.Context, tx store.Tx) error {
+		other, _ := tx.TaskIDsByBranch(ctx, "feat/x")
+		if len(other) != 0 {
+			t.Fatalf("w2 sees w1's tasks: %v", other)
+		}
+		return nil
+	}))
 }

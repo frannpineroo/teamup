@@ -203,11 +203,15 @@ Op {
 | `review.decide` | reviewDecision | `filePath`, `commitSha`, `decision`, `note?` |
 | `agent.run.start` | agentRun | `agentId`, `taskId?`, `threadId?` (phase 6) |
 | `agent.run.update` | agentRun | `status`, `error?` (phase 6) |
+| `git.push` | branch | `branch`, `headSha`, `commits`, `forced?`, `newBranch?` (phase 6c; sent by the desktop for each push read from the clone's reflog) |
 
 Server-side validation for every op: the actor must be a workspace member, the target must
 belong to the workspace, and thread ops must pass the visibility rule. `message.update` is
 also refused (`forbidden`) unless the actor wrote the message. `event` rows are
 derived by the server from ops; clients never write events directly.
+`git.push` requires `actorKind: user`, `branch` equal to `entityId`, a 40-character
+lowercase hex `headSha` and `commits >= 0`; otherwise `invalid`. It changes no entity; it
+only derives a `git.pushed` event, linked to a task when exactly one task has that `branch`.
 
 Thread membership rules (fase 5):
 
@@ -271,7 +275,7 @@ Rules:
   snapshot: thread and message ops reach only viewers who can see the thread. The one
   exception is a `thread.participant.remove` op, which also reaches the person it removes, so
   their device can drop the thread. Task,
-  checklist, review and `agent.run` ops are visible to every workspace member.
+  checklist, review, `agent.run` and `git.push` ops are visible to every workspace member.
 - Rate limit: 100 ops/s and 20 presence frames/s per connection (`typing` counts as a
   presence frame). A `mutate` over the limit is rejected whole, nothing applied, with an
   `error` frame of code `rate_limited`.

@@ -58,6 +58,8 @@ func applyOp(ctx context.Context, tx store.Tx, op *domain.Op, now time.Time) err
 		return applyAgentRunStart(ctx, tx, op, now)
 	case domain.OpAgentRunUpdate:
 		return applyAgentRunUpdate(ctx, tx, op, now)
+	case domain.OpGitPush:
+		return applyGitPush(ctx, tx, op, now)
 	default:
 		return fmt.Errorf("%w: op %q not implemented", ErrInvalid, op.Op)
 	}

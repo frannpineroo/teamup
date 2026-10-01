@@ -381,7 +381,7 @@ human-readable narration, ops are machine reconciliation.
 | `workspace_id` | text fk | cascade |
 | `actor_id` | text not null | |
 | `actor_kind` | text not null | |
-| `verb` | text not null | e.g. `task.created`, `file.accepted` |
+| `verb` | text not null | e.g. `task.created`, `file.accepted`, `git.pushed` |
 | `text` | text not null | rendered phrase |
 | `task_id` | text null | `on delete set null` |
 | `file_path` | text null | |
