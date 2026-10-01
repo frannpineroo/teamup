@@ -92,8 +92,8 @@ describe('Work on this with task context (fase 11)', () => {
     expect(client.mutated.flat()).toContainEqual(expect.objectContaining({ op: 'task.update', entityId: 'task-12', payload: { branch: 'task-12-login' } }))
     const [, , , task] = client.terminal.open.mock.lastCall!
     expect(task).toMatchObject({ id: 'task-12', seq: 12 })
-    expect(task.prompt).toContain('# Task #12: Login')
-    expect(task.prompt).toContain('Branch: task-12-login')
+    expect(task!.prompt).toContain('# Task #12: Login')
+    expect(task!.prompt).toContain('Branch: task-12-login')
   })
 
   it('checks out the branch the task already has', async () => {
@@ -132,7 +132,7 @@ describe('Work on this with task context (fase 11)', () => {
     await pick()
     await vi.waitFor(() => expect(client.terminal.open).toHaveBeenCalled())
     expect(client.git.createBranch).not.toHaveBeenCalled()
-    expect(client.terminal.open.mock.lastCall![3].prompt).not.toContain('Branch:')
+    expect(client.terminal.open.mock.lastCall![3]!.prompt).not.toContain('Branch:')
   })
 
   it('on a git error shows it and opens only on Open anyway, with the current branch', async () => {
@@ -144,7 +144,7 @@ describe('Work on this with task context (fase 11)', () => {
     expect(client.terminal.open).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Open anyway' }))
     await vi.waitFor(() => expect(client.terminal.open).toHaveBeenCalled())
-    expect(client.terminal.open.mock.lastCall![3].prompt).toContain('Branch: main')
+    expect(client.terminal.open.mock.lastCall![3]!.prompt).toContain('Branch: main')
     expect(screen.queryByText('Your local changes would be overwritten')).toBeNull()
   })
 

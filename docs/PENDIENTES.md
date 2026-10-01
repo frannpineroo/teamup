@@ -87,8 +87,7 @@ Anotados al diseñar la fase 6b (`docs/superpowers/specs/2026-09-29-git-desde-te
       workspace activo dos veces (carrera con un cambio de workspace); la lectura corre para
       roles sin escritura y sin sesión (el server rechaza esos ops); al cerrar la app las
       pestañas disparan lecturas contra el store que se cierra; cursores de ramas borradas que
-      nunca se limpian; doble clic rápido en Work on this abre dos pestañas, y una CLI no
-      instalada igual publica "Working on … with <CLI>".
+      nunca se limpian, y una CLI no instalada igual publica "Working on … with <CLI>".
 - [ ] **Quién trabaja en cada tarjeta:** indicador en el board y la lista de tareas (la 6c lo
       muestra solo en Team, el Overview y el detalle de la tarea).
 - [ ] **Menores de la revisión final de la 6b:** idioma de git (detección por texto en
