@@ -38,6 +38,15 @@ export function useTerminal<T>(select: (s: TerminalState) => T): T {
   return useSyncExternalStore(subscribe, () => select(state))
 }
 
+/** Live task tabs in opening order, one "taskId\ttitle" per line. A string, so selecting it
+ * re-renders only when the set changes, never on terminal output. */
+export function liveTaskTabs(s: TerminalState): string {
+  return s.tabs
+    .filter((t) => t.taskId && t.exited === null)
+    .map((t) => `${t.taskId}\t${t.title}`)
+    .join('\n')
+}
+
 export function resetTerminalStore() {
   state = initial()
   for (const l of listeners) l()

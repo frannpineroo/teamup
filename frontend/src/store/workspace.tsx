@@ -31,7 +31,9 @@ import {
   type WorkspaceIndex,
 } from './selectors'
 import type { LoadState } from './status'
+import { liveTaskTabs, useTerminal } from './terminal'
 import { createTypingApi, TYPING_THROTTLE_MS, TypingCtx } from './typing'
+import { workingTarget } from './working'
 import type {
   Channel,
   ChatSession,
@@ -492,17 +494,23 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('focus', onFocus)
   }, [boot.status, reloadGit])
 
-  // --- publish presence when what the user is looking at changes ------------------------
+  // --- publish presence when what the user is looking at, or works on, changes -----------
+  // A live terminal tab opened for a task means working on it; otherwise presence follows
+  // the view.
+  const taskTabs = useTerminal(liveTaskTabs)
+  const working = useMemo(() => workingTarget(taskTabs, entities.tasks), [taskTabs, entities.tasks])
+  const workingTaskId = working?.taskId
+  const workingActivity = working?.activity
   useEffect(() => {
     const workspaceId = workspaceIdRef.current
     if (!workspaceId || !currentUserId) return
-    client.publishPresence(workspaceId, {
-      state: 'active',
-      activity: activityLabel(ui.focus),
-      currentTaskId: ui.taskId,
-      filePath: ui.filePath,
-    })
-  }, [ui.focus, ui.taskId, ui.filePath, currentUserId])
+    client.publishPresence(
+      workspaceId,
+      workingTaskId
+        ? { state: 'working', activity: workingActivity ?? '', currentTaskId: workingTaskId, filePath: ui.filePath }
+        : { state: 'active', activity: activityLabel(ui.focus), currentTaskId: ui.taskId, filePath: ui.filePath },
+    )
+  }, [ui.focus, ui.taskId, ui.filePath, currentUserId, workingTaskId, workingActivity])
 
   // --- chats the viewer can see (Team shows the one-to-one conversation) -----------------
   const viewer = useMemo(
