@@ -179,3 +179,54 @@ func TestMigrationBackfillsGeneral(t *testing.T) {
 		t.Fatalf("a workspace without an owner got %d threads", n)
 	}
 }
+
+func TestMigrationScopesInvitationsToWorkspaces(t *testing.T) {
+	base := testDatabaseURL(t)
+	ctx := context.Background()
+	db, err := sql.Open("pgx", freshSchema(t, base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	p, err := migrations.NewProvider(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.UpTo(ctx, 6); err != nil {
+		t.Fatalf("up to 6: %v", err)
+	}
+	for _, q := range []string{
+		`insert into users (id, email, name, initials) values ('u1', 'a@example.test', 'A', 'A')`,
+		`insert into organizations (id, name, slug) values ('org-a', 'A', 'a')`,
+		`insert into invitations (id, org_id, email, role, token_hash, invited_by, expires_at)
+		 values ('inv-pending', 'org-a', 'p@example.test', 'member', 'h1', 'u1', now() + interval '1 day')`,
+		`insert into invitations (id, org_id, email, role, token_hash, invited_by, expires_at, accepted_at, accepted_by)
+		 values ('inv-accepted', 'org-a', 'q@example.test', 'member', 'h2', 'u1', now(), now(), 'u1')`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	if _, err := p.Up(ctx); err != nil {
+		t.Fatalf("up: %v", err)
+	}
+	var ids []string
+	rows, err := db.QueryContext(ctx, `select id from invitations where workspace_id is null and revoked_at is null order by id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	_ = rows.Close()
+	if len(ids) != 1 || ids[0] != "inv-accepted" {
+		t.Fatalf("invitations after 00007 = %v, want only the accepted one", ids)
+	}
+	if _, err := p.DownTo(ctx, 6); err != nil {
+		t.Fatalf("down to 6: %v", err)
+	}
+}

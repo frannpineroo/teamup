@@ -137,10 +137,17 @@ Primary key `(org_id, user_id)`; `index (user_id)`.
 | `expires_at` | timestamptz not null | |
 | `accepted_at` | timestamptz null | |
 | `accepted_by` | text fk -> users.id null | |
+| `workspace_id` | text fk -> workspaces.id null | cascade; null only on invitations accepted before migration 00007 |
+| `revoked_at` | timestamptz null | |
 
-Constraints: `unique (org_id, email) where accepted_at is null`.
+Constraints: `unique (workspace_id, email) where accepted_at is null and revoked_at is null`.
+An invitation is to a workspace (shown as a "project" in the UI); accepting it adds the user
+to the workspace and, when missing, to its org.
 
 ## Workspaces
+
+The UI calls a workspace a **project** and never shows the org: each user's projects live in
+their personal org (see `shared/api.md`, Projects).
 
 ### `workspaces`
 
@@ -168,6 +175,7 @@ The clone path is per device, never a workspace property.
 | `workspace_id` | text fk -> workspaces.id | cascade |
 | `local_path` | text not null | |
 | `last_indexed_at` | timestamptz null | |
+| `last_opened_at` | text null | RFC 3339; set when the project is opened or linked on this device, orders Recent on Home |
 
 Primary key `(device_id, workspace_id)`. Lives in the **local SQLite only**; the server
 does not need to know where a user keeps their checkout.

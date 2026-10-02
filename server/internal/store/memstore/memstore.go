@@ -404,6 +404,10 @@ func (s *Store) ListOrgsForUser(_ context.Context, userID string) ([]store.OrgWi
 
 // --- invitations ----------------------------------------------------------------------
 
+func pendingInvitation(inv *domain.Invitation) bool {
+	return inv.AcceptedAt == nil && inv.RevokedAt == nil
+}
+
 func (s *Store) CreateInvitation(_ context.Context, inv *domain.Invitation) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -411,13 +415,30 @@ func (s *Store) CreateInvitation(_ context.Context, inv *domain.Invitation) erro
 		if existing.TokenHash == inv.TokenHash {
 			return fmt.Errorf("create invitation: token taken: %w", store.ErrConflict)
 		}
-		// unique (org_id, email) where accepted_at is null
-		if existing.OrgID == inv.OrgID && strings.EqualFold(existing.Email, inv.Email) && existing.AcceptedAt == nil {
+		// unique (workspace_id, email) where accepted_at is null and revoked_at is null
+		if existing.WorkspaceID == inv.WorkspaceID && strings.EqualFold(existing.Email, inv.Email) && pendingInvitation(existing) {
 			return fmt.Errorf("create invitation for %q: already pending: %w", inv.Email, store.ErrConflict)
 		}
 	}
-	s.invitations[inv.ID] = clone(inv)
+	if inv.WorkspaceID != "" {
+		if _, ok := s.workspaces[inv.WorkspaceID]; !ok {
+			return fmt.Errorf("create invitation: workspace %q: %w", inv.WorkspaceID, store.ErrNotFound)
+		}
+	}
+	c := clone(inv)
+	c.Email = strings.ToLower(c.Email)
+	s.invitations[inv.ID] = c
 	return nil
+}
+
+func (s *Store) GetInvitation(_ context.Context, id string) (*domain.Invitation, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	inv, ok := s.invitations[id]
+	if !ok {
+		return nil, fmt.Errorf("invitation %q: %w", id, store.ErrNotFound)
+	}
+	return clone(inv), nil
 }
 
 func (s *Store) GetInvitationByTokenHash(_ context.Context, hash string) (*domain.Invitation, error) {
@@ -431,15 +452,30 @@ func (s *Store) GetInvitationByTokenHash(_ context.Context, hash string) (*domai
 	return nil, fmt.Errorf("invitation by token: %w", store.ErrNotFound)
 }
 
-func (s *Store) GetPendingInvitation(_ context.Context, orgID, email string) (*domain.Invitation, error) {
+func (s *Store) GetPendingInvitation(_ context.Context, workspaceID, email string) (*domain.Invitation, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	for _, inv := range s.invitations {
-		if inv.OrgID == orgID && strings.EqualFold(inv.Email, email) && inv.AcceptedAt == nil {
+		if inv.WorkspaceID == workspaceID && strings.EqualFold(inv.Email, email) && pendingInvitation(inv) {
 			return clone(inv), nil
 		}
 	}
 	return nil, fmt.Errorf("pending invitation for %q: %w", email, store.ErrNotFound)
+}
+
+func (s *Store) ListPendingInvitations(_ context.Context, workspaceID string) ([]domain.Invitation, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := []domain.Invitation{}
+	for _, inv := range s.invitations {
+		if inv.WorkspaceID == workspaceID && pendingInvitation(inv) {
+			out = append(out, *clone(inv))
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].CreatedAt.After(out[j].CreatedAt) || (out[i].CreatedAt.Equal(out[j].CreatedAt) && out[i].ID > out[j].ID)
+	})
+	return out, nil
 }
 
 func (s *Store) UpdateInvitation(_ context.Context, inv *domain.Invitation) error {
@@ -533,6 +569,69 @@ func (s *Store) CreateWorkspace(_ context.Context, w *domain.Workspace) error {
 	s.workspaces[w.ID] = clone(w)
 	s.bucket(w.ID)
 	return nil
+}
+
+func (s *Store) CreateProject(_ context.Context, p store.NewProject) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	w := p.Workspace
+	if _, exists := s.workspaces[w.ID]; exists {
+		return fmt.Errorf("create project %q: %w", w.ID, store.ErrConflict)
+	}
+	if _, ok := s.users[p.OwnerID]; !ok {
+		return fmt.Errorf("create project: user %q: %w", p.OwnerID, store.ErrNotFound)
+	}
+	if p.Org != nil {
+		for _, o := range s.orgs {
+			if o.ID == p.Org.ID || o.Slug == p.Org.Slug {
+				return fmt.Errorf("create project: org %q: %w", p.Org.Slug, store.ErrConflict)
+			}
+		}
+		s.orgs[p.Org.ID] = clone(p.Org)
+		s.orgMembers[p.Org.ID] = map[string]*domain.OrgMembership{
+			p.OwnerID: {OrgID: p.Org.ID, UserID: p.OwnerID, Role: domain.RoleOwner, CreatedAt: p.At},
+		}
+	} else if _, ok := s.orgs[w.OrgID]; !ok {
+		return fmt.Errorf("create project: org %q: %w", w.OrgID, store.ErrNotFound)
+	}
+	s.workspaces[w.ID] = clone(&w)
+	s.wsMembers[w.ID] = map[string]*domain.WorkspaceMembership{
+		p.OwnerID: {WorkspaceID: w.ID, UserID: p.OwnerID, Role: domain.RoleOwner, CreatedAt: p.At},
+	}
+	title := "General"
+	id := domain.GeneralThreadID(w.ID)
+	s.bucket(w.ID).threads[id] = &domain.Thread{ID: id, WorkspaceID: w.ID, Kind: domain.ThreadProject, Title: &title,
+		Visibility: domain.VisibilityTeam, CreatedBy: p.OwnerID, CreatedAt: p.At, UpdatedAt: p.At}
+	return nil
+}
+
+func (s *Store) UpdateWorkspace(_ context.Context, w *domain.Workspace) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cur, ok := s.workspaces[w.ID]
+	if !ok {
+		return fmt.Errorf("update workspace %q: %w", w.ID, store.ErrNotFound)
+	}
+	next := clone(cur)
+	next.Name, next.RepoURL, next.DefaultBranch, next.UpdatedAt = w.Name, w.RepoURL, w.DefaultBranch, w.UpdatedAt
+	s.workspaces[w.ID] = next
+	return nil
+}
+
+func (s *Store) ListWorkspaceMembers(_ context.Context, workspaceID string) ([]store.OrgMember, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if _, ok := s.workspaces[workspaceID]; !ok {
+		return nil, fmt.Errorf("list workspace members %q: %w", workspaceID, store.ErrNotFound)
+	}
+	out := []store.OrgMember{}
+	for userID, m := range s.wsMembers[workspaceID] {
+		if u, ok := s.users[userID]; ok {
+			out = append(out, store.OrgMember{User: *u, Role: m.Role})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].User.ID < out[j].User.ID })
+	return out, nil
 }
 
 func (s *Store) GetWorkspace(_ context.Context, id string) (*domain.Workspace, error) {

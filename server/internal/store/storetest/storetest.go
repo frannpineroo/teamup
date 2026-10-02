@@ -25,6 +25,7 @@ func Run(t *testing.T, open Opener) {
 	t.Run("device sessions", func(t *testing.T) { testDeviceSessions(t, open(t)) })
 	t.Run("orgs and members", func(t *testing.T) { testOrgs(t, open(t)) })
 	t.Run("invitations", func(t *testing.T) { testInvitations(t, open(t)) })
+	t.Run("projects", func(t *testing.T) { testProjects(t, open(t)) })
 	t.Run("agents integrations workspaces", func(t *testing.T) { testAgentsWorkspaces(t, open(t)) })
 	t.Run("apply", func(t *testing.T) { testApply(t, open(t)) })
 	t.Run("tasks by branch", func(t *testing.T) { testTasksByBranch(t, open(t)) })
@@ -217,28 +218,112 @@ func testOrgs(t *testing.T, s store.Store) {
 func testInvitations(t *testing.T, s store.Store) {
 	mkUser(t, s, "u1")
 	mkOrg(t, s, "o1", domain.LicenseStandard)
+	mkWorkspace(t, s, "w1", "o1")
+	mkWorkspace(t, s, "w2", "o1")
 	n := now()
-	mk := func(id, email, hash string) *domain.Invitation {
-		return &domain.Invitation{ID: id, OrgID: "o1", Email: email, Role: domain.RoleMember, TokenHash: hash,
-			InvitedBy: "u1", ExpiresAt: n.Add(7 * 24 * time.Hour), CreatedAt: n}
+	mk := func(id, ws, email, hash string, created time.Time) *domain.Invitation {
+		return &domain.Invitation{ID: id, OrgID: "o1", WorkspaceID: ws, Email: email, Role: domain.RoleMember, TokenHash: hash,
+			InvitedBy: "u1", ExpiresAt: n.Add(7 * 24 * time.Hour), CreatedAt: created}
 	}
-	must(t, s.CreateInvitation(ctx, mk("inv1", "bob@example.com", "t1")))
-	wantErr(t, s.CreateInvitation(ctx, mk("inv2", "bob@example.com", "t2")), store.ErrConflict)
+	must(t, s.CreateInvitation(ctx, mk("inv1", "w1", "bob@example.com", "t1", n)))
+	wantErr(t, s.CreateInvitation(ctx, mk("inv2", "w1", "bob@example.com", "t2", n)), store.ErrConflict)
+	// The same email can be pending in another workspace of the same org.
+	must(t, s.CreateInvitation(ctx, mk("inv2", "w2", "bob@example.com", "t2", n)))
+	must(t, s.CreateInvitation(ctx, mk("inv3", "w1", "ann@example.com", "t3", n.Add(time.Second))))
 
-	pending, err := s.GetPendingInvitation(ctx, "o1", "BOB@example.com")
+	pending, err := s.GetPendingInvitation(ctx, "w1", "BOB@example.com")
 	must(t, err)
-	if pending.ID != "inv1" {
+	if pending.ID != "inv1" || pending.WorkspaceID != "w1" {
 		t.Fatalf("GetPendingInvitation = %+v", pending)
 	}
+	list, err := s.ListPendingInvitations(ctx, "w1")
+	must(t, err)
+	if len(list) != 2 || list[0].ID != "inv3" || list[1].ID != "inv1" {
+		t.Fatalf("ListPendingInvitations = %+v", list)
+	}
+
 	byToken, err := s.GetInvitationByTokenHash(ctx, "t1")
 	must(t, err)
 	byToken.AcceptedAt = &n
 	byToken.AcceptedBy = domain.Ptr("u1")
 	must(t, s.UpdateInvitation(ctx, byToken))
-
-	_, err = s.GetPendingInvitation(ctx, "o1", "bob@example.com")
+	_, err = s.GetPendingInvitation(ctx, "w1", "bob@example.com")
 	wantErr(t, err, store.ErrNotFound)
-	must(t, s.CreateInvitation(ctx, mk("inv3", "bob@example.com", "t3")))
+	must(t, s.CreateInvitation(ctx, mk("inv4", "w1", "bob@example.com", "t4", n)))
+
+	revoked, err := s.GetInvitation(ctx, "inv3")
+	must(t, err)
+	revoked.RevokedAt = &n
+	must(t, s.UpdateInvitation(ctx, revoked))
+	got, err := s.GetInvitation(ctx, "inv3")
+	must(t, err)
+	if got.RevokedAt == nil {
+		t.Fatalf("revoked_at not stored: %+v", got)
+	}
+	list, err = s.ListPendingInvitations(ctx, "w1")
+	must(t, err)
+	if len(list) != 1 || list[0].ID != "inv4" {
+		t.Fatalf("pending after accept and revoke = %+v", list)
+	}
+	// A revoked invitation frees the email for a new one.
+	must(t, s.CreateInvitation(ctx, mk("inv5", "w1", "ann@example.com", "t5", n)))
+	_, err = s.GetInvitation(ctx, "missing")
+	wantErr(t, err, store.ErrNotFound)
+}
+
+func testProjects(t *testing.T, s store.Store) {
+	mkUser(t, s, "u1")
+	mkUser(t, s, "u2")
+	n := now()
+	org := &domain.Organization{ID: "o1", Name: "Ana", Slug: "ana", LicenseKind: domain.LicenseStandard, CreatedAt: n, UpdatedAt: n}
+	ws := domain.Workspace{ID: "w1", OrgID: "o1", Name: "Shop", RepoURL: domain.Ptr("https://github.com/a/shop"),
+		DefaultBranch: "main", CreatedAt: n, UpdatedAt: n}
+	must(t, s.CreateProject(ctx, store.NewProject{Org: org, Workspace: ws, OwnerID: "u1", At: n}))
+
+	om, err := s.GetOrgMembership(ctx, "o1", "u1")
+	must(t, err)
+	wm, err := s.GetWorkspaceMembership(ctx, "w1", "u1")
+	must(t, err)
+	if om.Role != domain.RoleOwner || wm.Role != domain.RoleOwner {
+		t.Fatalf("roles: org %s workspace %s", om.Role, wm.Role)
+	}
+	snap, err := s.Snapshot(ctx, "w1", "u1")
+	must(t, err)
+	if len(snap.Threads) != 1 || snap.Threads[0].ID != domain.GeneralThreadID("w1") ||
+		domain.Deref(snap.Threads[0].Title) != "General" || snap.Threads[0].CreatedBy != "u1" ||
+		snap.Threads[0].Visibility != domain.VisibilityTeam {
+		t.Fatalf("general = %+v", snap.Threads)
+	}
+
+	// A second project in the existing org: Org is nil.
+	ws2 := domain.Workspace{ID: "w2", OrgID: "o1", Name: "Docs", DefaultBranch: "main", CreatedAt: n, UpdatedAt: n}
+	must(t, s.CreateProject(ctx, store.NewProject{Workspace: ws2, OwnerID: "u1", At: n}))
+	// A taken slug fails whole: no workspace is left behind.
+	clash := &domain.Organization{ID: "o2", Name: "Ana", Slug: "ana", LicenseKind: domain.LicenseStandard, CreatedAt: n, UpdatedAt: n}
+	ws3 := domain.Workspace{ID: "w3", OrgID: "o2", Name: "X", DefaultBranch: "main", CreatedAt: n, UpdatedAt: n}
+	wantErr(t, s.CreateProject(ctx, store.NewProject{Org: clash, Workspace: ws3, OwnerID: "u2", At: n}), store.ErrConflict)
+	_, err = s.GetWorkspace(ctx, "w3")
+	wantErr(t, err, store.ErrNotFound)
+
+	ws2.Name = "Handbook"
+	ws2.RepoURL = domain.Ptr("git@github.com:a/docs.git")
+	ws2.DefaultBranch = "trunk"
+	must(t, s.UpdateWorkspace(ctx, &ws2))
+	got, err := s.GetWorkspace(ctx, "w2")
+	must(t, err)
+	if got.Name != "Handbook" || domain.Deref(got.RepoURL) != "git@github.com:a/docs.git" || got.DefaultBranch != "trunk" {
+		t.Fatalf("UpdateWorkspace = %+v", got)
+	}
+	wantErr(t, s.UpdateWorkspace(ctx, &domain.Workspace{ID: "missing", Name: "x", DefaultBranch: "main"}), store.ErrNotFound)
+
+	must(t, s.PutWorkspaceMembership(ctx, &domain.WorkspaceMembership{WorkspaceID: "w1", UserID: "u2", Role: domain.RoleMember, CreatedAt: n}))
+	members, err := s.ListWorkspaceMembers(ctx, "w1")
+	must(t, err)
+	if len(members) != 2 || members[0].User.ID != "u1" || members[0].Role != domain.RoleOwner || members[1].Role != domain.RoleMember {
+		t.Fatalf("ListWorkspaceMembers = %+v", members)
+	}
+	_, err = s.ListWorkspaceMembers(ctx, "missing")
+	wantErr(t, err, store.ErrNotFound)
 }
 
 func testAgentsWorkspaces(t *testing.T, s store.Store) {

@@ -102,12 +102,22 @@ workspace con su General.
 ### `PATCH /v1/workspaces/{id}`
 
 Body con cualquiera de `name`, `repoUrl`, `defaultBranch`, con las mismas reglas de
-validación. Requiere ser admin del proyecto (`403 forbidden` si no; `404 not_found` si no es
-miembro). Responde `200` con el workspace en la forma de `/v1/me`. No genera op ni evento:
+validación. Requiere ser admin del proyecto: `404 not_found` si el proyecto no existe;
+`403 forbidden` si no es miembro o no es admin (igual que el snapshot). Responde `200` con el workspace en la forma de `/v1/me`. No genera op ni evento:
 los demás clientes ven el cambio en el próximo `/v1/me` o snapshot (decisión anotada en
 "Casos borde").
 
+### `GET /v1/workspaces/{id}/members`
+
+Requiere ser miembro del proyecto. Responde
+`{ "members": [ { "user": {...}, "role": "owner" } ] }` con el rol de cada uno **en el
+proyecto**, ordenado por id de usuario. Lo usa la sección Members de Configuración: el
+snapshot no trae membresías.
+
 ### Invitaciones por proyecto
+
+En las tres rutas de invitaciones por proyecto: `404 not_found` si el proyecto no existe;
+`403 forbidden` si quien llama no es miembro o no es admin.
 
 `POST /v1/workspaces/{id}/invitations`, body `{ "email": "...", "role": "member" }`:
 
@@ -165,11 +175,12 @@ Métodos nuevos (y su forma en el contrato del cliente de `api.md`):
 | --- | --- | --- |
 | `createWorkspace({ name, repoUrl?, defaultBranch? })` | `CreateWorkspace(inputJSON)` | `POST /v1/workspaces`; refresca la sesión guardada |
 | `updateWorkspace(id, patch)` | `UpdateWorkspace(id, patchJSON)` | `PATCH /v1/workspaces/{id}`; refresca la sesión |
+| `listWorkspaceMembers(workspaceId)` | `ListWorkspaceMembers(workspaceID)` | `GET …/members` |
 | `createInvitation(workspaceId, email, role)` | `CreateInvitation(workspaceID, email, role)` | reemplaza la versión por org |
 | `listInvitations(workspaceId)` | `ListInvitations(workspaceID)` | `GET …/invitations` |
 | `revokeInvitation(workspaceId, invitationId)` | `RevokeInvitation(workspaceID, invitationID)` | `DELETE …/invitations/{id}` |
 | `acceptInvitation(token)` | `AcceptInvitation(token)` | devuelve `{ workspace }`; refresca la sesión |
-| `recentWorkspaces()` | `RecentWorkspaces()` | filas de `device_workspaces`: `[{ workspaceId, localPath, lastOpenedAt, missing }]`, por `last_opened_at` desc |
+| `recentWorkspaces()` | `RecentWorkspaces()` | filas de `device_workspaces`: `[{ workspaceId, localPath, displayPath, lastOpenedAt, missing }]` (`displayPath` con `~` en lugar del home), por `last_opened_at` desc |
 | `inspectFolder(path)` | `InspectFolder(path)` | `{ root, remoteUrl, matches }` de una carpeta dentro de una clone |
 | `cloneTo(url, parentDir)` | `CloneTo(url, parentDir)` | clona sin proyecto activo; devuelve lo mismo que `inspectFolder` del resultado |
 | `linkWorkspace(workspaceId, path)` | `LinkWorkspace(workspaceID, path)` | vincula esa carpeta a ese proyecto, sea o no el activo; marca `last_opened_at` |
@@ -304,7 +315,7 @@ Vista dentro del proyecto, a la que se llega desde el selector. Secciones:
 
 ## Cambios en las specs normativas
 
-- `api.md`: `POST /v1/workspaces`, `PATCH /v1/workspaces/{id}`,
+- `api.md`: `POST /v1/workspaces`, `PATCH /v1/workspaces/{id}`, `GET /v1/workspaces/{id}/members`,
   `POST|GET /v1/workspaces/{id}/invitations`,
   `DELETE /v1/workspaces/{id}/invitations/{invitationId}`; respuesta nueva de
   `POST /v1/invitations/accept`; se borra `POST /v1/orgs/{orgId}/invitations`; métodos nuevos

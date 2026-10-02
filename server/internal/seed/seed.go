@@ -1,7 +1,8 @@
 // Package seed creates the minimum a fresh database needs before the app is usable: one
 // organization and one workspace, with existing users as members. It never invents
-// content (tasks, messages, agents): the only thread it creates is the workspace's General
-// channel, which is structure, not content. Everything else is created from the app.
+// content (tasks, messages, agents): the only thread is the workspace's General channel,
+// which store.CreateProject creates with the workspace (structure, not content). Everything
+// else is created from the app.
 //
 // Nothing runs it automatically: only cmd/seed and tests call it.
 package seed
@@ -44,8 +45,8 @@ func Run(ctx context.Context, s store.Store, now time.Time, ownerID string, memb
 		return fmt.Errorf("seed: check org: %w", err)
 	}
 	if _, err := s.GetWorkspace(ctx, WorkspaceID); errors.Is(err, store.ErrNotFound) {
-		if err := s.CreateWorkspace(ctx, &domain.Workspace{ID: WorkspaceID, OrgID: OrgID, Name: WorkspaceName,
-			DefaultBranch: "main", CreatedAt: now, UpdatedAt: now}); err != nil {
+		if err := s.CreateProject(ctx, store.NewProject{OwnerID: ownerID, At: now, Workspace: domain.Workspace{
+			ID: WorkspaceID, OrgID: OrgID, Name: WorkspaceName, DefaultBranch: "main", CreatedAt: now, UpdatedAt: now}}); err != nil {
 			return fmt.Errorf("seed: workspace: %w", err)
 		}
 	} else if err != nil {
@@ -69,22 +70,5 @@ func Run(ctx context.Context, s store.Store, now time.Time, ownerID string, memb
 			return err
 		}
 	}
-	return ensureGeneral(ctx, s, ownerID, now)
-}
-
-// ensureGeneral creates the workspace's General channel unless it exists already.
-func ensureGeneral(ctx context.Context, s store.Store, ownerID string, now time.Time) error {
-	id := domain.GeneralThreadID(WorkspaceID)
-	return s.Apply(ctx, WorkspaceID, func(ctx context.Context, tx store.Tx) error {
-		if _, err := tx.GetThread(ctx, id); err == nil {
-			return nil
-		} else if !errors.Is(err, store.ErrNotFound) {
-			return fmt.Errorf("seed: check general: %w", err)
-		}
-		title := GeneralTitle
-		return tx.PutThread(ctx, &domain.Thread{
-			ID: id, WorkspaceID: WorkspaceID, Kind: domain.ThreadProject, Title: &title,
-			Visibility: domain.VisibilityTeam, CreatedBy: ownerID, CreatedAt: now, UpdatedAt: now,
-		})
-	})
+	return nil
 }

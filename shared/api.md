@@ -107,18 +107,79 @@ Body `{ "refreshToken": "..." }`. Revokes the device session. Always `204`.
 
 `{ "members": [ { "user": {...}, "role": "member" } ] }`. Requires org membership.
 
-### `POST /v1/orgs/{orgId}/invitations`
-
-`{ "email": "...", "role": "member" }` -> `{ "invitation": {...}, "token": "..." }`.
-Requires `owner` or `admin`. The raw token is returned exactly once.
-
 ### `POST /v1/invitations/accept`
 
-`{ "token": "..." }` -> `{ "org": {...}, "role": "member" }`.
+`{ "token": "..." }` -> `{ "workspace": { "id", "orgId", "name", "repoUrl", "defaultBranch",
+"role" } }`, where `role` is the caller's final role in the workspace.
+
+- Unknown or revoked token: `404 not_found` ("invitation not found"); expired: `404
+  not_found` ("invitation has expired").
+- The invitation is bound to its email: a user signed in with another address gets `403
+  forbidden`.
+- Already accepted by the same user: `200` with the workspace (idempotent); accepted by
+  someone else: `409 conflict`.
+- Adds the user to the org when missing (role `member`, or `guest` for a `guest`
+  invitation; an existing org role is kept) and to the workspace when missing (the
+  invitation's role; an existing workspace role is kept). Accepting never lowers a role.
 
 ### `GET /v1/orgs/{orgId}/agents`, `POST /v1/orgs/{orgId}/agents`
 
 Agent CRUD. Create requires `owner` or `admin`.
+
+## Projects
+
+The UI calls a workspace a **project** and never shows the org.
+
+**Personal org.** A user's personal org is the oldest org (by `created_at`) in which they
+have role `owner`. When they have none, `POST /v1/workspaces` creates one named after the
+user (or the local part of the email when the name is empty), slug derived as in
+`POST /v1/orgs`, license `standard`, with the user as `owner`.
+
+**Permissions.** "Project admin" is role `owner` or `admin` in `workspace_memberships`, not
+the org role. For every route below with `{id}`: unknown workspace `404 not_found`; caller
+not a member `403 forbidden`; a member without the needed role `403 forbidden`.
+
+**Validation.** `name` is trimmed, required, at most 100 bytes. `repoUrl` is trimmed, at most
+500 characters; empty means null. `defaultBranch` is trimmed, 1 to 200 characters, no
+whitespace, default `main`. Violations are `400 bad_request`. Duplicate names are allowed.
+
+### `POST /v1/workspaces`
+
+`{ "name": "...", "repoUrl": "...", "defaultBranch": "..." }` -> `201` with the workspace in
+the `/v1/me` shape (`role: "owner"`). In one transaction: the personal org if missing (and
+its owner membership), the workspace, the caller's `owner` workspace membership and the
+General channel (`thread-general-<id>`).
+
+### `PATCH /v1/workspaces/{id}`
+
+Any of `name`, `repoUrl`, `defaultBranch`, with the same validation. Requires project admin.
+`200` with the workspace in the `/v1/me` shape. It emits no op: other clients see the change
+on their next `/v1/me` or snapshot.
+
+### `GET /v1/workspaces/{id}/members`
+
+Requires workspace membership. `{ "members": [ { "user": {...}, "role": "owner" } ] }` with
+each member's **workspace** role, ordered by user id. The snapshot carries no memberships.
+
+### `POST /v1/workspaces/{id}/invitations`
+
+`{ "email": "...", "role": "member" }` -> `201 { "invitation": {...}, "token": "..." }`.
+Requires project admin; only a project `owner` invites with role `owner`. `role` defaults to
+`member`. `409 conflict` when that person is already a member **of the workspace** (being in
+the org does not matter) or a pending, unexpired invitation for that email and workspace
+exists. An expired pending one is reissued with a new token. The raw token is returned
+exactly once and only its hash is stored. Invitations last 7 days.
+
+### `GET /v1/workspaces/{id}/invitations`
+
+Requires project admin. `{ "invitations": [ { "id", "email", "role", "invitedBy",
+"createdAt", "expiresAt", "expired" } ] }`: pending ones (neither accepted nor revoked),
+expired ones included with `expired: true`, newest first. Never includes the token hash.
+
+### `DELETE /v1/workspaces/{id}/invitations/{invitationId}`
+
+Requires project admin. Sets `revoked_at`; `204`. `404 not_found` when the invitation does
+not exist, belongs to another workspace, or was already accepted or revoked.
 
 ## Workspace data
 
