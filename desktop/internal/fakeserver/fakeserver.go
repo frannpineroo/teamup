@@ -76,6 +76,10 @@ type Server struct {
 	orgCalls []string
 	// workspaces is what GET /v1/me lists
 	workspaces []map[string]any
+	// streamStatus, when set, refuses stream handshakes with that HTTP status
+	streamStatus int
+	// orgFailNext answers the next org/project REST calls with these statuses
+	orgFailNext []int
 }
 
 // New starts a fake server that is closed when the test ends.
@@ -110,6 +114,9 @@ func New(t *testing.T) *Server {
 	mux.HandleFunc("POST /v1/workspaces/{id}/invitations", s.authorized(s.handleOrg))
 	mux.HandleFunc("GET /v1/workspaces/{id}/invitations", s.authorized(s.handleOrg))
 	mux.HandleFunc("DELETE /v1/workspaces/{id}/invitations/{invitationId}", s.authorized(s.handleOrg))
+	mux.HandleFunc("DELETE /v1/workspaces/{id}", s.authorized(s.handleOrg))
+	mux.HandleFunc("PATCH /v1/workspaces/{id}/members/{userId}", s.authorized(s.handleOrg))
+	mux.HandleFunc("DELETE /v1/workspaces/{id}/members/{userId}", s.authorized(s.handleOrg))
 	s.Server = httptest.NewServer(mux)
 	t.Cleanup(s.Close)
 	return s
@@ -184,6 +191,35 @@ func (s *Server) DropStreams() {
 	}
 }
 
+// FailOrgNext makes the next org/project REST calls answer these statuses, in order.
+func (s *Server) FailOrgNext(statuses ...int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.orgFailNext = append([]int(nil), statuses...)
+}
+
+// RefuseStreams makes every new stream handshake answer status (0 accepts again).
+func (s *Server) RefuseStreams(status int) { s.mu.Lock(); s.streamStatus = status; s.mu.Unlock() }
+
+// SendFrame sends v to every open stream.
+func (s *Server) SendFrame(v any) {
+	s.mu.Lock()
+	open := make([]*stream, 0, len(s.streams))
+	for st := range s.streams {
+		open = append(open, st)
+	}
+	s.mu.Unlock()
+	for _, st := range open {
+		st.send(v)
+	}
+}
+
+// UserID is the signed-in fake user's id.
+func (s *Server) UserID() string {
+	id, _ := s.user()["id"].(string)
+	return id
+}
+
 // Push appends server ops (each must carry "seq") and sends them to open streams.
 func (s *Server) Push(ops ...json.RawMessage) {
 	s.mu.Lock()
@@ -242,7 +278,15 @@ func (s *Server) handleOrg(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	s.mu.Lock()
 	s.orgCalls = append(s.orgCalls, r.Method+" "+r.URL.Path+" "+strings.TrimSpace(string(body)))
+	fail := 0
+	if len(s.orgFailNext) > 0 {
+		fail, s.orgFailNext = s.orgFailNext[0], s.orgFailNext[1:]
+	}
 	s.mu.Unlock()
+	if fail != 0 {
+		writeError(w, fail, "conflict", "refused by test")
+		return
+	}
 	status := http.StatusOK
 	switch r.Method {
 	case http.MethodPost:
@@ -426,6 +470,13 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	if !ok {
 		writeError(w, http.StatusUnauthorized, "unauthorized", "invalid access token")
+		return
+	}
+	s.mu.Lock()
+	refuse := s.streamStatus
+	s.mu.Unlock()
+	if refuse != 0 {
+		writeError(w, refuse, "forbidden", "not a member of this workspace")
 		return
 	}
 	conn, err := websocket.Accept(w, r, nil)

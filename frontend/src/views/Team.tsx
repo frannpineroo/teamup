@@ -11,14 +11,14 @@ import { ChannelList, ChannelPanel } from './Channels'
 import { Conversation } from './Conversation'
 
 export function Team() {
-  const { workspace, index, memberId, channelId, channels, openChannel, unread, openMember, openTask, openFile, dispatch, orgId, chats, currentUserId } =
+  const { workspace, index, memberId, channelId, channels, openChannel, unread, openMember, openTask, openFile, dispatch, chats, currentUserId, membershipVersion } =
     useWorkspace()
   const channel = channels.find((c) => c.id === channelId)
   const [roles, setRoles] = useState<Record<string, OrgRole>>({})
   useEffect(() => {
     let cancelled = false
     client
-      .listMembers(orgId)
+      .listWorkspaceMembers(workspace.id)
       .then((members: OrgMember[]) => {
         if (!cancelled) setRoles(Object.fromEntries(members.map((m) => [m.user.id, m.role])))
       })
@@ -26,7 +26,7 @@ export function Team() {
     return () => {
       cancelled = true
     }
-  }, [orgId])
+  }, [workspace.id, membershipVersion])
   const people = workspace.members.filter((m) => m.kind === 'human')
   const agents = workspace.members.filter((m) => m.kind === 'agent')
   const selected = channel ? undefined : index.membersById.get(memberId ?? people[0]?.id ?? '')

@@ -50,6 +50,10 @@ func applyOp(ctx context.Context, tx store.Tx, op *domain.Op, now time.Time) err
 		return applyThreadConfigUpdate(ctx, tx, op, now)
 	case domain.OpThreadRead:
 		return applyThreadRead(ctx, tx, op)
+	case domain.OpThreadTransfer:
+		return applyThreadTransfer(ctx, tx, op)
+	case domain.OpThreadDelete:
+		return applyThreadDelete(ctx, tx, op)
 	case domain.OpMessageCreate:
 		return applyMessageCreate(ctx, tx, op, now)
 	case domain.OpMessageUpdate:

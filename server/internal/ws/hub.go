@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -33,7 +34,9 @@ type Conn struct {
 	clientID    string
 	workspaceID string
 	helloed     bool
-	writeMu     sync.Mutex
+	// revoked: access ended; the socket is closing and gets no more frames.
+	revoked atomic.Bool
+	writeMu sync.Mutex
 	// opsBucket and presenceBucket are only touched by the Run goroutine.
 	opsBucket      *bucket
 	presenceBucket *bucket
@@ -69,6 +72,11 @@ func (h *Hub) Broadcast(workspaceID string, batch []domain.Op) {
 }
 
 func (h *Hub) conns(workspaceID string) []*Conn {
+	return h.roomConns(workspaceID, true)
+}
+
+// roomConns lists the room's connections; onlyHelloed leaves out those still handshaking.
+func (h *Hub) roomConns(workspaceID string, onlyHelloed bool) []*Conn {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	r := h.rooms[workspaceID]
@@ -77,11 +85,36 @@ func (h *Hub) conns(workspaceID string) []*Conn {
 	}
 	out := make([]*Conn, 0, len(r.clients))
 	for c := range r.clients {
-		if c.helloed {
+		if c.revoked.Load() {
+			continue
+		}
+		if c.helloed || !onlyHelloed {
 			out = append(out, c)
 		}
 	}
 	return out
+}
+
+// Resync tells every connection of the workspace that something outside the oplog changed
+// (a membership): clients refetch the snapshot.
+func (h *Hub) Resync(workspaceID string) {
+	for _, conn := range h.conns(workspaceID) {
+		_ = conn.send(context.Background(), map[string]string{"type": "resync"})
+	}
+}
+
+// Revoke ends access: it sends "revoked" to userID's connections (every connection when
+// userID is empty) and closes them, so the client stops reconnecting.
+func (h *Hub) Revoke(workspaceID, userID string) {
+	for _, conn := range h.roomConns(workspaceID, false) {
+		if userID != "" && conn.userID != userID {
+			continue
+		}
+		conn.revoked.Store(true)
+		_ = conn.send(context.Background(), map[string]string{"type": "revoked"})
+		// Close waits for the client's close frame; never make the caller wait for it.
+		go func(c *Conn) { _ = c.c.Close(websocket.StatusNormalClosure, "access revoked") }(conn)
+	}
 }
 
 func (c *Conn) send(ctx context.Context, v any) error {

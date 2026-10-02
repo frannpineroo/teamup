@@ -113,3 +113,41 @@ describe('BridgeClient projects', () => {
     await expect(new BridgeClient().projects.inspectFolder('/x')).rejects.toMatchObject({ code: 'not_a_repo' })
   })
 })
+
+describe('BridgeClient members and access', () => {
+  it('maps the member and delete calls', async () => {
+    const api = installBridge({
+      UpdateMember: vi.fn(async () => ({ user: { id: 'u2' }, role: 'admin' })),
+      RemoveMember: vi.fn(async () => undefined),
+      DeleteWorkspace: vi.fn(async () => undefined),
+    })
+    const c = new BridgeClient()
+    expect((await c.updateMember('ws', 'u2', 'admin')).role).toBe('admin')
+    expect(api.UpdateMember).toHaveBeenCalledWith('ws', 'u2', 'admin')
+    await c.removeMember('ws', 'u2')
+    expect(api.RemoveMember).toHaveBeenCalledWith('ws', 'u2')
+    await c.deleteWorkspace('ws')
+    expect(api.DeleteWorkspace).toHaveBeenCalledWith('ws')
+  })
+
+  it('a revoked status reaches onRevoked', async () => {
+    const listeners: Record<string, (e: { data: unknown }) => void> = {}
+    installBridge({ Resume: vi.fn(async () => undefined) })
+    Object.assign(window, {
+      wails: { Events: { On: (name: string, cb: (e: { data: unknown }) => void) => ((listeners[name] = cb), () => {}) } },
+    })
+    const onRevoked = vi.fn()
+    const onStatus = vi.fn()
+    new BridgeClient().subscribe('ws', {
+      lastSeq: () => 0,
+      onOps: () => {},
+      onPresence: () => {},
+      onTyping: () => {},
+      onStatus,
+      onResync: () => {},
+      onRevoked,
+    })
+    listeners['teamup:status']({ data: { status: 'error', detail: 'access revoked', revoked: true } })
+    expect(onRevoked).toHaveBeenCalledTimes(1)
+  })
+})

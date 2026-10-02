@@ -2,7 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ConnectionStatus, SubscriptionHandlers } from '../client/types'
 import { bootWorkspace, freshClient, Probe, type Store } from '../test/boot'
-import { at, serverOp, snapshotDTO, task, user } from '../test/builders'
+import { at, serverOp, session, snapshotDTO, task, user } from '../test/builders'
 import type { FakeClient } from '../test/fakeClient'
 
 vi.mock('../client', async () => (await import('../test/fakeClient')).clientMockFactory())
@@ -633,6 +633,8 @@ describe('working presence', () => {
   it('plain tabs do not change presence', async () => {
     const { client } = await bootWorkspace({ tasks: [task('task-1')] })
     const { terminal } = await import('./terminal')
+    // The boot publishes presence on its own; measure after it, not during it.
+    await waitFor(() => expect(client.presence.length).toBeGreaterThan(0))
     const before = client.presence.length
     await act(() => terminal.openTab('claude', 80, 24))
     expect(client.presence.length).toBe(before)
@@ -656,5 +658,36 @@ describe('losing access', () => {
       </TestSession>,
     )
     await waitFor(() => expect(onLost).toHaveBeenCalled())
+  })
+})
+
+describe('access ending while the project is open', () => {
+  it('calls onLost when access is revoked or a resync snapshot is gone', async () => {
+    const client = await freshClient()
+    const { WorkspaceProvider } = await import('./workspace')
+    const onLost = vi.fn()
+    render(
+      <WorkspaceProvider workspaceId="ws-1" onLost={onLost}>
+        <span />
+      </WorkspaceProvider>,
+    )
+    await waitFor(() => expect(client.handlers).not.toBeNull())
+    act(() => client.handlers!.onRevoked?.())
+    expect(onLost).toHaveBeenCalledTimes(1)
+    client.snapshot = async () => {
+      throw Object.assign(new Error('gone'), { code: 'not_found' })
+    }
+    act(() => client.handlers!.onResync())
+    await waitFor(() => expect(onLost).toHaveBeenCalledTimes(2))
+  })
+})
+
+describe('role changes while the project is open', () => {
+  it('a resync re-reads the project role', async () => {
+    const booted = await bootWorkspace({}, undefined, { role: 'admin' })
+    expect(booted.store.workspaceRole).toBe('admin')
+    booted.client.sessionValue = session('user-1', 'member')
+    act(() => booted.client.handlers!.onResync())
+    await waitFor(() => expect(booted.store.workspaceRole).toBe('member'))
   })
 })

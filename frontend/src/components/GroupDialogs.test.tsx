@@ -90,3 +90,30 @@ describe('Group members', () => {
     expect(screen.queryByRole('button', { name: 'Members' })).toBeNull()
   })
 })
+
+describe('Group ownership', () => {
+  it('the owner transfers the group and deletes it', async () => {
+    const ctx = await bootWorkspace({ users: people, ...group('user-1') }, teamAndOverlays)
+    await act(async () => ctx.store.openChannel('group-1'))
+    fireEvent.click(screen.getByRole('button', { name: 'Members' }))
+    const dialog = screen.getByRole('dialog', { name: 'Members of Design' })
+    ctx.client.mutated = []
+    fireEvent.change(within(dialog).getByLabelText('New owner'), { target: { value: 'user-2' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Transfer' }))
+    expect(ctx.client.mutated.flat().map((o) => [o.op, o.payload])).toEqual([['thread.transfer', { actorId: 'user-2' }]])
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete group…' }))
+    expect(within(dialog).getByText('Delete Design and its messages?')).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete group' }))
+    expect(ctx.client.mutated.flat().at(-1)).toMatchObject({ op: 'thread.delete', entityId: 'group-1' })
+    expect(ctx.store.channelId).toBe(GENERAL)
+  })
+
+  it('a watcher sees neither transfer nor delete', async () => {
+    const ctx = await bootWorkspace({ users: people, ...group('user-2') }, teamAndOverlays)
+    await act(async () => ctx.store.openChannel('group-1'))
+    fireEvent.click(screen.getByRole('button', { name: 'Members' }))
+    const dialog = screen.getByRole('dialog', { name: 'Members of Design' })
+    expect(within(dialog).queryByLabelText('New owner')).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: 'Delete group…' })).toBeNull()
+  })
+})

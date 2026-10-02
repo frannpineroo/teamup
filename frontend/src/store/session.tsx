@@ -21,6 +21,8 @@ export type SessionApi = {
   goHome(notice?: string): void
   /** The open project is gone: no confirmation, back to Home with a notice. */
   lost(id: string): void
+  /** You just left or deleted the open project: no confirmation, back to Home, no notice. */
+  closeProject(): void
   refresh(): Promise<Session>
   clearNotice(): void
 }
@@ -95,6 +97,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setNotice(`You no longer have access to ${name}`)
         setScreen({ kind: 'home' })
         void refresh().catch(() => {})
+      },
+      closeProject: () => {
+        void terminal.closeAll()
+        void client.projects.close().catch(() => {})
+        setNotice(null)
+        setScreen({ kind: 'home' })
       },
       refresh,
       clearNotice: () => setNotice(null),

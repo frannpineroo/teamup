@@ -1,7 +1,9 @@
 package syncsvc_test
 
 import (
+	"net/http"
 	"testing"
+	"time"
 
 	"github.com/frannpineroo/teamup/desktop/internal/localstore"
 	"github.com/frannpineroo/teamup/desktop/internal/syncsvc"
@@ -134,4 +136,46 @@ func TestOtherOpsDoNotRefreshSnapshot(t *testing.T) {
 	if srv.SnapshotCalls() != before {
 		t.Fatal("a plain op refetched the snapshot")
 	}
+}
+
+func TestResyncFrameRefetchesSnapshot(t *testing.T) {
+	srv, w, rec, _ := setup(t)
+	must(t, w.Resume(ctx, 0))
+	rec.waitStatus(t, "live")
+	before := srv.SnapshotCalls()
+	srv.SendFrame(map[string]string{"type": "resync"})
+	rec.waitFor(t, "resync status", func(e event) bool {
+		s, ok := e.data.(syncsvc.Status)
+		return ok && s.Resync
+	})
+	if srv.SnapshotCalls() <= before {
+		t.Fatal("snapshot was not refetched")
+	}
+}
+
+func TestRevokedFrameStopsReconnecting(t *testing.T) {
+	srv, w, rec, _ := setup(t)
+	must(t, w.Resume(ctx, 0))
+	rec.waitStatus(t, "live")
+	sleeps := rec.sleepCount()
+	srv.SendFrame(map[string]string{"type": "revoked"})
+	rec.waitFor(t, "revoked status", func(e event) bool {
+		s, ok := e.data.(syncsvc.Status)
+		return ok && s.Revoked
+	})
+	// A reconnect always backs off first; none follows a revoke.
+	time.Sleep(200 * time.Millisecond)
+	if rec.sleepCount() != sleeps {
+		t.Fatalf("backed off to reconnect after revoke: %d sleeps, had %d", rec.sleepCount(), sleeps)
+	}
+}
+
+func TestStreamRefusedWithForbiddenIsRevoked(t *testing.T) {
+	srv, w, rec, _ := setup(t)
+	srv.RefuseStreams(http.StatusForbidden)
+	must(t, w.Resume(ctx, 0))
+	rec.waitFor(t, "revoked status", func(e event) bool {
+		s, ok := e.data.(syncsvc.Status)
+		return ok && s.Revoked
+	})
 }

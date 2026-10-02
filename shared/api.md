@@ -105,7 +105,8 @@ Body `{ "refreshToken": "..." }`. Revokes the device session. Always `204`.
 
 ### `GET /v1/orgs/{orgId}/members`
 
-`{ "members": [ { "user": {...}, "role": "member" } ] }`. Requires org membership.
+`{ "members": [ { "user": {...}, "role": "member" } ] }`. Requires `owner` or `admin` of the
+org: a project invitee joins the owner's org and must not see people from other projects.
 
 ### `POST /v1/invitations/accept`
 
@@ -124,7 +125,7 @@ Body `{ "refreshToken": "..." }`. Revokes the device session. Always `204`.
 
 ### `GET /v1/orgs/{orgId}/agents`, `POST /v1/orgs/{orgId}/agents`
 
-Agent CRUD. Create requires `owner` or `admin`.
+Agent CRUD. List and create require `owner` or `admin` of the org.
 
 ## Projects
 
@@ -160,6 +161,34 @@ on their next `/v1/me` or snapshot.
 
 Requires workspace membership. `{ "members": [ { "user": {...}, "role": "owner" } ] }` with
 each member's **workspace** role, ordered by user id. The snapshot carries no memberships.
+
+### `PATCH /v1/workspaces/{id}/members/{userId}`
+
+`{ "role": "admin" }` -> `200 { "user": {...}, "role": "admin" }`. Requires project admin. An
+`admin` cannot change an `owner`'s role nor grant `owner` (`403 forbidden`); an owner can do
+anything. `userId` not a member: `404 not_found`; invalid role: `400 bad_request`. Demoting
+the workspace's last owner: `409 conflict` ("a project needs an owner"). The same rules apply
+to the caller's own role. Other connections of the workspace get a `resync` frame.
+
+### `DELETE /v1/workspaces/{id}/members/{userId}`
+
+`userId` equal to the caller is **leaving**, allowed to every member. Another `userId` is
+**removing**: requires project admin, and an `admin` cannot remove an `owner` (`403`). The
+last owner can neither leave nor be removed: `409 conflict` ("transfer ownership first"),
+even when alone (to go, delete the project). `userId` not a member: `404 not_found`.
+
+In one transaction: the person leaves each group of the workspace (one
+`thread.participant.remove` op per group, by the caller, with the group owner hand-over
+below), their workspace membership is deleted, and when they have no other workspace in the
+org their org membership too. Their messages, tasks, assignments and events stay. `204`.
+The person's connections get a `revoked` frame and are closed; the rest get the ops and a
+`resync` frame.
+
+### `DELETE /v1/workspaces/{id}`
+
+Requires `owner` of the project. Deletes the workspace; tasks, threads, messages, oplog,
+events, memberships and invitations go with it by cascade. The org stays. `204`. Every
+connection of the workspace gets a `revoked` frame and is closed.
 
 ### `POST /v1/workspaces/{id}/invitations`
 
@@ -255,7 +284,10 @@ Op {
 | `checklist.remove` | checklistItem | none |
 | `thread.create` | thread | `kind`, `subjectId?`, `title?`, `visibility`, `participantIds?`, `agentId?`, `model?`, `branch?` (the last three create the chat config of a `chat` thread) |
 | `thread.update` | thread | `title?`, `visibility?` |
-| `thread.participant.add` / `.remove` | thread | `actorId`, `actorKind`, `role?` |
+| `thread.participant.add` | thread | `actorId`, `actorKind` |
+| `thread.participant.remove` | thread | `actorId` (the server adds `newOwnerId?`, `deleted?`) |
+| `thread.transfer` | thread | `actorId` (the new owner) |
+| `thread.delete` | thread | none (the server adds `participantIds`) |
 | `thread.context.add` / `.remove` | thread | `kind`, `value` |
 | `thread.config.update` | thread | `agentId?`, `model?`, `branch?` |
 | `thread.read` | thread | `lastReadAt` |
@@ -284,6 +316,19 @@ Thread membership rules (fase 5):
   and a one-to-one chat never becomes a group.
 - `thread.participant.remove` of someone else requires the actor to have role `owner` in
   that thread (`forbidden` otherwise). Removing yourself (leaving) is always allowed.
+- `thread.participant.add` always adds as `watcher`; adding someone who is already a
+  participant changes nothing (an owner is never demoted, nobody is promoted).
+- When `thread.participant.remove` takes out the group's only owner and others remain, the
+  oldest remaining participant (by `created_at`, then id) becomes owner in the same op; the
+  server records it as `newOwnerId` in the payload. When nobody remains the group is
+  deleted in the same op and the payload says `deleted: true`.
+- `thread.transfer` and `thread.delete` only apply to groups (`invalid` on General,
+  one-to-one chats and task/file/member threads) and require the actor to be the group's
+  `owner` (`forbidden` otherwise). `thread.transfer` needs `actorId` to be another
+  participant (`invalid` otherwise): that participant becomes `owner` and the actor
+  `watcher`. It derives no event: a private group's name must not reach outsiders.
+  `thread.delete` deletes the thread and everything in it; the server records the
+  participants at that moment as `participantIds`.
 - `thread.update` cannot give a title to a one-to-one chat, and a group's title cannot be
   blank: both `invalid`. Titles are trimmed.
 
@@ -319,6 +364,8 @@ Server to client:
 { "type": "typing", "threadId": "thread-x", "actorId": "user-1" }
 { "type": "error", "code": "forbidden", "message": "...", "opIds": ["op-local-2"] }
 { "type": "pong" }
+{ "type": "resync" }
+{ "type": "revoked" }
 ```
 
 Rules:
@@ -335,8 +382,12 @@ Rules:
 - Catch-up and live `ops` frames are filtered with the same thread visibility rule as
   snapshot: thread and message ops reach only viewers who can see the thread. The one
   exception is a `thread.participant.remove` op, which also reaches the person it removes, so
-  their device can drop the thread. Task,
+  their device can drop the thread, and a `thread.delete` op, which reaches the people in its
+  `participantIds` (the thread no longer exists to check). Task,
   checklist, review, `agent.run` and `git.push` ops are visible to every workspace member.
+- `resync` means something outside the oplog changed (a membership): the client refetches
+  the snapshot. `revoked` means the user's access to this workspace ended (removed, or the
+  workspace was deleted): the server closes the socket and the client must not reconnect.
 - Rate limit: 100 ops/s and 20 presence frames/s per connection (`typing` counts as a
   presence frame). A `mutate` over the limit is rejected whole, nothing applied, with an
   `error` frame of code `rate_limited`.
@@ -366,6 +417,7 @@ interface WorkspaceClient {
     onPresence(entries: Presence[]): void
     onTyping(threadId: string, actorId: string): void
     onStatus(status: ConnectionStatus): void
+    onRevoked?(): void // access ended; the stream does not reconnect
   }): () => void
   publishPresence(p: PresenceInput): void
   git: GitPort
@@ -377,6 +429,9 @@ interface WorkspaceClient {
   // projects: REST calls on /v1/workspaces, not ops
   createWorkspace(input: WorkspaceInput): Promise<SessionWorkspace>
   updateWorkspace(workspaceId: string, patch: Partial<WorkspaceInput>): Promise<SessionWorkspace>
+  deleteWorkspace(workspaceId: string): Promise<void>
+  updateMember(workspaceId: string, userId: string, role: OrgRole): Promise<{ user: User; role: OrgRole }>
+  removeMember(workspaceId: string, userId: string): Promise<void> // the caller's own id is leaving
   listWorkspaceMembers(workspaceId: string): Promise<{ user: User; role: OrgRole }[]>
   createInvitation(workspaceId: string, email: string, role: OrgRole): Promise<{ invitation: Invitation; token: string }>
   listInvitations(workspaceId: string): Promise<PendingInvitation[]>

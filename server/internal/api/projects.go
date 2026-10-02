@@ -13,6 +13,7 @@ import (
 
 	"github.com/frannpineroo/teamup/server/internal/crypto"
 	"github.com/frannpineroo/teamup/server/internal/domain"
+	"github.com/frannpineroo/teamup/server/internal/ops"
 	"github.com/frannpineroo/teamup/server/internal/store"
 )
 
@@ -371,6 +372,149 @@ func (s *Server) handleRevokeInvitation(w http.ResponseWriter, r *http.Request) 
 	if err := s.store.UpdateInvitation(ctx, inv); err != nil {
 		s.internal(w, r, err)
 		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// targetMember loads {userId}'s membership in ws: not_found when they are not a member.
+func (s *Server) targetMember(w http.ResponseWriter, r *http.Request, ws *domain.Workspace) (*domain.WorkspaceMembership, bool) {
+	m, err := s.store.GetWorkspaceMembership(r.Context(), ws.ID, chi.URLParam(r, "userId"))
+	if err != nil {
+		s.storeError(w, r, err, "not a member of this project", "conflict")
+		return nil, false
+	}
+	return m, true
+}
+
+// ownerCount is how many owners the workspace has.
+func (s *Server) ownerCount(r *http.Request, workspaceID string) (int, error) {
+	members, err := s.store.ListWorkspaceMembers(r.Context(), workspaceID)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, m := range members {
+		if m.Role == domain.RoleOwner {
+			n++
+		}
+	}
+	return n, nil
+}
+
+// handleUpdateMember is PATCH /v1/workspaces/{id}/members/{userId}.
+func (s *Server) handleUpdateMember(w http.ResponseWriter, r *http.Request) {
+	ws, me, ok := s.projectAdmin(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Role domain.OrgRole `json:"role"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if !req.Role.Valid() {
+		writeError(w, http.StatusBadRequest, CodeBadRequest, "role must be owner, admin, member or guest")
+		return
+	}
+	target, ok := s.targetMember(w, r, ws)
+	if !ok {
+		return
+	}
+	if me.Role != domain.RoleOwner && (target.Role == domain.RoleOwner || req.Role == domain.RoleOwner) {
+		writeError(w, http.StatusForbidden, CodeForbidden, "only owners change owners")
+		return
+	}
+	if target.Role == domain.RoleOwner && req.Role != domain.RoleOwner {
+		n, err := s.ownerCount(r, ws.ID)
+		if err != nil {
+			s.internal(w, r, err)
+			return
+		}
+		if n <= 1 {
+			writeError(w, http.StatusConflict, CodeConflict, "a project needs an owner")
+			return
+		}
+	}
+	target.Role = req.Role
+	if err := s.store.PutWorkspaceMembership(r.Context(), target); err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	user, err := s.store.GetUser(r.Context(), target.UserID)
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	if s.hub != nil {
+		s.hub.Resync(ws.ID)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"user": toUserDTO(*user), "role": target.Role})
+}
+
+// handleRemoveMember is DELETE /v1/workspaces/{id}/members/{userId}: leaving when the
+// user is the caller, removing someone otherwise.
+func (s *Server) handleRemoveMember(w http.ResponseWriter, r *http.Request) {
+	ws, me, ok := s.projectMember(w, r)
+	if !ok {
+		return
+	}
+	target, ok := s.targetMember(w, r, ws)
+	if !ok {
+		return
+	}
+	if target.UserID != me.UserID {
+		if !me.Role.CanAdmin() {
+			writeError(w, http.StatusForbidden, CodeForbidden, "only project owners and admins can do this")
+			return
+		}
+		if me.Role != domain.RoleOwner && target.Role == domain.RoleOwner {
+			writeError(w, http.StatusForbidden, CodeForbidden, "only owners remove owners")
+			return
+		}
+	}
+	if target.Role == domain.RoleOwner {
+		n, err := s.ownerCount(r, ws.ID)
+		if err != nil {
+			s.internal(w, r, err)
+			return
+		}
+		if n <= 1 {
+			writeError(w, http.StatusConflict, CodeConflict, "transfer ownership first")
+			return
+		}
+	}
+	applied, err := ops.RemoveMember(r.Context(), s.store, ws.ID, me.UserID, target.UserID)
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	if s.hub != nil {
+		s.hub.Revoke(ws.ID, target.UserID)
+		if len(applied) > 0 {
+			s.hub.Broadcast(ws.ID, applied)
+		}
+		s.hub.Resync(ws.ID)
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleDeleteWorkspace is DELETE /v1/workspaces/{id}: owners only.
+func (s *Server) handleDeleteWorkspace(w http.ResponseWriter, r *http.Request) {
+	ws, me, ok := s.projectMember(w, r)
+	if !ok {
+		return
+	}
+	if me.Role != domain.RoleOwner {
+		writeError(w, http.StatusForbidden, CodeForbidden, "only project owners can delete it")
+		return
+	}
+	if err := s.store.DeleteWorkspace(r.Context(), ws.ID); err != nil {
+		s.storeError(w, r, err, "workspace not found", "conflict")
+		return
+	}
+	if s.hub != nil {
+		s.hub.Revoke(ws.ID, "")
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

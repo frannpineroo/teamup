@@ -2,11 +2,13 @@ package bridge_test
 
 import (
 	"errors"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/frannpineroo/teamup/desktop/internal/auth"
 	"github.com/frannpineroo/teamup/desktop/internal/bridge"
@@ -170,5 +172,71 @@ func TestUpdateWorkspaceRefreshesOpenWorkspaces(t *testing.T) {
 	}
 	if !slices.ContainsFunc(rec.statuses(), func(s syncsvc.Status) bool { return s.Resync }) {
 		t.Fatalf("no resync status: %v", rec.statuses())
+	}
+}
+
+func TestMemberAndDeleteCallsHitTheServer(t *testing.T) {
+	srv := fakeserver.New(t)
+	b, _ := signedInBridge(t, srv, &auth.MemKeychain{})
+	if _, err := b.UpdateMember("ws", "u2", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.RemoveMember("ws", "u2"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.DeleteWorkspace("ws"); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		`PATCH /v1/workspaces/ws/members/u2 {"role":"admin"}`,
+		`DELETE /v1/workspaces/ws/members/u2 `,
+		`DELETE /v1/workspaces/ws `,
+	}
+	if got := srv.OrgCalls(); !slices.Equal(got, want) {
+		t.Fatalf("calls = %q", got)
+	}
+}
+
+func TestLeavingStopsSyncingThatProject(t *testing.T) {
+	srv := fakeserver.New(t)
+	b, _ := signedInBridge(t, srv, &auth.MemKeychain{})
+	if _, err := b.Snapshot("ws"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.RemoveMember("ws", srv.UserID()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.GitStatus(); errCode(err) != "not_linked" {
+		t.Fatalf("git after leaving: %v", err)
+	}
+}
+
+// A refused leave (the last owner gets 409) must leave the open project syncing.
+func TestRefusedLeaveKeepsSyncing(t *testing.T) {
+	srv := fakeserver.New(t)
+	b, rec := signedInBridge(t, srv, &auth.MemKeychain{})
+	if _, err := b.Snapshot("ws"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Resume("ws", 0); err != nil {
+		t.Fatal(err)
+	}
+	rec.waitStatus(t, "live")
+	srv.FailOrgNext(http.StatusConflict, http.StatusConflict)
+	if err := b.RemoveMember("ws", srv.UserID()); errCode(err) != "conflict" {
+		t.Fatalf("leave: %v", err)
+	}
+	if err := b.DeleteWorkspace("ws"); errCode(err) != "conflict" {
+		t.Fatalf("delete: %v", err)
+	}
+	if err := b.Mutate("ws", `[{"id":"op-after","op":"task.create","entityId":"t1","payload":{"title":"x"}}]`); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && !slices.Contains(srv.AcceptedIDs(), "op-after") {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if !slices.Contains(srv.AcceptedIDs(), "op-after") {
+		t.Fatalf("sync did not resume: accepted = %v", srv.AcceptedIDs())
 	}
 }

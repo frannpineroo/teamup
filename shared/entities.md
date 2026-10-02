@@ -350,6 +350,10 @@ exactly two people.
 
 Primary key `(thread_id, actor_id)`; columns `actor_kind`, `role`, `created_at`.
 
+A group with participants always has an owner: when the only owner leaves or is removed,
+the oldest remaining participant becomes owner; when nobody is left, the group is deleted.
+Owners change only through `thread.transfer` or that hand-over.
+
 **This table is the privacy boundary.** In the prototype `canSeeChat` ran in the browser,
 which is not a boundary at all. Server-side rule for reads and writes:
 

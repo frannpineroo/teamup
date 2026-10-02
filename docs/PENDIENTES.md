@@ -63,8 +63,8 @@ Anotados al cerrar la fase 5 (`docs/superpowers/specs/2026-09-28-colaboracion-en
 - [ ] **`@todos`:** mencionar a todo un canal o grupo.
 - [ ] **Grupos abiertos al equipo:** elegir `visibility: team` al crear un grupo, para que
       cualquiera del workspace lo vea y entre.
-- [ ] **Transferir y borrar grupos (fase 10b):** hoy si el owner sale nadie puede sacar a
-      otros, y no existe `thread.delete`.
+- [x] **Transferir y borrar grupos (fase 10b):** resuelto en fase 10b (`thread.transfer`,
+      `thread.delete` y traspaso automático del owner al salir).
 
 Anotados al diseñar la fase 6a (`docs/superpowers/specs/2026-09-29-terminal-agentes-design.md`):
 
@@ -107,7 +107,7 @@ Anotados al diseñar la fase 6b (`docs/superpowers/specs/2026-09-29-git-desde-te
 
 Anotados al cerrar la fase 10 (`docs/superpowers/specs/2026-10-01-configuracion-design.md`):
 
-- [ ] **Fase 10b:** cambiar el rol de un miembro o sacarlo del proyecto, transferir y borrar
+- [x] **Fase 10b (resuelto en fase 10b):** cambiar el rol de un miembro o sacarlo del proyecto, transferir y borrar
       grupos, borrar o archivar proyectos.
 - [ ] **Paleta "Switch project":** sigue listando solo el proyecto actual; el selector del
       Sidebar es el que cambia de proyecto.
@@ -123,12 +123,23 @@ Anotados al cerrar la fase 10 (`docs/superpowers/specs/2026-10-01-configuracion-
       `POST /v1/workspaces` simultáneos crean dos orgs personales; una invitación reemitida
       se ordena por su fecha vieja; el `syncsvc.Workspace` de un proyecto perdido queda en el
       mapa del bridge; falta un test de bridge con exactamente un `match`.
-- [ ] **Privacidad de la org personal:** aceptar una invitación suma a la org del dueño, y eso
+- [x] **Privacidad de la org personal (resuelto en fase 10b):** aceptar una invitación suma a la org del dueño, y eso
       deja ver `GET /v1/orgs/{orgId}/members` y `/agents` con gente de otros proyectos suyos.
       Decidir en la 10b si esas rutas pasan a mirar el proyecto.
 - [ ] **Renombrar un proyecto y los demás miembros:** quien edita lo ve al instante (el bridge
       refresca el snapshot), pero los demás ven el nombre viejo dentro del proyecto hasta un
       resync; Inicio sí lo muestra al releer la sesión.
+
+Anotados al cerrar la fase 10b (`docs/superpowers/specs/2026-10-02-administracion-design.md`):
+
+- [ ] **Menores de la revisión final de la 10b:** el chequeo del último owner corre fuera de
+      la transacción (dos owners que se bajan a la vez pueden dejar el proyecto sin owner, y
+      un PATCH que compite con una baja puede recrear la membresía); `thread.delete` solo
+      llega a los participantes (admins enterprise o un grupo vuelto `team` ven un hilo
+      fantasma hasta el próximo snapshot); `GroupThreadsWithParticipant` no ignora títulos en
+      blanco como `isDirect`; en el diálogo del grupo el `heir` elegido no se actualiza si esa
+      persona sale, Transfer no tiene guard ni confirmación, y la confirmación de Remove dice
+      "this project" en vez del nombre; un admin no puede bajarse a sí mismo desde la UI.
 
 ## 4. Limpieza local (resuelta 2026-09-14)
 

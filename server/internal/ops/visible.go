@@ -3,6 +3,7 @@ package ops
 import (
 	"context"
 	"encoding/json"
+	"slices"
 
 	"github.com/frannpineroo/teamup/server/internal/domain"
 	"github.com/frannpineroo/teamup/server/internal/store"
@@ -24,7 +25,7 @@ func VisibleOps(ctx context.Context, st store.Store, workspaceID, viewerID strin
 	}
 	out := make([]domain.Op, 0, len(batch))
 	for _, op := range batch {
-		if visibleOp(op, threads, messages) || removesViewer(op, viewerID) {
+		if visibleOp(op, threads, messages) || removesViewer(op, viewerID) || deletedFor(op, viewerID) {
 			out = append(out, op)
 		}
 	}
@@ -99,4 +100,17 @@ func CollectVisible(ctx context.Context, st store.Store, workspaceID, viewerID s
 		}
 		cursor = page[len(page)-1].Seq
 	}
+}
+
+// deletedFor reports whether op deleted a thread viewerID was in. The thread no longer
+// exists, so its former participants travel in the payload.
+func deletedFor(op domain.Op, viewerID string) bool {
+	if op.Op != domain.OpThreadDelete {
+		return false
+	}
+	var p struct {
+		ParticipantIDs []string `json:"participantIds"`
+	}
+	_ = json.Unmarshal(op.Payload, &p)
+	return slices.Contains(p.ParticipantIDs, viewerID)
 }

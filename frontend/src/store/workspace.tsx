@@ -88,6 +88,8 @@ type Action =
   | { type: 'rename-group'; threadId: string; title: string }
   | { type: 'add-group-member'; threadId: string; memberId: string }
   | { type: 'remove-group-member'; threadId: string; memberId: string }
+  | { type: 'transfer-group'; threadId: string; memberId: string }
+  | { type: 'delete-group'; threadId: string }
   | { type: 'mark-read'; threadIds: string[] }
   | { type: 'typing'; threadId: string }
 
@@ -174,6 +176,8 @@ type Store = {
   orgRole: OrgRole
   /** The viewer's role in this project (workspace membership), from the session. */
   workspaceRole: OrgRole
+  /** Bumps on every server resync: memberships and roles may have changed. */
+  membershipVersion: number
   reloadSnapshot: () => void
 }
 
@@ -191,6 +195,7 @@ type Domain = Pick<
   | 'orgId'
   | 'orgRole'
   | 'workspaceRole'
+  | 'membershipVersion'
   | 'reloadSnapshot'
   | 'workspace'
   | 'index'
@@ -269,6 +274,7 @@ export function WorkspaceProvider({
   const onLostRef = useRef(onLost)
   onLostRef.current = onLost
   const [workspaceRole, setWorkspaceRole] = useState<OrgRole>('guest')
+  const [membershipVersion, setMembershipVersion] = useState(0)
   const [entities, setEntities] = useState<Entities>(emptyEntities)
   const [presence, setPresence] = useState<Record<Id, Presence>>({})
   const [currentUserId, setCurrentUserId] = useState<Id | null>(null)
@@ -300,10 +306,17 @@ export function WorkspaceProvider({
     const workspaceId = workspaceIdRef.current
     const viewer = sessionViewerRef.current
     if (!workspaceId || !viewer) return
-    client.snapshot(workspaceId).then((fresh) => {
-      lastSeqRef.current = fresh.seq
-      setEntities(fromSnapshot(fresh, viewer))
-    })
+    client.snapshot(workspaceId).then(
+      (fresh) => {
+        lastSeqRef.current = fresh.seq
+        setEntities(fromSnapshot(fresh, viewer))
+      },
+      (err) => {
+        // Removed from the project, or it was deleted, while it was open.
+        const code = errorCode(err)
+        if ((code === 'forbidden' || code === 'not_found') && onLostRef.current) onLostRef.current()
+      },
+    )
   }, [])
   const headShaRef = useRef('HEAD')
   const clientIdRef = useRef(localId('client'))
@@ -473,7 +486,19 @@ export function WorkspaceProvider({
           onStatus: (status) => {
             setConnection(status)
           },
-          onResync: reloadSnapshot,
+          onResync: () => {
+            reloadSnapshot()
+            // Roles live in the session, not the snapshot.
+            client
+              .session()
+              .then((s) => {
+                const role = s?.workspaces.find((w) => w.id === workspaceId)?.role
+                if (role) setWorkspaceRole(role)
+              })
+              .catch(() => {})
+            setMembershipVersion((v) => v + 1)
+          },
+          onRevoked: () => onLostRef.current?.(),
         })
 
         reloadGit()
@@ -855,6 +880,13 @@ export function WorkspaceProvider({
         if (action.memberId === currentUserId) openChannel(generalThreadId(entities.workspace.id))
         return
       }
+      case 'transfer-group':
+        mutate([makeOp(author(), 'thread.transfer', action.threadId, { actorId: action.memberId })])
+        return
+      case 'delete-group':
+        mutate([makeOp(author(), 'thread.delete', action.threadId, {})])
+        openChannel(generalThreadId(entities.workspace.id))
+        return
       case 'typing': {
         const workspaceId = workspaceIdRef.current
         if (!workspaceId) return
@@ -906,6 +938,7 @@ export function WorkspaceProvider({
       orgId: entities.org.id,
       orgRole: viewer?.orgRole ?? 'guest',
       workspaceRole,
+      membershipVersion,
       reloadSnapshot,
       chats: chatsForDomain,
       channels,
@@ -941,6 +974,7 @@ export function WorkspaceProvider({
     entities.org.id,
     viewer?.orgRole,
     workspaceRole,
+    membershipVersion,
     reloadSnapshot,
     chatsForDomain,
     channels,
