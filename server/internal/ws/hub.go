@@ -69,6 +69,11 @@ func (h *Hub) Broadcast(workspaceID string, batch []domain.Op) {
 }
 
 func (h *Hub) conns(workspaceID string) []*Conn {
+	return h.roomConns(workspaceID, true)
+}
+
+// roomConns lists the room's connections; onlyHelloed leaves out those still handshaking.
+func (h *Hub) roomConns(workspaceID string, onlyHelloed bool) []*Conn {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	r := h.rooms[workspaceID]
@@ -77,11 +82,31 @@ func (h *Hub) conns(workspaceID string) []*Conn {
 	}
 	out := make([]*Conn, 0, len(r.clients))
 	for c := range r.clients {
-		if c.helloed {
+		if c.helloed || !onlyHelloed {
 			out = append(out, c)
 		}
 	}
 	return out
+}
+
+// Resync tells every connection of the workspace that something outside the oplog changed
+// (a membership): clients refetch the snapshot.
+func (h *Hub) Resync(workspaceID string) {
+	for _, conn := range h.conns(workspaceID) {
+		_ = conn.send(context.Background(), map[string]string{"type": "resync"})
+	}
+}
+
+// Revoke ends access: it sends "revoked" to userID's connections (every connection when
+// userID is empty) and closes them, so the client stops reconnecting.
+func (h *Hub) Revoke(workspaceID, userID string) {
+	for _, conn := range h.roomConns(workspaceID, false) {
+		if userID != "" && conn.userID != userID {
+			continue
+		}
+		_ = conn.send(context.Background(), map[string]string{"type": "revoked"})
+		_ = conn.c.Close(websocket.StatusNormalClosure, "access revoked")
+	}
 }
 
 func (c *Conn) send(ctx context.Context, v any) error {

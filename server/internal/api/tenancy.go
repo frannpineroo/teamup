@@ -153,6 +153,10 @@ func (s *Server) handleListMembers(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !m.Role.CanAdmin() {
+		writeError(w, http.StatusForbidden, CodeForbidden, "only organization owners and admins can list this")
+		return
+	}
 	members, err := s.store.ListOrgMembers(r.Context(), m.OrgID)
 	if err != nil {
 		s.storeError(w, r, err, "organization not found", "conflict")
@@ -261,6 +265,10 @@ func (s *Server) handleAcceptInvitation(w http.ResponseWriter, r *http.Request) 
 func (s *Server) handleListAgents(w http.ResponseWriter, r *http.Request) {
 	m, ok := s.orgMembership(w, r)
 	if !ok {
+		return
+	}
+	if !m.Role.CanAdmin() {
+		writeError(w, http.StatusForbidden, CodeForbidden, "only organization owners and admins can list this")
 		return
 	}
 	agents, err := s.store.ListAgents(r.Context(), m.OrgID)
