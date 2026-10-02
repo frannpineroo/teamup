@@ -5,6 +5,8 @@ import { installFakeClient, type FakeClient } from '../test/fakeClient'
 import type { SessionApi } from '../store/session'
 
 vi.mock('../client', async () => (await import('../test/fakeClient')).clientMockFactory())
+// xterm needs a real canvas; Home only cares that a tab opens.
+vi.mock('../components/TerminalView', () => ({ TerminalView: () => null }))
 
 let client: FakeClient
 
