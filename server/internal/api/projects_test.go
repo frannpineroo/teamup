@@ -226,3 +226,20 @@ func TestInvitationPermissionsRevokeAndExpiry(t *testing.T) {
 	}
 	h.expect(h.do("POST", "/v1/orgs/"+testfixture.OrgID+"/invitations", owner, map[string]any{"email": "y@example.com"}), http.StatusNotFound)
 }
+
+func TestUpdateWorkspaceNullRepoURLClearsIt(t *testing.T) {
+	h := newHarness(t, false)
+	owner := h.tokenFor(testfixture.DefaultUserID)
+	path := "/v1/workspaces/" + testfixture.WorkspaceID
+	h.expect(h.do("PATCH", path, owner, map[string]any{"repoUrl": "https://github.com/a/b"}), http.StatusOK)
+	res := h.expect(h.do("PATCH", path, owner, `{"repoUrl": null}`), http.StatusOK)
+	if res.body["repoUrl"] != nil {
+		t.Fatalf("repoUrl after null = %v", res.body["repoUrl"])
+	}
+	// An absent field still leaves the value alone.
+	h.expect(h.do("PATCH", path, owner, map[string]any{"repoUrl": "https://github.com/a/b"}), http.StatusOK)
+	res = h.expect(h.do("PATCH", path, owner, map[string]any{"name": "Kept"}), http.StatusOK)
+	if str(res.body, "repoUrl") != "https://github.com/a/b" {
+		t.Fatalf("repoUrl after absent = %v", res.body["repoUrl"])
+	}
+}

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"sort"
@@ -15,11 +16,23 @@ import (
 	"github.com/frannpineroo/teamup/server/internal/store"
 )
 
-// workspaceFields is the body of POST and PATCH /v1/workspaces. Absent fields are nil.
+// workspaceFields is the body of POST and PATCH /v1/workspaces. Absent fields are nil;
+// repoUrl also tells absent from null, since null (like "") clears it.
 type workspaceFields struct {
-	Name          *string `json:"name"`
-	RepoURL       *string `json:"repoUrl"`
-	DefaultBranch *string `json:"defaultBranch"`
+	Name          *string        `json:"name"`
+	RepoURL       optionalString `json:"repoUrl"`
+	DefaultBranch *string        `json:"defaultBranch"`
+}
+
+// optionalString is a JSON field that may be absent (Set false), null or a string.
+type optionalString struct {
+	Set   bool
+	Value *string
+}
+
+func (o *optionalString) UnmarshalJSON(b []byte) error {
+	o.Set = true
+	return json.Unmarshal(b, &o.Value)
 }
 
 // apply validates the present fields and writes them into ws; create requires a name and
@@ -35,8 +48,11 @@ func (f workspaceFields) apply(ws *domain.Workspace, create bool) string {
 		}
 		ws.Name = name
 	}
-	if f.RepoURL != nil {
-		u := strings.TrimSpace(*f.RepoURL)
+	if f.RepoURL.Set {
+		u := ""
+		if f.RepoURL.Value != nil {
+			u = strings.TrimSpace(*f.RepoURL.Value)
+		}
 		if len(u) > 500 {
 			return "repoUrl must be at most 500 characters"
 		}

@@ -53,6 +53,8 @@ func (b *Bridge) UpdateWorkspace(workspaceID, patchJSON string) (json.RawMessage
 		return nil, err
 	}
 	b.refreshMe()
+	// Name, repo and default branch live in the snapshot's workspace, which is not op-driven.
+	b.refreshWorkspaces()
 	return out, nil
 }
 

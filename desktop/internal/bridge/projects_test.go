@@ -11,6 +11,7 @@ import (
 	"github.com/frannpineroo/teamup/desktop/internal/auth"
 	"github.com/frannpineroo/teamup/desktop/internal/bridge"
 	"github.com/frannpineroo/teamup/desktop/internal/fakeserver"
+	"github.com/frannpineroo/teamup/desktop/internal/syncsvc"
 )
 
 func gitRepo(t *testing.T, origin string) string {
@@ -151,4 +152,23 @@ func errCode(err error) string {
 		return e.Code
 	}
 	return ""
+}
+
+// A rename lives in the snapshot's workspace: the open project must refetch it.
+func TestUpdateWorkspaceRefreshesOpenWorkspaces(t *testing.T) {
+	srv := fakeserver.New(t)
+	b, rec := signedInBridge(t, srv, &auth.MemKeychain{})
+	if _, err := b.Snapshot("ws"); err != nil {
+		t.Fatal(err)
+	}
+	before := srv.SnapshotCalls()
+	if _, err := b.UpdateWorkspace("ws", `{"name":"Renamed"}`); err != nil {
+		t.Fatal(err)
+	}
+	if srv.SnapshotCalls() != before+1 {
+		t.Fatalf("snapshot calls = %d, want %d", srv.SnapshotCalls(), before+1)
+	}
+	if !slices.ContainsFunc(rec.statuses(), func(s syncsvc.Status) bool { return s.Resync }) {
+		t.Fatalf("no resync status: %v", rec.statuses())
+	}
 }

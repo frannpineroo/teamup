@@ -113,6 +113,22 @@ Anotados al cerrar la fase 10 (`docs/superpowers/specs/2026-10-01-configuracion-
       Sidebar es el que cambia de proyecto.
 - [ ] **Mensajes del server con "workspace":** errores como "not a member of this workspace"
       pueden llegar a un toast con esa palabra.
+- [ ] **Menores de la revisión final de la 10:** `CloseWorkspace` lee y limpia el proyecto
+      activo en dos pasos y el frontend no espera `close()` antes de montar el siguiente
+      (carrera improbable); si falla el link o el refresh después de crear un proyecto, Create
+      queda habilitado y puede crear un duplicado (no se pueden borrar); proyectos con el mismo
+      nombre y sin carpeta ni URL se ven iguales en Recent y el selector; Revoke sin guard de
+      doble clic; miembros sin nombre se ven en blanco (falta caer al email); largos validados
+      en bytes, no caracteres; comentario de `slugify` quedó sobre `slugAttempt`; dos primeros
+      `POST /v1/workspaces` simultáneos crean dos orgs personales; una invitación reemitida
+      se ordena por su fecha vieja; el `syncsvc.Workspace` de un proyecto perdido queda en el
+      mapa del bridge; falta un test de bridge con exactamente un `match`.
+- [ ] **Privacidad de la org personal:** aceptar una invitación suma a la org del dueño, y eso
+      deja ver `GET /v1/orgs/{orgId}/members` y `/agents` con gente de otros proyectos suyos.
+      Decidir en la 10b si esas rutas pasan a mirar el proyecto.
+- [ ] **Renombrar un proyecto y los demás miembros:** quien edita lo ve al instante (el bridge
+      refresca el snapshot), pero los demás ven el nombre viejo dentro del proyecto hasta un
+      resync; Inicio sí lo muestra al releer la sesión.
 
 ## 4. Limpieza local (resuelta 2026-09-14)
 
