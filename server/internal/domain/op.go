@@ -29,6 +29,8 @@ const (
 	OpThreadContextRemove     OpKind = "thread.context.remove"
 	OpThreadConfigUpdate      OpKind = "thread.config.update"
 	OpThreadRead              OpKind = "thread.read"
+	OpThreadTransfer          OpKind = "thread.transfer"
+	OpThreadDelete            OpKind = "thread.delete"
 
 	OpMessageCreate OpKind = "message.create"
 	OpMessageUpdate OpKind = "message.update"
@@ -48,6 +50,7 @@ var AllOpKinds = []OpKind{
 	OpChecklistAdd, OpChecklistUpdate, OpChecklistRemove,
 	OpThreadCreate, OpThreadUpdate, OpThreadParticipantAdd, OpThreadParticipantRemove,
 	OpThreadContextAdd, OpThreadContextRemove, OpThreadConfigUpdate, OpThreadRead,
+	OpThreadTransfer, OpThreadDelete,
 	OpMessageCreate, OpMessageUpdate,
 	OpReviewDecide,
 	OpAgentRunStart, OpAgentRunUpdate,
@@ -72,7 +75,8 @@ func (k OpKind) EntityType() string {
 	case OpChecklistAdd, OpChecklistUpdate, OpChecklistRemove:
 		return "checklistItem"
 	case OpThreadCreate, OpThreadUpdate, OpThreadParticipantAdd, OpThreadParticipantRemove,
-		OpThreadContextAdd, OpThreadContextRemove, OpThreadConfigUpdate, OpThreadRead:
+		OpThreadContextAdd, OpThreadContextRemove, OpThreadConfigUpdate, OpThreadRead,
+		OpThreadTransfer, OpThreadDelete:
 		return "thread"
 	case OpMessageCreate, OpMessageUpdate:
 		return "message"

@@ -2,7 +2,9 @@ package ops
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -26,10 +28,15 @@ type threadUpdatePayload struct {
 	Visibility *domain.ThreadVisibility `json:"visibility"`
 }
 
+// threadParticipantPayload is thread.participant.add. There is no role: everyone joins as
+// a watcher, and owners change only through thread.transfer or the leaving hand-over.
 type threadParticipantPayload struct {
-	ActorID   string             `json:"actorId"`
-	ActorKind domain.ActorKind   `json:"actorKind"`
-	Role      *domain.ThreadRole `json:"role"`
+	ActorID   string           `json:"actorId"`
+	ActorKind domain.ActorKind `json:"actorKind"`
+}
+
+type threadTransferPayload struct {
+	ActorID string `json:"actorId"`
 }
 
 type threadParticipantRemovePayload struct {
@@ -228,15 +235,14 @@ func applyThreadParticipantAdd(ctx context.Context, tx store.Tx, op *domain.Op, 
 	if err := requireWorkspaceUser(ctx, tx, p.ActorID); err != nil {
 		return err
 	}
-	role := domain.ThreadRoleWatcher
-	if p.Role != nil {
-		if !p.Role.Valid() {
-			return fmt.Errorf("%w: invalid role", ErrInvalid)
-		}
-		role = *p.Role
+	// Adding someone already in the group changes nothing: an owner is never demoted.
+	if _, err := tx.GetThreadParticipant(ctx, op.EntityID, p.ActorID); err == nil {
+		return nil
+	} else if !notFound(err) {
+		return err
 	}
 	return tx.PutThreadParticipant(ctx, &domain.ThreadParticipant{
-		ThreadID: op.EntityID, ActorID: p.ActorID, ActorKind: domain.ActorUser, Role: role, CreatedAt: now,
+		ThreadID: op.EntityID, ActorID: p.ActorID, ActorKind: domain.ActorUser, Role: domain.ThreadRoleWatcher, CreatedAt: now,
 	})
 }
 
@@ -257,7 +263,112 @@ func applyThreadParticipantRemove(ctx context.Context, tx store.Tx, op *domain.O
 			return fmt.Errorf("%w: only the group owner removes other people", ErrForbidden)
 		}
 	}
-	return tx.DeleteThreadParticipant(ctx, op.EntityID, p.ActorID)
+	newOwner, deleted, err := leaveGroup(ctx, tx, op.EntityID, p.ActorID)
+	if err != nil {
+		return err
+	}
+	op.Payload, err = removePayload(p.ActorID, newOwner, deleted)
+	return err
+}
+
+// requireGroupOwner is requireGroup plus the owner role in that group.
+func requireGroupOwner(ctx context.Context, tx store.Tx, threadID, userID string) (*domain.Thread, error) {
+	th, err := requireGroup(ctx, tx, threadID, userID)
+	if err != nil {
+		return nil, err
+	}
+	self, err := tx.GetThreadParticipant(ctx, threadID, userID)
+	if err != nil && !notFound(err) {
+		return nil, err
+	}
+	if self == nil || self.Role != domain.ThreadRoleOwner {
+		return nil, fmt.Errorf("%w: only the group owner can do this", ErrForbidden)
+	}
+	return th, nil
+}
+
+func applyThreadTransfer(ctx context.Context, tx store.Tx, op *domain.Op) error {
+	if _, err := requireGroupOwner(ctx, tx, op.EntityID, op.ActorID); err != nil {
+		return err
+	}
+	var p threadTransferPayload
+	if err := decode(*op, &p); err != nil {
+		return err
+	}
+	if p.ActorID == "" || p.ActorID == op.ActorID {
+		return fmt.Errorf("%w: transfer to another participant", ErrInvalid)
+	}
+	target, err := tx.GetThreadParticipant(ctx, op.EntityID, p.ActorID)
+	if notFound(err) {
+		return fmt.Errorf("%w: %s is not in this group", ErrInvalid, p.ActorID)
+	} else if err != nil {
+		return err
+	}
+	self, err := tx.GetThreadParticipant(ctx, op.EntityID, op.ActorID)
+	if err != nil {
+		return err
+	}
+	target.Role, self.Role = domain.ThreadRoleOwner, domain.ThreadRoleWatcher
+	if err := tx.PutThreadParticipant(ctx, target); err != nil {
+		return err
+	}
+	return tx.PutThreadParticipant(ctx, self)
+}
+
+func applyThreadDelete(ctx context.Context, tx store.Tx, op *domain.Op) error {
+	if _, err := requireGroupOwner(ctx, tx, op.EntityID, op.ActorID); err != nil {
+		return err
+	}
+	parts, err := tx.ListThreadParticipants(ctx, op.EntityID)
+	if err != nil {
+		return err
+	}
+	ids := make([]string, 0, len(parts))
+	for _, p := range parts {
+		ids = append(ids, p.ActorID)
+	}
+	sort.Strings(ids)
+	// The thread is gone after this op, so its audience travels in the payload.
+	if op.Payload, err = json.Marshal(map[string]any{"participantIds": ids}); err != nil {
+		return err
+	}
+	return tx.DeleteThread(ctx, op.EntityID)
+}
+
+// leaveGroup takes actorID out of a group. When they were its only owner the oldest
+// remaining participant becomes owner; when nobody is left the group is deleted.
+func leaveGroup(ctx context.Context, tx store.Tx, threadID, actorID string) (newOwnerID string, deleted bool, err error) {
+	if err := tx.DeleteThreadParticipant(ctx, threadID, actorID); err != nil {
+		return "", false, err
+	}
+	rest, err := tx.ListThreadParticipants(ctx, threadID)
+	if err != nil {
+		return "", false, err
+	}
+	if len(rest) == 0 {
+		return "", true, tx.DeleteThread(ctx, threadID)
+	}
+	for _, p := range rest {
+		if p.Role == domain.ThreadRoleOwner {
+			return "", false, nil
+		}
+	}
+	heir := rest[0]
+	heir.Role = domain.ThreadRoleOwner
+	return heir.ActorID, false, tx.PutThreadParticipant(ctx, &heir)
+}
+
+// removePayload is what thread.participant.remove carries once applied: the server adds
+// the hand-over or the deletion it decided, so clients apply the same.
+func removePayload(actorID, newOwnerID string, deleted bool) (json.RawMessage, error) {
+	out := map[string]any{"actorId": actorID}
+	if newOwnerID != "" {
+		out["newOwnerId"] = newOwnerID
+	}
+	if deleted {
+		out["deleted"] = true
+	}
+	return json.Marshal(out)
 }
 
 func applyThreadContextAdd(ctx context.Context, tx store.Tx, op *domain.Op, now time.Time) error {
