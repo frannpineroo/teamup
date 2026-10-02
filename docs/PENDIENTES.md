@@ -141,6 +141,27 @@ Anotados al cerrar la fase 10b (`docs/superpowers/specs/2026-10-02-administracio
       persona sale, Transfer no tiene guard ni confirmación, y la confirmación de Remove dice
       "this project" en vez del nombre; un admin no puede bajarse a sí mismo desde la UI.
 
+Anotados al diseñar el rediseño de vistas (2026-10-01, referencias en `ejemplos/`). El R1
+(base visual, terminal como vista, Settings de la app) tiene su propia spec; lo demás queda
+para fases siguientes:
+
+- [ ] **R2 · Tasks:** el panel del sidebar muestra las tareas como árbol (estilo
+      `explorer-sidebar.jpg`); al elegir una se abre la vista de Tasks a pantalla completa con
+      todas las tareas para navegar. Encabezado grande con tabs List / Board (sin Timeline ni
+      Files), filtros Status y Sort, board kanban por estado con drag & drop para cambiar el
+      estado, tarjetas como `tasks.jpg`. Agregar prioridad, etiquetas y fecha límite a las
+      tareas (`shared/entities.md`, migración, store, ops) y mostrarlas en las tarjetas.
+- [ ] **R3 · Project y explorer:** el panel derecho pasa a ser el explorer de archivos, como
+      el sidebar secundario de VS Code (árbol con guías de indentación, estado git a la
+      derecha, `•••` en hover). Después, botones de git en ese panel (pull, push, PR, …);
+      absorbe el rediseño de las vistas de git de la 6b.
+- [ ] **R4 · Team, Overview, Activity, Home:** pasar esas vistas al estilo nuevo. El chat
+      del equipo tiene un diseño propio, no toma el de `agent-chat.jpg`.
+- [ ] **Personalization, más adelante:** elegir colores de acento (el R1 usa gris, como
+      opencode); idioma, notificaciones, abrir al iniciar el sistema y buscar actualizaciones
+      (de `settings.jpg`).
+- [ ] **Terminal en split:** dos terminales lado a lado.
+
 ## 4. Limpieza local (resuelta 2026-09-14)
 
 Se hizo la limpieza que este archivo pedía antes de hacer checkout de la rama:
