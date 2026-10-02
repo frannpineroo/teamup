@@ -50,6 +50,18 @@ export function MemberChip({
 }
 
 export const icons = {
+  desk: (
+    <svg viewBox="0 0 16 16">
+      <rect x="2.5" y="3" width="11" height="10" rx="1.5" />
+      <path d="M5 6.5l2 1.5-2 1.5M8.5 10h2.5" />
+    </svg>
+  ),
+  settings: (
+    <svg viewBox="0 0 16 16">
+      <circle cx="8" cy="8" r="2" />
+      <path d="M8 2.5v1.6M8 11.9v1.6M2.5 8h1.6M11.9 8h1.6M4.1 4.1l1.1 1.1M10.8 10.8l1.1 1.1M4.1 11.9l1.1-1.1M10.8 5.2l1.1-1.1" />
+    </svg>
+  ),
   overview: (
     <svg viewBox="0 0 16 16">
       <circle cx="8" cy="8" r="5.2" />

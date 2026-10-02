@@ -147,7 +147,7 @@ describe('chat between teammates, inside Team', () => {
       const { Sidebar } = await import('../components/Sidebar')
       return (
         <>
-          <Sidebar />
+          <Sidebar onCollapse={() => {}} />
           <ContextPanel />
         </>
       )

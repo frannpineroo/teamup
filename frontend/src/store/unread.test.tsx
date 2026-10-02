@@ -22,10 +22,10 @@ async function app() {
 describe('unread', () => {
   afterEach(() => vi.restoreAllMocks())
 
-  it('badges General and Team in the sidebar', async () => {
+  it('badges General and Team in the rail', async () => {
     await bootWorkspace(snapshot, app)
-    const sidebar = document.querySelector<HTMLElement>('.sidebar')!
-    expect(within(sidebar).getByLabelText('2 unread')).toBeTruthy()
+    const rail = screen.getByRole('navigation', { name: 'Views' })
+    expect(within(rail).getByLabelText('2 unread')).toBeTruthy()
   })
 
   it('opening the conversation with focus sends thread.read with the last message time, once', async () => {

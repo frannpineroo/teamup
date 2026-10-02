@@ -23,32 +23,69 @@ async function renderApp() {
   await waitFor(() => expect(screen.getByTestId('connection')).toBeTruthy())
 }
 
-describe('context panel toggle (7.10)', () => {
+const rail = () => within(screen.getByRole('navigation', { name: 'Views' }))
+
+describe('shell (R1)', () => {
   beforeEach(() => localStorage.clear())
-  afterEach(() => localStorage.clear())
-
-  it('shows the panel by default and hides it on demand', async () => {
-    await renderApp()
-    const toggle = screen.getByRole('button', { name: 'Toggle side panel' })
-    expect(toggle.getAttribute('aria-pressed')).toBe('true')
-    expect(document.querySelector('aside.panel')).not.toBeNull()
-
-    fireEvent.click(toggle)
-    expect(toggle.getAttribute('aria-pressed')).toBe('false')
-    expect(document.querySelector('aside.panel')).toBeNull()
-    expect(document.querySelector('.body')?.classList.contains('no-panel')).toBe(true)
+  afterEach(() => {
+    vi.restoreAllMocks()
+    localStorage.clear()
   })
 
-  it('remembers the choice across mounts', async () => {
+  it('starts with the right panel closed and opens it on demand', async () => {
+    await renderApp()
+    const toggle = screen.getByRole('button', { name: 'Toggle side panel' })
+    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+    expect(document.querySelector('aside.panel')).toBeNull()
+    fireEvent.click(toggle)
+    expect(document.querySelector('aside.panel')).not.toBeNull()
+  })
+
+  it('remembers the right panel across mounts', async () => {
     await renderApp()
     fireEvent.click(screen.getByRole('button', { name: 'Toggle side panel' }))
     document.body.innerHTML = ''
     await renderApp()
-    expect(screen.getByRole('button', { name: 'Toggle side panel' }).getAttribute('aria-pressed')).toBe('false')
-    expect(document.querySelector('aside.panel')).toBeNull()
+    expect(document.querySelector('aside.panel')).not.toBeNull()
   })
 
-  it('still renders when storage throws', async () => {
+  it('rail: Desk first, marks the current view, Settings at the bottom', async () => {
+    await renderApp()
+    const names = rail().getAllByRole('button').map((b) => b.getAttribute('aria-label'))
+    expect(names).toEqual(['Desk', 'Overview', 'Tasks', 'Project', 'Team', 'Activity', 'Settings'])
+    expect(rail().getByRole('button', { name: 'Desk' }).getAttribute('aria-current')).toBe('page')
+    fireEvent.click(rail().getByRole('button', { name: 'Tasks' }))
+    expect(rail().getByRole('button', { name: 'Tasks' }).getAttribute('aria-current')).toBe('page')
+    expect(rail().getByRole('button', { name: 'Desk' }).getAttribute('aria-current')).toBeNull()
+  })
+
+  it('exposes the task filter as tabs', async () => {
+    await renderApp()
+    fireEvent.click(rail().getByRole('button', { name: 'Tasks' }))
+    const tabs = screen.getAllByRole('tab')
+    expect(tabs.map((t) => t.textContent)).toContain('Backlog')
+    expect(tabs.filter((t) => t.getAttribute('aria-selected') === 'true')).toHaveLength(1)
+  })
+
+  it('Search in the sidebar opens the palette; no user in the titlebar', async () => {
+    await renderApp()
+    fireEvent.click(screen.getByRole('button', { name: /^Search/ }))
+    expect(await screen.findByRole('dialog')).toBeTruthy()
+    expect(document.querySelector('.titlebar .me')).toBeNull()
+  })
+
+  it('collapses the sidebar to the rail and remembers it', async () => {
+    await renderApp()
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }))
+    expect(document.querySelector('.sidebar')).toBeNull()
+    document.body.innerHTML = ''
+    await renderApp()
+    expect(document.querySelector('.sidebar')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }))
+    expect(document.querySelector('.sidebar')).not.toBeNull()
+  })
+
+  it('still renders with defaults when storage throws', async () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('blocked')
     })
@@ -56,31 +93,20 @@ describe('context panel toggle (7.10)', () => {
       throw new Error('blocked')
     })
     await renderApp()
-    fireEvent.click(screen.getByRole('button', { name: 'Toggle side panel' }))
+    expect(document.querySelector('.sidebar')).not.toBeNull()
     expect(document.querySelector('aside.panel')).toBeNull()
-    vi.restoreAllMocks()
+    expect(screen.getByRole('region', { name: 'Terminals' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle side panel' }))
+    expect(document.querySelector('aside.panel')).not.toBeNull()
+  })
+
+  it('the connection dot keeps its status', async () => {
+    await renderApp()
+    const dot = screen.getByTestId('connection')
+    expect(dot.getAttribute('data-status')).toBe('live')
+    expect(dot.getAttribute('aria-label')).toBe('Live')
   })
 })
-
-describe('navigation semantics (7.16)', () => {
-  it('marks the current view in the sidebar', async () => {
-    await renderApp()
-    const nav = within(document.querySelector<HTMLElement>('.sidebar')!)
-    expect(nav.getByRole('button', { name: 'Overview' }).getAttribute('aria-current')).toBeNull()
-    expect(nav.getByRole('button', { name: 'Tasks' }).getAttribute('aria-current')).toBeNull()
-    fireEvent.click(nav.getByRole('button', { name: 'Tasks' }))
-    expect(nav.getByRole('button', { name: 'Tasks' }).getAttribute('aria-current')).toBe('page')
-  })
-
-  it('exposes the task filter as tabs', async () => {
-    await renderApp()
-    fireEvent.click(within(document.querySelector<HTMLElement>('.sidebar')!).getByRole('button', { name: 'Tasks' }))
-    const tabs = screen.getAllByRole('tab')
-    expect(tabs.map((t) => t.textContent)).toContain('Backlog')
-    expect(tabs.filter((t) => t.getAttribute('aria-selected') === 'true')).toHaveLength(1)
-  })
-})
-
 
 describe('terminal isolation (6a)', () => {
   it('terminal output does not re-render the workspace', async () => {
@@ -92,7 +118,7 @@ describe('terminal isolation (6a)', () => {
       return {
         Sidebar: () => {
           sidebarRenders += 1
-          return real.Sidebar()
+          return real.Sidebar({ onCollapse() {} })
         },
       }
     })
@@ -145,7 +171,6 @@ describe('terminal isolation (6a)', () => {
 })
 
 describe('Desk (R1)', () => {
-  const sidebar = () => within(document.querySelector<HTMLElement>('.sidebar')!)
   // The isolation test above unmocks TerminalView when it ends; mock it again.
   beforeEach(() => {
     vi.doMock('./components/TerminalView', () => ({
@@ -156,7 +181,7 @@ describe('Desk (R1)', () => {
   it('starts on Desk and Ctrl+` goes to the previous view and back', async () => {
     await renderApp()
     expect(screen.getByRole('region', { name: 'Desk' }).hidden).toBe(false)
-    fireEvent.click(sidebar().getByRole('button', { name: 'Tasks' }))
+    fireEvent.click(rail().getByRole('button', { name: 'Tasks' }))
     expect(document.querySelector<HTMLElement>('.desk')!.hidden).toBe(true)
     act(() => void fireEvent.keyDown(window, { key: '`', ctrlKey: true }))
     expect(screen.getByRole('region', { name: 'Desk' }).hidden).toBe(false)
@@ -167,7 +192,7 @@ describe('Desk (R1)', () => {
   it('opening a terminal from another view shows Desk with it', async () => {
     await renderApp()
     const { terminal } = await import('./store/terminal')
-    fireEvent.click(sidebar().getByRole('button', { name: 'Tasks' }))
+    fireEvent.click(rail().getByRole('button', { name: 'Tasks' }))
     await act(() => terminal.openTab(''))
     expect(screen.getByRole('region', { name: 'Desk' }).hidden).toBe(false)
     expect((screen.getByTestId('terminal-term-1') as HTMLElement).hidden).toBe(false)
@@ -178,7 +203,7 @@ describe('Desk (R1)', () => {
     const { terminal } = await import('./store/terminal')
     await act(() => terminal.openTab(''))
     const node = screen.getByTestId('terminal-term-1')
-    fireEvent.click(sidebar().getByRole('button', { name: 'Tasks' }))
+    fireEvent.click(rail().getByRole('button', { name: 'Tasks' }))
     expect((node as HTMLElement).hidden).toBe(true)
     act(() => terminal.select('term-1'))
     expect(screen.getByTestId('terminal-term-1')).toBe(node)

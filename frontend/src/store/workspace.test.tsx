@@ -258,7 +258,7 @@ describe('WorkspaceProvider', () => {
 
     await waitFor(() => expect(latest).not.toBeNull())
     expect(latest!.connection).toBe('live')
-    expect(screen.getByTestId('connection').textContent).toBe('Live')
+    expect(screen.getByTestId('connection').getAttribute('aria-label')).toBe('Live')
   })
 
   it('updates the titlebar chip on onStatus without unmounting the workspace', async () => {
@@ -300,7 +300,7 @@ describe('WorkspaceProvider', () => {
         handlers!.onStatus(status)
       })
       expect(latest!.connection).toBe(status)
-      expect(screen.getByTestId('connection').textContent).toBe(label)
+      expect(screen.getByTestId('connection').getAttribute('aria-label')).toBe(label)
       expect(screen.getByTestId('workspace-name').textContent).toBe(name)
       expect(latest!.workspace.name).toBe(name)
       expect(latest!.workspace.tasks.length).toBe(taskCount)
@@ -329,7 +329,7 @@ describe('WorkspaceProvider', () => {
     // correct probe shape.
     function CountedSidebar() {
       sidebarRenders += 1
-      return Sidebar()
+      return Sidebar({ onCollapse() {} })
     }
     function CountedOverview() {
       overviewRenders += 1
@@ -346,7 +346,7 @@ describe('WorkspaceProvider', () => {
     )
 
     await waitFor(() => expect(latest).not.toBeNull())
-    expect(screen.getByRole('navigation')).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Repository' })).toBeTruthy()
     // Boot publishes the local viewer's presence once (`ui.focus` effect), and MockClient
     // echoes it back through its own 0ms-deferred `emit` (see other tests in this file).
     // Flush that before taking the baseline so it does not land mid-assertion below and

@@ -1,10 +1,12 @@
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import type { ConnectionStatus } from './client/types'
 import { ContextPanel } from './components/ContextPanel'
 import { Overlays } from './components/Overlays'
+import { Rail } from './components/Rail'
 import { Sidebar } from './components/Sidebar'
 import { displayName } from './lib/names'
 import { loadPanelOpen, savePanelOpen } from './lib/panelPref'
+import { loadSidebarOpen, saveSidebarOpen } from './lib/sidebarPref'
 import { useTerminal } from './store/terminal'
 import type { View } from './types'
 import { useDomain, useUi } from './store/workspace'
@@ -36,12 +38,20 @@ const MemoTeam = memo(Team)
 const MemoActivity = memo(Activity)
 const MemoSettings = memo(Settings)
 const MemoOverlays = memo(Overlays)
+const MemoRail = memo(Rail)
 const MemoDesk = memo(Desk)
 
 export default function App() {
-  const { view, workspace, channels, openView, currentUser, dispatch, connection } = useDomain()
+  const { view, workspace, channels, openView, connection } = useDomain()
   const { focus, taskId, filePath } = useUi()
   const [panelOpen, setPanelOpen] = useState(loadPanelOpen)
+  const [sidebarOpen, setSidebarOpen] = useState(loadSidebarOpen)
+  const setSidebar = useCallback((open: boolean) => {
+    setSidebarOpen(open)
+    saveSidebarOpen(open)
+  }, [])
+  const collapseSidebar = useCallback(() => setSidebar(false), [setSidebar])
+  const layout = useTerminal((s) => s.layout)
   const reveal = useTerminal((s) => s.reveal)
   const activeTitle = useTerminal((s) => s.tabs.find((t) => t.id === s.activeId)?.title ?? null)
   const viewRef = useRef(view)
@@ -95,7 +105,13 @@ export default function App() {
             <i />
             <i />
           </span>
-          <strong>teamup</strong>
+          {!sidebarOpen && (
+            <button className="icon-btn" type="button" aria-label="Expand sidebar" title="Expand sidebar" onClick={() => setSidebar(true)}>
+              <svg viewBox="0 0 16 16" aria-hidden>
+                <path d="M6 4l4 4-4 4" />
+              </svg>
+            </button>
+          )}
         </div>
         <nav className="crumbs">
           <button type="button" onClick={() => openView('overview')}>
@@ -117,14 +133,14 @@ export default function App() {
           )}
         </nav>
         <div className="title-actions">
-          <span
-            className={`connection-chip connection-chip-${connection}`}
+          <i
+            className={`connection-dot connection-${connection}`}
             data-testid="connection"
             data-status={connection}
-          >
-            <i className="connection-dot" aria-hidden />
-            {CONNECTION_LABEL[connection]}
-          </span>
+            role="img"
+            aria-label={CONNECTION_LABEL[connection]}
+            title={CONNECTION_LABEL[connection]}
+          />
           <button
             className="icon-btn"
             type="button"
@@ -137,24 +153,13 @@ export default function App() {
               <path d="M10 3v10" />
             </svg>
           </button>
-          <button
-            className="kbd-btn"
-            type="button"
-            onClick={() => dispatch({ type: 'set-palette', open: true })}
-          >
-            Search
-            <span className="kbd">⌘K</span>
-          </button>
-          <div className="me">
-            <span className="av">{currentUser.initials}</span>
-            {currentUser.name}
-          </div>
         </div>
       </header>
-      <div className={panelOpen ? 'body' : 'body no-panel'}>
-        <MemoSidebar />
+      <div className={['body', sidebarOpen ? '' : 'no-sidebar', panelOpen ? '' : 'no-panel'].filter(Boolean).join(' ')}>
+        <MemoRail />
+        {sidebarOpen && <MemoSidebar onCollapse={collapseSidebar} />}
         <main className="main" data-scroll-root>
-            <MemoDesk visible={view === 'terminal'} layout="tabs" />
+            <MemoDesk visible={view === 'terminal'} layout={layout} />
             {view === 'overview' && <MemoOverview />}
             {view === 'tasks' && <MemoTasks />}
             {view === 'project' && <MemoProject />}

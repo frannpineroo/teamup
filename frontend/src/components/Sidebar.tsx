@@ -1,72 +1,57 @@
-import { ProjectSwitcher } from './ProjectSwitcher'
 import { useDomain } from '../store/workspace'
-import { icons, UnreadBadge } from './ui'
-import type { View } from '../types'
+import { useTerminal } from '../store/terminal'
+import { ProjectSwitcher } from './ProjectSwitcher'
+import { SideSection } from './SideSection'
+import { TerminalSection } from './TerminalSection'
 
-// Settings is reached from the project switcher, not the nav.
-const NAV: { id: Exclude<View, 'settings' | 'terminal'>; label: string }[] = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'tasks', label: 'Tasks' },
-  { id: 'project', label: 'Project' },
-  { id: 'team', label: 'Team' },
-  { id: 'activity', label: 'Activity' },
-]
-
-export function Sidebar() {
-  const { view, openView, openPr, workspace, toast, dispatch, unread } = useDomain()
+/** The left panel next to the rail: project, Search, and collapsible sections. */
+export function Sidebar({ onCollapse }: { onCollapse(): void }) {
+  const { openView, openPr, workspace, toast, dispatch } = useDomain()
+  const layout = useTerminal((s) => s.layout)
 
   return (
     <aside className="sidebar">
-      <ProjectSwitcher />
-      <nav className="nav">
-        {NAV.map((item) => (
-          <button
-            key={item.id}
-            className={view === item.id ? 'on' : ''}
-            onClick={() => openView(item.id)}
-            aria-label={item.label}
-            aria-current={view === item.id ? 'page' : undefined}
-            title={item.label}
-            type="button"
-          >
-            {icons[item.id]}
-            <span className="nav-label">{item.label}</span>
-            {item.id === 'team' && <UnreadBadge unread={unread.total} />}
-          </button>
-        ))}
-      </nav>
+      <div className="sidebar-head">
+        <ProjectSwitcher />
+        <button type="button" className="icon-btn" aria-label="Collapse sidebar" title="Collapse sidebar" onClick={onCollapse}>
+          <svg viewBox="0 0 16 16" aria-hidden>
+            <path d="M10 4l-4 4 4 4" />
+          </svg>
+        </button>
+      </div>
 
-      <button className="side-terminal" type="button" onClick={() => openView('terminal')} aria-label="Terminal" title="Terminal (Ctrl+`)">
-        <svg viewBox="0 0 16 16" aria-hidden>
-          <path d="M3 4l4 4-4 4M8 12h5" />
-        </svg>
-        <span className="nav-label">Terminal</span>
+      <button type="button" className="side-search" onClick={() => dispatch({ type: 'set-palette', open: true })}>
+        Search
+        <span className="kbd">⌘K</span>
       </button>
 
-      <div className="side-block">
-        <h2>{workspace.repo.replace('github.com/', '')}</h2>
-        <button className="side-link" type="button" onClick={() => openView('project')}>
-          <b>{workspace.branch}</b>
-          <span className="mute">repo</span>
-        </button>
+      {layout === 'sidebar' && <TerminalSection />}
+
+      <SideSection id="repository" title="Repository">
+        <p className="side-empty">{workspace.repo.replace('github.com/', '')}</p>
+        <div className="side-row">
+          <button className="side-row-main" type="button" onClick={() => openView('project')}>
+            <b>{workspace.branch}</b>
+            <span className="mute">repo</span>
+          </button>
+        </div>
         {workspace.pullRequests
           .filter((pr) => pr.state !== 'merged')
           .map((pr) => (
-            <button key={pr.number} className="side-link" type="button" onClick={() => openPr(pr.number)}>
-              <span>
+            <div key={pr.number} className="side-row">
+              <button className="side-row-main" type="button" onClick={() => openPr(pr.number)}>
                 <b>PR #{pr.number}</b>
-                <span className="mute"> {pr.state}</span>
-              </span>
-            </button>
+                <span className="mute">{pr.state}</span>
+              </button>
+            </div>
           ))}
-      </div>
+      </SideSection>
 
-      <div className="side-block">
-        <h2>Connected</h2>
+      <SideSection id="connected" title="Connected" defaultOpen={false}>
         {workspace.integrations.map((item) => (
           <button
             key={item.id}
-            className="side-link"
+            className="side-row-main"
             type="button"
             onClick={() => {
               if (item.id === 'github') openView('project')
@@ -89,7 +74,7 @@ export function Sidebar() {
             <span className="mute">{item.detail}</span>
           </button>
         ))}
-      </div>
+      </SideSection>
     </aside>
   )
 }
