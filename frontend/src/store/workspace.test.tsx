@@ -633,6 +633,8 @@ describe('working presence', () => {
   it('plain tabs do not change presence', async () => {
     const { client } = await bootWorkspace({ tasks: [task('task-1')] })
     const { terminal } = await import('./terminal')
+    // The boot publishes presence on its own; measure after it, not during it.
+    await waitFor(() => expect(client.presence.length).toBeGreaterThan(0))
     const before = client.presence.length
     await act(() => terminal.openTab('claude', 80, 24))
     expect(client.presence.length).toBe(before)
