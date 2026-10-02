@@ -1,23 +1,24 @@
 :root {
-  --bg: #101218;
-  --bg-1: #161922;
-  --bg-2: #1c202b;
-  --bg-3: #232836;
-  --line: #2c3140;
-  --line-2: #3d4354;
-  --text: #eceef3;
-  --text-2: #9aa1b2;
-  --text-3: #8a92a6;
-  --brass: #c9a15b;
-  --brass-2: #8d703c;
+  --bg: #0a0a0a;
+  --bg-1: #111111;
+  --bg-2: #181818;
+  --bg-3: #202020;
+  --line: #262626;
+  --line-2: #363636;
+  --text: #e6e6e6;
+  --text-2: #a3a3a3;
+  --text-3: #8a8a8a;
+  --accent: #d4d4d4;
+  --accent-2: #525252;
   --agent: #6d9aa6;
   --live: #3cba7c;
   --danger: #c96b5d;
-  --sidebar: 214px;
+  --rail: 44px;
+  --sidebar: 240px;
   --context: 332px;
-  --title: 38px;
-  --font: 'Schibsted Grotesk', 'Segoe UI', sans-serif;
+  --title: 34px;
   --mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --font: var(--mono);
 }
 
 * {
@@ -35,7 +36,6 @@ body,
   font-family: var(--font);
   font-size: 13px;
   line-height: 1.45;
-  letter-spacing: -0.011em;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -64,12 +64,12 @@ textarea {
 input:focus,
 textarea:focus,
 button:focus-visible {
-  outline: 2px solid var(--brass);
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--brass) 32%, transparent);
+  background: color-mix(in srgb, var(--accent) 32%, transparent);
 }
 
 .app {
@@ -200,7 +200,7 @@ button:focus-visible {
 
 .connection-chip-live .connection-dot { background: var(--live); }
 .connection-chip-syncing .connection-dot { background: var(--agent); }
-.connection-chip-connecting .connection-dot { background: var(--brass); }
+.connection-chip-connecting .connection-dot { background: var(--accent); }
 .connection-chip-offline .connection-dot,
 .connection-chip-error .connection-dot { background: var(--danger); }
 
@@ -460,7 +460,7 @@ button:focus-visible {
 
 .terminal-tab.on {
   color: var(--text);
-  box-shadow: inset 0 -2px 0 var(--brass);
+  box-shadow: inset 0 -2px 0 var(--accent);
 }
 
 .terminal-tab[data-exited='true'] {
@@ -641,7 +641,7 @@ button:focus-visible {
 }
 
 .dot.live { background: var(--live); }
-.dot.away { background: var(--brass); }
+.dot.away { background: var(--accent); }
 .dot.working { box-shadow: 0 0 0 3px rgba(60, 186, 124, 0.28); }
 
 .work-on-this { position: relative; display: inline-flex; flex-wrap: wrap; gap: 6px; }
@@ -746,7 +746,7 @@ button:focus-visible {
 .bar > i {
   display: block;
   height: 100%;
-  background: var(--brass);
+  background: var(--accent);
 }
 
 .tabs {
@@ -764,7 +764,7 @@ button:focus-visible {
 
 .tabs button.on {
   color: var(--text);
-  box-shadow: inset 0 -1px 0 var(--brass);
+  box-shadow: inset 0 -1px 0 var(--accent);
 }
 
 .back {
@@ -836,7 +836,7 @@ button:focus-visible {
 
 .chip.on {
   color: var(--text);
-  border-color: var(--brass-2);
+  border-color: var(--accent-2);
 }
 
 .av {
@@ -1114,8 +1114,8 @@ button:focus-visible {
 .btn:hover { border-color: var(--line-2); }
 
 .btn.primary {
-  background: color-mix(in srgb, var(--brass) 18%, var(--bg-2));
-  border-color: var(--brass-2);
+  background: color-mix(in srgb, var(--accent) 18%, var(--bg-2));
+  border-color: var(--accent-2);
 }
 
 .btn.danger {
@@ -1232,7 +1232,7 @@ button:focus-visible {
   color: var(--text);
 }
 
-.linkish:hover { color: var(--brass); }
+.linkish:hover { color: var(--accent); }
 
 .palette-bg,
 .modal-bg {
@@ -1335,7 +1335,7 @@ button:focus-visible {
 .pr-state {
   font-family: var(--mono);
   font-size: 11px;
-  color: var(--brass);
+  color: var(--accent);
 }
 
 .direct-chat {
@@ -1559,7 +1559,7 @@ button:focus-visible {
 }
 
 .branch-menu > button.on {
-  color: var(--brass);
+  color: var(--accent);
 }
 
 .branch-menu > button.remote {
@@ -1681,7 +1681,7 @@ button:focus-visible {
 }
 
 .git-mark.modified {
-  color: var(--brass);
+  color: var(--accent);
 }
 
 .git-mark.added {
@@ -1717,7 +1717,7 @@ button:focus-visible {
 }
 
 .status[data-status='in_progress'] {
-  color: var(--brass);
+  color: var(--accent);
 }
 
 .status[data-status='review'] {
@@ -1793,7 +1793,7 @@ button:focus-visible {
 }
 
 .badge.mention {
-  background: var(--brass);
+  background: var(--accent);
   color: var(--bg);
 }
 
@@ -1835,8 +1835,8 @@ button:focus-visible {
 }
 
 .mention.me {
-  color: var(--brass);
-  background: color-mix(in srgb, var(--brass) 14%, transparent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
   border-radius: 4px;
   padding: 0 2px;
 }
@@ -1944,7 +1944,7 @@ button:focus-visible {
   padding: 6px 0;
   background: none;
   border: 0;
-  color: var(--brass);
+  color: var(--accent);
   font: inherit;
   cursor: pointer;
 }

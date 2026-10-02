@@ -34,3 +34,18 @@ describe('secondary text contrast (7.11)', () => {
     })
   }
 })
+
+describe('R1 palette', () => {
+  it('uses the black and gray tokens', () => {
+    expect(token('bg')).toBe('#0a0a0a')
+    expect(token('accent')).toBe('#d4d4d4')
+  })
+
+  it('has no brass tokens left', () => {
+    expect(css).not.toMatch(/--brass/)
+  })
+
+  it('primary text on the accent meets AA', () => {
+    expect(ratio(token('bg'), token('accent'))).toBeGreaterThanOrEqual(4.5)
+  })
+})

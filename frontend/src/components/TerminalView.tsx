@@ -24,7 +24,7 @@ export function TerminalView({ tab, visible }: { tab: TerminalTab; visible: bool
       fontSize: 13,
       cursorBlink: true,
       allowProposedApi: false,
-      theme: { background: css('--bg-1'), foreground: css('--text'), cursor: css('--brass'), selectionBackground: css('--line-2') },
+      theme: { background: css('--bg'), foreground: css('--text'), cursor: css('--accent'), selectionBackground: css('--accent-2') },
     })
     const fit = new FitAddon()
     term.loadAddon(fit)
