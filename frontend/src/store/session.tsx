@@ -25,6 +25,9 @@ export type SessionApi = {
   closeProject(): void
   refresh(): Promise<Session>
   clearNotice(): void
+  /** Ends the session on this device: terminals close and the sign-in screen shows. Rejects
+   * with the client's error and changes nothing when signing out fails. */
+  signOut(): Promise<void>
 }
 
 export const SessionCtx = createContext<SessionApi | null>(null)
@@ -35,6 +38,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [screen, setScreen] = useState<Screen>({ kind: 'home' })
   const [notice, setNotice] = useState<string | null>(null)
   const [pending, setPending] = useState<{ count: number; go: () => void } | null>(null)
+  const [signedOut, setSignedOut] = useState(false)
   const sessionRef = useRef<Session | null>(null)
   sessionRef.current = session
 
@@ -106,10 +110,30 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       },
       refresh,
       clearNotice: () => setNotice(null),
+      signOut: async () => {
+        await client.signOut()
+        void terminal.closeAll()
+        void client.projects.close().catch(() => {})
+        setScreen({ kind: 'home' })
+        setNotice(null)
+        setSession(null)
+        setSignedOut(true)
+      },
     }
   }, [session, screen, notice, leave, refresh])
 
   if (!api) {
+    if (signedOut) {
+      return (
+        <BootScreen
+          state={{ status: 'signed-out' }}
+          onRetry={() => {
+            setSignedOut(false)
+            start()
+          }}
+        />
+      )
+    }
     return <BootScreen state={boot.status === 'error' ? boot : { status: 'loading' }} onRetry={start} loadingText="Signing in…" />
   }
   return (

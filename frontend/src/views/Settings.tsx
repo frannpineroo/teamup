@@ -4,27 +4,120 @@ import { errorCode, type OrgMember, type PendingInvitation } from '../client/typ
 import { Dialog } from '../components/Dialog'
 import type { OrgRole } from '../domain/types'
 import { useSession } from '../store/session'
+import { liveTabCount, terminal, useTerminal } from '../store/terminal'
 import { useDomain, type FolderState } from '../store/workspace'
 import { LinkRepo } from './LinkRepo'
 
 const message = (err: unknown) => (err instanceof Error && err.message ? err.message : 'That did not go through')
 
-/** Project settings: the project itself, this computer's folder, members and invitations. */
+type Section = 'personalization' | 'account' | 'general' | 'members' | 'invitations' | 'danger'
+
+/** App settings, then the open project's. Opens in Personalization. */
 export function Settings() {
   const { workspace, workspaceRole, gitFolder, currentUserId } = useDomain()
   const { session } = useSession()
+  const [section, setSection] = useState<Section>('personalization')
   const canAdmin = workspaceRole === 'owner' || workspaceRole === 'admin'
   const name = session.workspaces.find((w) => w.id === workspace.id)?.name ?? workspace.name
+  const item = (id: Section, label: string) => (
+    <button type="button" className={section === id ? 'on' : ''} aria-current={section === id ? 'page' : undefined} onClick={() => setSection(id)}>
+      {label}
+    </button>
+  )
   return (
     <section className="settings" data-testid="settings">
-      <h1>Settings</h1>
-      <ProjectForm key={workspace.id} canAdmin={canAdmin} />
-      <ThisComputer folder={gitFolder} />
-      <Members workspaceId={workspace.id} myRole={workspaceRole} myId={currentUserId} />
-      <LeaveProject workspaceId={workspace.id} myId={currentUserId} />
-      {canAdmin && <Invitations workspaceId={workspace.id} canInviteOwners={workspaceRole === 'owner'} />}
-      {workspaceRole === 'owner' && <DangerZone workspaceId={workspace.id} name={name} />}
+      <nav className="settings-nav" aria-label="Settings sections">
+        <h2>App</h2>
+        {item('personalization', 'Personalization')}
+        {item('account', 'Account')}
+        <h2 title={name}>{name}</h2>
+        {item('general', 'General')}
+        {item('members', 'Members')}
+        {canAdmin && item('invitations', 'Invitations')}
+        {workspaceRole === 'owner' && item('danger', 'Danger zone')}
+      </nav>
+      <div className="settings-body">
+        {section === 'personalization' && <Personalization />}
+        {section === 'account' && <Account />}
+        {section === 'general' && (
+          <>
+            <h1>General</h1>
+            <ProjectForm key={workspace.id} canAdmin={canAdmin} />
+            <ThisComputer folder={gitFolder} />
+          </>
+        )}
+        {section === 'members' && (
+          <>
+            <Members workspaceId={workspace.id} myRole={workspaceRole} myId={currentUserId} />
+            <LeaveProject workspaceId={workspace.id} myId={currentUserId} />
+          </>
+        )}
+        {section === 'invitations' && canAdmin && <Invitations workspaceId={workspace.id} canInviteOwners={workspaceRole === 'owner'} />}
+        {section === 'danger' && workspaceRole === 'owner' && <DangerZone workspaceId={workspace.id} name={name} />}
+      </div>
     </section>
+  )
+}
+
+function Personalization() {
+  const layout = useTerminal((s) => s.layout)
+  return (
+    <>
+      <h1>Personalization</h1>
+      <div className="settings-block">
+        <h2>Terminal tabs</h2>
+        <p className="mute">Where open terminals are listed.</p>
+        <div className="segmented" role="radiogroup" aria-label="Terminal tabs">
+          {(['sidebar', 'tabs'] as const).map((l) => (
+            <button key={l} type="button" role="radio" aria-checked={layout === l} onClick={() => terminal.setLayout(l)}>
+              {l === 'sidebar' ? 'Sidebar' : 'Tabs'}
+            </button>
+          ))}
+        </div>
+      </div>
+    </>
+  )
+}
+
+function Account() {
+  const { session, signOut } = useSession()
+  const [asking, setAsking] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const busy = useRef(false)
+  const go = async () => {
+    if (busy.current) return
+    busy.current = true
+    setAsking(false)
+    setError(null)
+    try {
+      await signOut()
+    } catch (err) {
+      setError(message(err))
+    } finally {
+      busy.current = false
+    }
+  }
+  return (
+    <>
+      <h1>Account</h1>
+      <div className="settings-block">
+        <h2>{session.user.name}</h2>
+        <p className="mute">{session.user.email}</p>
+      </div>
+      <div className="settings-block">
+        <button className="btn" type="button" onClick={() => (liveTabCount(terminal.getState()) > 0 ? setAsking(true) : void go())}>
+          Log out
+        </button>
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+      {asking && (
+        <ConfirmDialog label="Log out" text="Running terminals will be closed" confirm="Log out" onCancel={() => setAsking(false)} onConfirm={() => void go()} />
+      )}
+    </>
   )
 }
 

@@ -95,4 +95,25 @@ describe('closing a project that is gone', () => {
     expect(s.api.notice).toBeNull()
     expect(s.terminal.getState().tabs).toHaveLength(0)
   })
+
+  it('signOut closes terminals, signs out and shows the sign-in screen', async () => {
+    const s = await mount()
+    act(() => s.api.openProject('ws-1'))
+    await act(() => s.terminal.openTab(''))
+    await act(() => s.api.signOut())
+    expect(client.signOut).toHaveBeenCalled()
+    expect(s.terminal.getState().tabs).toHaveLength(0)
+    expect(screen.getByText('Signed out')).toBeTruthy()
+    expect(screen.queryByTestId('screen')).toBeNull()
+    client.sessionValue = session()
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    await waitFor(() => expect(screen.getByTestId('screen').textContent).toBe('home'))
+  })
+
+  it('signOut keeps the session when it fails', async () => {
+    const s = await mount()
+    client.signOut.mockRejectedValueOnce(new Error('keychain locked'))
+    await expect(s.api.signOut()).rejects.toThrow('keychain locked')
+    expect(screen.getByTestId('screen')).toBeTruthy()
+  })
 })

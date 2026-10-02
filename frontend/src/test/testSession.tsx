@@ -20,6 +20,7 @@ export function testSessionApi(): SessionApi | null {
     closeProject: vi.fn(),
     refresh: vi.fn(async () => client.sessionValue ?? session),
     clearNotice: vi.fn(),
+    signOut: vi.fn(async () => {}),
   }
 }
 

@@ -5,7 +5,7 @@ import { user } from '../test/builders'
 
 vi.mock('../client', async () => (await import('../test/fakeClient')).clientMockFactory())
 
-async function bootSettings(role: 'owner' | 'admin' | 'member' = 'owner') {
+async function bootSettings(role: 'owner' | 'admin' | 'member' = 'owner', section: string | null = 'General') {
   const client = await freshClient()
   client.members = [
     { user: user('user-1', 'Fran'), role },
@@ -22,6 +22,7 @@ async function bootSettings(role: 'owner' | 'admin' | 'member' = 'owner') {
     },
     { client, role },
   )
+  if (section) fireEvent.click(within(screen.getByRole('navigation', { name: 'Settings sections' })).getByRole('button', { name: section }))
   return { ...booted, client }
 }
 
@@ -50,7 +51,7 @@ describe('Settings', () => {
   })
 
   it('lists members with their project role', async () => {
-    await bootSettings('admin')
+    await bootSettings('admin', 'Members')
     const members = await screen.findByRole('list', { name: 'Members' })
     await waitFor(() => expect(within(members).getAllByRole('listitem')).toHaveLength(2))
     // Your own row is read-only and shows your role.
@@ -65,7 +66,7 @@ describe('Settings', () => {
   })
 
   it('invites, shows the token once, lists and revokes', async () => {
-    const { client } = await bootSettings('owner')
+    const { client } = await bootSettings('owner', 'Invitations')
     expect(await screen.findByText('Expired')).toBeTruthy()
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'bob@example.com' } })
     fireEvent.click(screen.getByRole('button', { name: 'Create invitation' }))
@@ -79,21 +80,24 @@ describe('Settings', () => {
   })
 
   it('only an owner can invite owners', async () => {
-    await bootSettings('admin')
+    await bootSettings('admin', 'Invitations')
     const roles = within(screen.getByLabelText('Role')).getAllByRole('option').map((o) => o.textContent)
     expect(roles).not.toContain('owner')
   })
 
   it('never says workspace or organization', async () => {
-    await bootSettings('owner')
+    await bootSettings('owner', 'Members')
     await screen.findByRole('list', { name: 'Members' })
-    expect(screen.getByTestId('settings').textContent).not.toMatch(/workspace|organization/i)
+    // The nav heading is the project's own name, which in the fixture is literally "Workspace".
+    const copy = screen.getByTestId('settings').cloneNode(true) as HTMLElement
+    copy.querySelector('.settings-nav h2[title]')!.remove()
+    expect(copy.textContent).not.toMatch(/workspace|organization/i)
   })
 })
 
 describe('Settings administration', () => {
   it('an admin changes a role and removes someone, but cannot touch owners', async () => {
-    const { client } = await bootSettings('admin')
+    const { client } = await bootSettings('admin', 'Members')
     const list = await screen.findByRole('list', { name: 'Members' })
     await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(2))
     expect(within(list).queryByLabelText('Role of Fran')).toBeNull() // yourself
@@ -116,6 +120,7 @@ describe('Settings administration', () => {
       const { Settings } = await import('./Settings')
       return <Settings />
     }, { client, role: 'admin' })
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Settings sections' })).getByRole('button', { name: 'Members' }))
     const list = await screen.findByRole('list', { name: 'Members' })
     await waitFor(() => expect(within(list).getByText('Olga')).toBeTruthy())
     expect(within(list).queryByLabelText('Role of Olga')).toBeNull()
@@ -123,7 +128,7 @@ describe('Settings administration', () => {
   })
 
   it('leaving goes home without the lost-access notice', async () => {
-    const { client, sessionApi } = await bootSettings('member')
+    const { client, sessionApi } = await bootSettings('member', 'Members')
     fireEvent.click(screen.getByRole('button', { name: 'Leave project…' }))
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Leave project' })).getByRole('button', { name: 'Leave' }))
     await waitFor(() => expect(client.removeMember).toHaveBeenCalledWith('ws-1', 'user-1'))
@@ -132,7 +137,7 @@ describe('Settings administration', () => {
   })
 
   it('the last owner leaving sees why it failed', async () => {
-    const { client } = await bootSettings('owner')
+    const { client } = await bootSettings('owner', 'Members')
     client.removeMember.mockRejectedValueOnce(Object.assign(new Error('transfer ownership first'), { code: 'conflict' }))
     fireEvent.click(screen.getByRole('button', { name: 'Leave project…' }))
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Leave project' })).getByRole('button', { name: 'Leave' }))
@@ -140,7 +145,7 @@ describe('Settings administration', () => {
   })
 
   it('deleting needs the exact name and calls once', async () => {
-    const { client, sessionApi } = await bootSettings('owner')
+    const { client, sessionApi } = await bootSettings('owner', 'Danger zone')
     fireEvent.click(screen.getByRole('button', { name: 'Delete project…' }))
     const dialog = screen.getByRole('dialog', { name: 'Delete project' })
     const del = within(dialog).getByRole('button', { name: 'Delete' }) as HTMLButtonElement
@@ -161,11 +166,63 @@ describe('Settings administration', () => {
 
 describe('Settings follows resyncs', () => {
   it('reloads the member list when memberships change', async () => {
-    const { client } = await bootSettings('owner')
+    const { client } = await bootSettings('owner', 'Members')
     const list = await screen.findByRole('list', { name: 'Members' })
     await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(2))
     client.members = [...client.members, { user: user('user-3', 'Olga'), role: 'member' }]
     act(() => client.handlers!.onResync())
     await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(3))
+  })
+})
+
+describe('Settings (R1)', () => {
+  it('opens in Personalization with the app and project sections', async () => {
+    await bootSettings('owner', null)
+    const nav = screen.getByRole('navigation', { name: 'Settings sections' })
+    expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Personalization', 'Account', 'General', 'Members', 'Invitations', 'Danger zone'])
+    expect(within(nav).getByRole('button', { name: 'Personalization' }).getAttribute('aria-current')).toBe('page')
+    expect(screen.getByRole('heading', { name: 'Personalization' })).toBeTruthy()
+  })
+
+  it('hides Invitations and Danger zone from a member', async () => {
+    await bootSettings('member', null)
+    const nav = screen.getByRole('navigation', { name: 'Settings sections' })
+    expect(within(nav).queryByRole('button', { name: 'Invitations' })).toBeNull()
+    expect(within(nav).queryByRole('button', { name: 'Danger zone' })).toBeNull()
+  })
+
+  it('switches the terminal layout', async () => {
+    await bootSettings('owner', null)
+    const { terminal } = await import('../store/terminal')
+    expect(screen.getByRole('radio', { name: 'Sidebar' }).getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(screen.getByRole('radio', { name: 'Tabs' }))
+    expect(terminal.getState().layout).toBe('tabs')
+    expect(localStorage.getItem('teamup.terminalLayout')).toBe('tabs')
+    expect(screen.getByRole('radio', { name: 'Tabs' }).getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('shows the account and logs out', async () => {
+    const { sessionApi } = await bootSettings('owner', 'Account')
+    expect(screen.getByText(sessionApi.session.user.email)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Log out' }))
+    await waitFor(() => expect(sessionApi.signOut).toHaveBeenCalled())
+  })
+
+  it('asks before logging out with running terminals', async () => {
+    const { sessionApi } = await bootSettings('owner', 'Account')
+    const { terminal } = await import('../store/terminal')
+    await act(() => terminal.openTab(''))
+    fireEvent.click(screen.getByRole('button', { name: 'Log out' }))
+    expect(await screen.findByText('Running terminals will be closed')).toBeTruthy()
+    expect(sessionApi.signOut).not.toHaveBeenCalled()
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Log out' }))
+    await waitFor(() => expect(sessionApi.signOut).toHaveBeenCalled())
+  })
+
+  it('shows the error when logging out fails', async () => {
+    const { sessionApi } = await bootSettings('owner', 'Account')
+    ;(sessionApi.signOut as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('keychain locked'))
+    fireEvent.click(screen.getByRole('button', { name: 'Log out' }))
+    expect(await screen.findByText('keychain locked')).toBeTruthy()
   })
 })

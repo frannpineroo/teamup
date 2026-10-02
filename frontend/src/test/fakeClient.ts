@@ -46,7 +46,7 @@ export class FakeClient implements WorkspaceClient {
   async signIn() {
     return this.sessionValue ?? session()
   }
-  async signOut() {}
+  signOut = vi.fn(async () => {})
   async snapshot(_workspaceId: string) {
     return this.snapshotValue
   }
