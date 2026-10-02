@@ -213,6 +213,9 @@ workspace, y administrar grupos (transferir dueño, borrar).
 invitaciones por proyecto (al aceptar entrás al proyecto) y Configuración (proyecto, carpeta,
 miembros, invitaciones). La org quedó oculta: cada persona tiene una org personal. Pasa a la
 10b: roles y bajas de miembros, transferir y borrar grupos, borrar proyectos.
+✅ Hecha (10b). Roles y bajas de miembros, salir y borrar proyectos, transferir y borrar
+grupos; nadie puede ascenderse a owner de un grupo; la lista de miembros y agentes de la org
+es solo para sus admins; quien pierde el acceso con la app abierta vuelve a Inicio.
 
 ### Fase 11 — Contexto de tarea para el agente
 Desde una tarea, "Trabajar en esto": crea la rama (6b), abre la terminal con la CLI elegida
