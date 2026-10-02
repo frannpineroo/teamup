@@ -31,6 +31,8 @@ este documento no las reemplaza, solo secuencia el trabajo sobre ellas.
 | 6a | Terminal embebida y CLIs de agentes | ✅ Hecha | `fase-6-agentes`, ver `docs/superpowers/specs/2026-09-29-terminal-agentes-design.md` |
 | 6b | Acciones de git desde teamup (cambiar de rama, pull, commit, push) | ✅ Hecha | `fase-6b-git`, ver `docs/superpowers/specs/2026-09-29-git-desde-teamup-design.md` |
 | 6c | Presencia "trabajando en #N con <CLI>" y push en Activity | ✅ Hecha | `fase-6c-presencia`, ver `docs/superpowers/specs/2026-10-01-presencia-de-trabajo-design.md` |
+| R1 | Rediseño de vistas: paleta negra y monospace, riel + panel izquierdo, terminal como vista Desk, Settings de la app | ✅ Hecha | `rediseno-vistas`, ver `docs/superpowers/specs/2026-10-01-rediseno-r1-design.md` |
+| R2–R4 | Rediseño de Tasks (árbol y board), Project (explorer en el panel derecho) y el resto de las vistas | 📝 Planeada | ver `docs/PENDIENTES.md` |
 | — | Endurecimiento (OAuth real e2e, rate limit, limpieza de sesiones, invitaciones por email) | ⬜ No empezada | — |
 | 9 | Vista en vivo del modelo de datos | 📝 Planeada | ver "Fases planeadas" |
 | 10 | Configuración de la app (workspaces, invitaciones, grupos) | 📝 Planeada | ver "Fases planeadas" |

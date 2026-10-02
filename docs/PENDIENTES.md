@@ -142,8 +142,9 @@ Anotados al cerrar la fase 10b (`docs/superpowers/specs/2026-10-02-administracio
       "this project" en vez del nombre; un admin no puede bajarse a sí mismo desde la UI.
 
 Anotados al diseñar el rediseño de vistas (2026-10-01, referencias en `ejemplos/`). El R1
-(base visual, terminal como vista, Settings de la app) tiene su propia spec; lo demás queda
-para fases siguientes:
+(base visual, terminal como vista Desk, Settings de la app) está hecho
+(`docs/superpowers/specs/2026-10-01-rediseno-r1-design.md`; también arregló el `+` del panel
+de terminal, que no abría el menú); lo demás queda para fases siguientes:
 
 - [ ] **R2 · Tasks:** el panel del sidebar muestra las tareas como árbol (estilo
       `explorer-sidebar.jpg`); al elegir una se abre la vista de Tasks a pantalla completa con
