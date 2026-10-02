@@ -53,7 +53,9 @@ describe('Settings', () => {
     await bootSettings('admin')
     const members = await screen.findByRole('list', { name: 'Members' })
     await waitFor(() => expect(within(members).getAllByRole('listitem')).toHaveLength(2))
-    expect(within(members).getByText('admin')).toBeTruthy()
+    // Your own row is read-only and shows your role.
+    const mine = within(members).getByText('Fran').closest('li')!
+    expect(within(mine).getByText('admin')).toBeTruthy()
   })
 
   it('shows the linked folder', async () => {
@@ -86,5 +88,73 @@ describe('Settings', () => {
     await bootSettings('owner')
     await screen.findByRole('list', { name: 'Members' })
     expect(screen.getByTestId('settings').textContent).not.toMatch(/workspace|organization/i)
+  })
+})
+
+describe('Settings administration', () => {
+  it('an admin changes a role and removes someone, but cannot touch owners', async () => {
+    const { client } = await bootSettings('admin')
+    const list = await screen.findByRole('list', { name: 'Members' })
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(2))
+    expect(within(list).queryByLabelText('Role of Fran')).toBeNull() // yourself
+    const anaRole = within(list).getByLabelText('Role of Ana') as HTMLSelectElement
+    expect([...anaRole.options].map((o) => o.value)).not.toContain('owner')
+    fireEvent.change(anaRole, { target: { value: 'admin' } })
+    await waitFor(() => expect(client.updateMember).toHaveBeenCalledWith('ws-1', 'user-2', 'admin'))
+    fireEvent.click(within(list).getByRole('button', { name: 'Remove Ana' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Remove member' })).getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(client.removeMember).toHaveBeenCalledWith('ws-1', 'user-2'))
+  })
+
+  it('an admin cannot change or remove an owner', async () => {
+    const client = await freshClient()
+    client.members = [
+      { user: user('user-1', 'Fran'), role: 'admin' },
+      { user: user('user-3', 'Olga'), role: 'owner' },
+    ]
+    await bootWorkspace({}, async () => {
+      const { Settings } = await import('./Settings')
+      return <Settings />
+    }, { client, role: 'admin' })
+    const list = await screen.findByRole('list', { name: 'Members' })
+    await waitFor(() => expect(within(list).getByText('Olga')).toBeTruthy())
+    expect(within(list).queryByLabelText('Role of Olga')).toBeNull()
+    expect(within(list).queryByRole('button', { name: 'Remove Olga' })).toBeNull()
+  })
+
+  it('leaving goes home without the lost-access notice', async () => {
+    const { client, sessionApi } = await bootSettings('member')
+    fireEvent.click(screen.getByRole('button', { name: 'Leave project…' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Leave project' })).getByRole('button', { name: 'Leave' }))
+    await waitFor(() => expect(client.removeMember).toHaveBeenCalledWith('ws-1', 'user-1'))
+    await waitFor(() => expect(sessionApi.goHome).toHaveBeenCalledWith())
+    expect(sessionApi.refresh).toHaveBeenCalled()
+  })
+
+  it('the last owner leaving sees why it failed', async () => {
+    const { client } = await bootSettings('owner')
+    client.removeMember.mockRejectedValueOnce(Object.assign(new Error('transfer ownership first'), { code: 'conflict' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Leave project…' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Leave project' })).getByRole('button', { name: 'Leave' }))
+    expect(await screen.findByText('Transfer ownership first')).toBeTruthy()
+  })
+
+  it('deleting needs the exact name and calls once', async () => {
+    const { client, sessionApi } = await bootSettings('owner')
+    fireEvent.click(screen.getByRole('button', { name: 'Delete project…' }))
+    const dialog = screen.getByRole('dialog', { name: 'Delete project' })
+    const del = within(dialog).getByRole('button', { name: 'Delete' }) as HTMLButtonElement
+    expect(del.disabled).toBe(true)
+    fireEvent.change(within(dialog).getByLabelText('Type the project name'), { target: { value: 'Workspace' } })
+    fireEvent.click(del)
+    fireEvent.click(del)
+    await waitFor(() => expect(sessionApi.goHome).toHaveBeenCalled())
+    expect(client.deleteWorkspace).toHaveBeenCalledTimes(1)
+    expect(client.deleteWorkspace).toHaveBeenCalledWith('ws-1')
+  })
+
+  it('only owners see the danger zone', async () => {
+    await bootSettings('admin')
+    expect(screen.queryByRole('button', { name: 'Delete project…' })).toBeNull()
   })
 })

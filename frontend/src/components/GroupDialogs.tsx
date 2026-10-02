@@ -53,6 +53,8 @@ export function GroupMembersDialog({ channel, onClose }: { channel: Channel; onC
   const { workspace, index, currentUserId, dispatch } = useWorkspace()
   const [title, setTitle] = useState(channel.title)
   const isOwner = channel.ownerIds.includes(currentUserId)
+  const [heir, setHeir] = useState(channel.participantIds.find((id) => id !== currentUserId) ?? '')
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const inGroup = new Set(channel.participantIds)
   const others = workspace.members.filter((m) => m.kind === 'human' && !inGroup.has(m.id))
   return (
@@ -97,6 +99,59 @@ export function GroupMembersDialog({ channel, onClose }: { channel: Channel; onC
             </button>
           </div>
         ))}
+        {isOwner && channel.participantIds.length > 1 && (
+          <div className="composer-row">
+            <label>
+              New owner
+              <select value={heir} onChange={(e) => setHeir(e.target.value)}>
+                {channel.participantIds
+                  .filter((id) => id !== currentUserId)
+                  .map((id) => {
+                    const m = index.membersById.get(id)
+                    return (
+                      <option key={id} value={id}>
+                        {m ? displayName(m) : id}
+                      </option>
+                    )
+                  })}
+              </select>
+            </label>
+            <button
+              className="btn"
+              type="button"
+              disabled={!heir}
+              onClick={() => dispatch({ type: 'transfer-group', threadId: channel.id, memberId: heir })}
+            >
+              Transfer
+            </button>
+          </div>
+        )}
+        {isOwner && (
+          <div className="composer-row">
+            {confirmDelete ? (
+              <>
+                <p>Delete {channel.title} and its messages?</p>
+                <button
+                  className="btn danger"
+                  type="button"
+                  onClick={() => {
+                    dispatch({ type: 'delete-group', threadId: channel.id })
+                    onClose()
+                  }}
+                >
+                  Delete group
+                </button>
+              </>
+            ) : (
+              <>
+                <span />
+                <button className="btn" type="button" onClick={() => setConfirmDelete(true)}>
+                  Delete group…
+                </button>
+              </>
+            )}
+          </div>
+        )}
         <div className="composer-row">
           <span />
           <button

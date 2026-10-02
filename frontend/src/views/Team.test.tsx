@@ -30,13 +30,15 @@ describe('Team', () => {
 
   it('the people list shows what a working teammate works on, not their role', async () => {
     const prepared = await freshClient()
-    vi.spyOn(prepared, 'listMembers').mockResolvedValue([
+    const orgList = vi.spyOn(prepared, 'listMembers')
+    prepared.members = [
       { user: user('user-1', 'Fran'), role: 'owner' },
       { user: user('user-2', 'Ana'), role: 'member' },
-    ])
+    ]
     const { client } = await bootWorkspace({ users: [user('user-1', 'Fran'), user('user-2', 'Ana')] }, team, { role: 'owner', client: prepared })
     const anaRow = await screen.findByRole('button', { name: /Ana/ })
-    await waitFor(() => expect(anaRow.textContent).toContain('member')) // roles loaded
+    await waitFor(() => expect(anaRow.textContent).toContain('member')) // project roles loaded
+    expect(orgList).not.toHaveBeenCalled()
     act(() =>
       client.handlers?.onPresence([
         { workspaceId: 'ws-1', actorId: 'user-2', actorKind: 'user', state: 'working', activity: 'Working on #12 with Claude Code', currentTaskId: null, updatedAt: '2026-10-01T00:00:00Z' },
