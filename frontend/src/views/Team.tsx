@@ -103,7 +103,7 @@ export function Team() {
         ))}
         {agents.length === 0 && <div className="empty">No agents yet.</div>}
 
-        {canAdmin && <InviteForm orgId={orgId} onError={toast} />}
+        {canAdmin && <InviteForm workspaceId={workspace.id} onError={toast} />}
       </nav>
 
       {channel && <ChannelPanel channel={channel} />}
@@ -205,7 +205,7 @@ function errorText(err: unknown): string {
   return err instanceof ApiError || err instanceof Error ? err.message : 'That did not go through'
 }
 
-function InviteForm({ orgId, onError }: { orgId: string; onError: (text: string) => void }) {
+function InviteForm({ workspaceId, onError }: { workspaceId: string; onError: (text: string) => void }) {
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<OrgRole>('member')
   const [token, setToken] = useState<string | null>(null)
@@ -214,7 +214,7 @@ function InviteForm({ orgId, onError }: { orgId: string; onError: (text: string)
     e.preventDefault()
     if (!email.trim()) return
     try {
-      const created = await client.createInvitation(orgId, email.trim(), role)
+      const created = await client.createInvitation(workspaceId, email.trim(), role)
       setToken(created.token)
       setEmail('')
     } catch (err) {

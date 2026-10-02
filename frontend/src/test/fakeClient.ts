@@ -10,7 +10,13 @@ import type {
   GitStatus,
   GitSync,
   AgentInput,
+  FolderInfo,
   Invitation,
+  PendingInvitation,
+  RecentWorkspace,
+  SessionWorkspace,
+  WorkspaceInput,
+  WorkspacePatch,
   OrgMember,
   PresenceInput,
   Session,
@@ -22,7 +28,7 @@ import type {
   WorkspaceFolder,
 } from '../client/types'
 import type { AnyOp } from '../domain/ops'
-import type { Agent, Org, OrgRole } from '../domain/types'
+import type { Agent, OrgRole } from '../domain/types'
 import { session, snapshotDTO } from './builders'
 
 export class FakeClient implements WorkspaceClient {
@@ -70,14 +76,72 @@ export class FakeClient implements WorkspaceClient {
   async createAgent(orgId: string, input: AgentInput): Promise<Agent> {
     return { id: 'agent-new', orgId, initials: '', ...input }
   }
-  async createInvitation(orgId: string, email: string, role: OrgRole): Promise<{ invitation: Invitation; token: string }> {
-    return {
-      invitation: { id: 'inv-1', orgId, email, role, invitedBy: 'user-1', expiresAt: '', acceptedAt: null, acceptedBy: null, createdAt: '' },
-      token: 'token-1',
+  members: OrgMember[] = []
+  invitations: PendingInvitation[] = []
+  acceptResult: SessionWorkspace | null = null
+  private created = 0
+  async createWorkspace(input: WorkspaceInput): Promise<SessionWorkspace> {
+    this.created += 1
+    const ws: SessionWorkspace = {
+      id: `ws-new-${this.created}`,
+      orgId: 'org-1',
+      name: input.name,
+      repoUrl: input.repoUrl ?? null,
+      defaultBranch: input.defaultBranch ?? 'main',
+      role: 'owner',
     }
+    if (this.sessionValue) this.sessionValue = { ...this.sessionValue, workspaces: [...this.sessionValue.workspaces, ws] }
+    return ws
   }
-  async acceptInvitation(_token: string): Promise<{ org: Org; role: OrgRole }> {
-    return { org: this.snapshotValue.org, role: 'member' }
+  updateWorkspace = vi.fn(async (workspaceId: string, patch: WorkspacePatch): Promise<SessionWorkspace> => {
+    const cur = this.sessionValue?.workspaces.find((w) => w.id === workspaceId)
+    if (!cur) throw new Error('not found')
+    const next = { ...cur, ...patch, repoUrl: patch.repoUrl === undefined ? cur.repoUrl : (patch.repoUrl ?? null) }
+    if (this.sessionValue) {
+      this.sessionValue = { ...this.sessionValue, workspaces: this.sessionValue.workspaces.map((w) => (w.id === workspaceId ? next : w)) }
+    }
+    return next
+  })
+  async listWorkspaceMembers(_workspaceId: string): Promise<OrgMember[]> {
+    return this.members
+  }
+  createInvitation = vi.fn(async (workspaceId: string, email: string, role: OrgRole) => {
+    const invitation: Invitation = {
+      id: `inv-${email}`,
+      orgId: 'org-1',
+      workspaceId,
+      email,
+      role,
+      invitedBy: 'user-1',
+      expiresAt: '2030-01-01T00:00:00Z',
+      acceptedAt: null,
+      acceptedBy: null,
+      revokedAt: null,
+      createdAt: '2026-10-01T00:00:00Z',
+    }
+    this.invitations = [
+      { id: invitation.id, email, role, invitedBy: 'user-1', createdAt: invitation.createdAt, expiresAt: invitation.expiresAt, expired: false },
+      ...this.invitations,
+    ]
+    return { invitation, token: `token-${email}` }
+  })
+  async listInvitations(_workspaceId: string): Promise<PendingInvitation[]> {
+    return this.invitations
+  }
+  revokeInvitation = vi.fn(async (_workspaceId: string, invitationId: string) => {
+    this.invitations = this.invitations.filter((i) => i.id !== invitationId)
+  })
+  acceptInvitation = vi.fn(async (_token: string): Promise<{ workspace: SessionWorkspace }> => {
+    const workspace = this.acceptResult ?? this.sessionValue?.workspaces[0]
+    if (!workspace) throw new Error('invitation not found')
+    return { workspace }
+  })
+  projects = {
+    recent: vi.fn(async (): Promise<RecentWorkspace[]> => []),
+    inspectFolder: vi.fn(async (path: string): Promise<FolderInfo> => ({ root: path, remoteUrl: '', matches: [] })),
+    cloneTo: vi.fn(async (_url: string, parentDir: string): Promise<FolderInfo> => ({ root: `${parentDir}/app`, remoteUrl: '', matches: [] })),
+    link: vi.fn(async (_workspaceId: string, path: string): Promise<WorkspaceFolder> => ({ path, state: 'linked', branch: 'main' })),
+    close: vi.fn(async () => {}),
   }
   git = {
     tree: vi.fn(async (): Promise<GitFileNode> => ({ name: '', path: '', kind: 'dir', children: [{ name: 'src', path: 'src', kind: 'dir', children: [] }] })),

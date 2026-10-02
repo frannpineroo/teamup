@@ -538,7 +538,9 @@ describe('BootScreen without a workspace', () => {
 
   it('offers to join with an invitation token and explains a missing workspace after joining', async () => {
     const client = await freshClient()
+    const joined = client.sessionValue!.workspaces[0]
     client.sessionValue = { ...client.sessionValue!, workspaces: [] }
+    client.acceptResult = joined
     const accept = vi.spyOn(client, 'acceptInvitation')
     const { WorkspaceProvider, useWorkspace } = await import('./workspace')
     render(

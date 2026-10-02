@@ -32,8 +32,8 @@ describe('Team', () => {
     const invite = vi.spyOn(client, 'createInvitation')
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@example.test' } })
     fireEvent.click(screen.getByRole('button', { name: 'Create invitation' }))
-    await waitFor(() => expect(invite).toHaveBeenCalledWith('org-1', 'a@example.test', 'member'))
-    expect(await screen.findByText('token-1')).toBeTruthy()
+    await waitFor(() => expect(invite).toHaveBeenCalledWith('ws-1', 'a@example.test', 'member'))
+    expect(await screen.findByText('token-a@example.test')).toBeTruthy()
     expect(screen.getByText('Share this token; it is shown only once.')).toBeTruthy()
   })
 

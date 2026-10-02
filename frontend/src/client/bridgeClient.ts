@@ -9,13 +9,20 @@
  */
 
 import type { AnyOp } from '../domain/ops'
-import type { Agent, Org, OrgRole, Presence } from '../domain/types'
+import type { Agent, OrgRole, Presence } from '../domain/types'
 import { createTerminalRouter, decodeBase64 } from './terminalEvents'
 import {
   ApiError,
   type AgentClis,
   type AgentInput,
+  type FolderInfo,
   type Invitation,
+  type PendingInvitation,
+  type ProjectPort,
+  type RecentWorkspace,
+  type SessionWorkspace,
+  type WorkspaceInput,
+  type WorkspacePatch,
   type OrgMember,
   type AuthProvider,
   type ConnectionStatus,
@@ -66,8 +73,18 @@ type BridgeApi = {
   ListMembers(orgId: string): Promise<{ members: OrgMember[] }>
   ListAgents(orgId: string): Promise<{ agents: Agent[] }>
   CreateAgent(orgId: string, inputJson: string): Promise<{ agent: Agent }>
-  CreateInvitation(orgId: string, email: string, role: OrgRole): Promise<{ invitation: Invitation; token: string }>
-  AcceptInvitation(token: string): Promise<{ org: Org; role: OrgRole }>
+  CreateWorkspace(inputJson: string): Promise<SessionWorkspace>
+  UpdateWorkspace(workspaceId: string, patchJson: string): Promise<SessionWorkspace>
+  ListWorkspaceMembers(workspaceId: string): Promise<{ members: OrgMember[] }>
+  CreateInvitation(workspaceId: string, email: string, role: OrgRole): Promise<{ invitation: Invitation; token: string }>
+  ListInvitations(workspaceId: string): Promise<{ invitations: PendingInvitation[] }>
+  RevokeInvitation(workspaceId: string, invitationId: string): Promise<void>
+  AcceptInvitation(token: string): Promise<{ workspace: SessionWorkspace }>
+  RecentWorkspaces(): Promise<RecentWorkspace[] | null>
+  InspectFolder(path: string): Promise<FolderInfo>
+  CloneTo(url: string, parentDir: string): Promise<FolderInfo>
+  LinkWorkspace(workspaceId: string, path: string): Promise<WorkspaceFolder>
+  CloseWorkspace(): Promise<void>
   TerminalSupported(): Promise<boolean>
   AgentCLIs(refresh: boolean): Promise<AgentClis>
   TerminalOpen(cli: string, taskId: string, taskSeq: number, prompt: string, cols: number, rows: number): Promise<TerminalInfo>
@@ -164,12 +181,41 @@ export class BridgeClient implements WorkspaceClient {
     return (await this.api.CreateAgent(orgId, JSON.stringify(input))).agent
   }
 
-  createInvitation(orgId: string, email: string, role: OrgRole): Promise<{ invitation: Invitation; token: string }> {
-    return this.api.CreateInvitation(orgId, email, role)
+  createWorkspace(input: WorkspaceInput): Promise<SessionWorkspace> {
+    return viaBridge(this.api.CreateWorkspace(JSON.stringify(input)))
   }
 
-  acceptInvitation(token: string): Promise<{ org: Org; role: OrgRole }> {
-    return this.api.AcceptInvitation(token)
+  updateWorkspace(workspaceId: string, patch: WorkspacePatch): Promise<SessionWorkspace> {
+    return viaBridge(this.api.UpdateWorkspace(workspaceId, JSON.stringify(patch)))
+  }
+
+  async listWorkspaceMembers(workspaceId: string): Promise<OrgMember[]> {
+    return (await viaBridge(this.api.ListWorkspaceMembers(workspaceId))).members
+  }
+
+  createInvitation(workspaceId: string, email: string, role: OrgRole): Promise<{ invitation: Invitation; token: string }> {
+    return viaBridge(this.api.CreateInvitation(workspaceId, email, role))
+  }
+
+  async listInvitations(workspaceId: string): Promise<PendingInvitation[]> {
+    return (await viaBridge(this.api.ListInvitations(workspaceId))).invitations
+  }
+
+  revokeInvitation(workspaceId: string, invitationId: string): Promise<void> {
+    return viaBridge(this.api.RevokeInvitation(workspaceId, invitationId))
+  }
+
+  acceptInvitation(token: string): Promise<{ workspace: SessionWorkspace }> {
+    return viaBridge(this.api.AcceptInvitation(token))
+  }
+
+  readonly projects: ProjectPort = {
+    // Go returns null for an empty slice.
+    recent: async () => (await viaBridge(this.api.RecentWorkspaces())) ?? [],
+    inspectFolder: (path) => viaBridge(this.api.InspectFolder(path)),
+    cloneTo: (url, parentDir) => viaBridge(this.api.CloneTo(url, parentDir)),
+    link: (workspaceId, path) => viaBridge(this.api.LinkWorkspace(workspaceId, path)),
+    close: () => viaBridge(this.api.CloseWorkspace()),
   }
 
   async mutate(workspaceId: string, ops: AnyOp[]): Promise<void> {
