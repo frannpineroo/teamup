@@ -1895,19 +1895,32 @@ button:focus-visible {
 
 /* Home: what opens after sign-in (fase 10). */
 .home {
-  min-height: 100vh;
+  height: 100%;
   display: flex;
   flex-direction: column;
   background: var(--bg);
   color: var(--text);
 }
-.home-head {
-  padding: 48px 64px 8px;
-  font-size: 28px;
-  letter-spacing: -0.02em;
+.start {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 48px 24px;
 }
-.home-notice {
-  margin: 8px 64px 0;
+.start-main hr {
+  margin: 6px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.start-missing .mute {
+  display: block;
+  font-size: 11px;
+}
+.start-notice {
+  margin: 0;
   padding: 10px 14px;
   display: flex;
   align-items: center;
@@ -1917,15 +1930,15 @@ button:focus-visible {
   border-radius: 6px;
   background: var(--bg-2);
 }
-.home-cols {
+.start-cols {
   flex: 1;
   display: grid;
   grid-template-columns: minmax(220px, 320px) minmax(0, 1fr);
   gap: 56px;
-  padding: 24px 64px 40px;
+  padding: 24px 0 40px;
   align-content: start;
 }
-.home-cols h2 {
+.start-cols h2 {
   margin: 0 0 12px;
   font-size: 13px;
   font-weight: 600;
@@ -1933,13 +1946,13 @@ button:focus-visible {
   letter-spacing: 0.06em;
   color: var(--text-2);
 }
-.home-start {
+.start-main {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 4px;
 }
-.home-action {
+.start-action {
   text-align: left;
   padding: 6px 0;
   background: none;
@@ -1948,23 +1961,23 @@ button:focus-visible {
   font: inherit;
   cursor: pointer;
 }
-.home-action:hover:not(:disabled) {
+.start-action:hover:not(:disabled) {
   text-decoration: underline;
 }
-.home-action:disabled {
+.start-action:disabled {
   color: var(--text-3);
   cursor: default;
 }
-.home-start .admin-form {
+.start-main .admin-form {
   margin: 4px 0 8px;
 }
-.home-recent ul,
+.start-recent ul,
 .project-choices {
   list-style: none;
   margin: 0;
   padding: 0;
 }
-.home-project {
+.start-project {
   width: 100%;
   display: flex;
   justify-content: space-between;
@@ -1978,10 +1991,10 @@ button:focus-visible {
   text-align: left;
   cursor: pointer;
 }
-.home-project:hover {
+.start-project:hover {
   background: var(--bg-2);
 }
-.home-project .mute {
+.start-project .mute {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1991,15 +2004,7 @@ button:focus-visible {
   color: var(--danger);
 }
 @media (max-width: 720px) {
-  .home-head,
-  .home-cols {
-    padding-left: 24px;
-    padding-right: 24px;
-  }
-  .home-notice {
-    margin: 8px 24px 0;
-  }
-  .home-cols {
+  .start-cols {
     grid-template-columns: 1fr;
     gap: 32px;
   }

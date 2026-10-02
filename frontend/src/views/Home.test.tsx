@@ -172,9 +172,9 @@ describe('Home', () => {
     expect(client.git.pickFolder).toHaveBeenCalledTimes(1)
   })
 
-  it('Open terminal starts a plain shell', async () => {
+  it('New shell starts a plain shell', async () => {
     await renderHome()
-    fireEvent.click(screen.getByRole('button', { name: 'Open terminal' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'New shell' }))
     await waitFor(() => expect(client.terminal.open).toHaveBeenCalledWith('', 80, 24, undefined))
   })
 
