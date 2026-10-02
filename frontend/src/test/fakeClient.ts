@@ -29,7 +29,7 @@ import type {
 } from '../client/types'
 import type { AnyOp } from '../domain/ops'
 import type { Agent, OrgRole } from '../domain/types'
-import { session, snapshotDTO } from './builders'
+import { session, snapshotDTO, user } from './builders'
 
 export class FakeClient implements WorkspaceClient {
   readonly kind = 'bridge' as const
@@ -131,6 +131,16 @@ export class FakeClient implements WorkspaceClient {
   revokeInvitation = vi.fn(async (_workspaceId: string, invitationId: string) => {
     this.invitations = this.invitations.filter((i) => i.id !== invitationId)
   })
+  updateMember = vi.fn(async (_workspaceId: string, userId: string, role: OrgRole): Promise<OrgMember> => {
+    const found = this.members.find((m) => m.user.id === userId)
+    const next = { user: found?.user ?? user(userId), role }
+    this.members = this.members.map((m) => (m.user.id === userId ? next : m))
+    return next
+  })
+  removeMember = vi.fn(async (_workspaceId: string, userId: string) => {
+    this.members = this.members.filter((m) => m.user.id !== userId)
+  })
+  deleteWorkspace = vi.fn(async (_workspaceId: string) => {})
   acceptInvitation = vi.fn(async (_token: string): Promise<{ workspace: SessionWorkspace }> => {
     const workspace = this.acceptResult ?? this.sessionValue?.workspaces[0]
     if (!workspace) throw new Error('invitation not found')

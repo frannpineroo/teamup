@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { applyOps, deriveEvent } from './apply'
 import { fromSnapshot } from './snapshot'
-import { serverOp, snapshotDTO, task } from '../test/builders'
+import { serverOp, snapshotDTO, task, thread, user } from '../test/builders'
 
 const viewer = { userId: 'user-1', orgRole: 'owner' as const }
 
@@ -67,5 +67,54 @@ describe('git.push', () => {
     expect(once.events[0].id).toBe(`ev_${op.id}`)
     expect(once.tasks).toBe(e.tasks)
     expect(applyOps(once, [op]).events.filter((ev) => ev.id === `ev_${op.id}`)).toHaveLength(1)
+  })
+})
+
+describe('group administration ops', () => {
+  const at = '2026-10-01T00:00:00Z'
+  function withGroup() {
+    const g1 = { ...thread('g1', 'chat'), title: 'Design' }
+    return fromSnapshot(
+      snapshotDTO({
+        users: [user('u1'), user('u2'), user('u3')],
+        threads: [g1],
+        threadParticipants: [
+          { threadId: 'g1', actorId: 'u1', actorKind: 'user', role: 'owner' },
+          { threadId: 'g1', actorId: 'u2', actorKind: 'user', role: 'watcher' },
+          { threadId: 'g1', actorId: 'u3', actorKind: 'user', role: 'watcher' },
+        ],
+        messages: [{ id: 'm1', threadId: 'g1', authorId: 'u1', authorKind: 'user', body: 'hi', createdAt: at }],
+      }),
+      { userId: 'u1', orgRole: 'owner' },
+    )
+  }
+
+  it('thread.transfer swaps owner and watcher', () => {
+    const next = applyOps(withGroup(), [serverOp('thread.transfer', 'g1', { actorId: 'u2' }, 10, 'u1')])
+    const roles = Object.fromEntries(next.participantsByThread.g1.map((p) => [p.actorId, p.role]))
+    expect(roles).toMatchObject({ u1: 'watcher', u2: 'owner', u3: 'watcher' })
+  })
+
+  it('thread.delete drops the thread and everything in it', () => {
+    const next = applyOps(withGroup(), [serverOp('thread.delete', 'g1', { participantIds: ['u1', 'u2', 'u3'] }, 10, 'u1')])
+    expect(next.threads.g1).toBeUndefined()
+    expect(next.participantsByThread.g1).toBeUndefined()
+    expect(next.messageIdsByThread.g1).toBeUndefined()
+    expect(next.messages.m1).toBeUndefined()
+  })
+
+  it('participant.remove applies the hand-over and the deletion the server decided', () => {
+    let next = applyOps(withGroup(), [serverOp('thread.participant.remove', 'g1', { actorId: 'u1', newOwnerId: 'u2' }, 10, 'u1')])
+    expect(next.participantsByThread.g1.find((p) => p.actorId === 'u2')?.role).toBe('owner')
+    expect(next.participantsByThread.g1.some((p) => p.actorId === 'u1')).toBe(false)
+    next = applyOps(next, [serverOp('thread.participant.remove', 'g1', { actorId: 'u3', deleted: true }, 11, 'u3')])
+    expect(next.threads.g1).toBeUndefined()
+  })
+
+  it('participant.add never grants owner', () => {
+    const next = applyOps(withGroup(), [
+      serverOp('thread.participant.add', 'g1', { actorId: 'u4', actorKind: 'user', role: 'owner' } as never, 10, 'u2'),
+    ])
+    expect(next.participantsByThread.g1.find((p) => p.actorId === 'u4')?.role).toBe('watcher')
   })
 })

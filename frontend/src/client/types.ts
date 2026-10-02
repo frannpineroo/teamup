@@ -88,6 +88,9 @@ export type SubscriptionHandlers = {
   onStatus: (status: ConnectionStatus, detail?: string) => void
   /** The gap exceeded the oplog retention window; the store must refetch the snapshot. */
   onResync: () => void
+  /** Access to this project ended (removed, or the project was deleted); the stream does
+   * not reconnect. */
+  onRevoked?: () => void
 }
 
 export type GitFileKind = 'dir' | 'file'
@@ -278,6 +281,10 @@ export type WorkspaceClient = {
   listInvitations(workspaceId: string): Promise<PendingInvitation[]>
   revokeInvitation(workspaceId: string, invitationId: string): Promise<void>
   acceptInvitation(token: string): Promise<{ workspace: SessionWorkspace }>
+  deleteWorkspace(workspaceId: string): Promise<void>
+  updateMember(workspaceId: string, userId: string, role: OrgRole): Promise<OrgMember>
+  /** The caller's own id is leaving the project. */
+  removeMember(workspaceId: string, userId: string): Promise<void>
   projects: ProjectPort
 }
 

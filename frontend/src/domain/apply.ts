@@ -318,11 +318,14 @@ function applyParticipant(
   const current = entities.participantsByThread[op.entityId] ?? []
   if (op.op === 'thread.participant.remove') {
     const payload = op.payload as Op<'thread.participant.remove'>['payload']
+    if (payload.deleted) return dropThread(entities, op.entityId)
     return {
       ...entities,
       participantsByThread: {
         ...entities.participantsByThread,
-        [op.entityId]: current.filter((p) => p.actorId !== payload.actorId),
+        [op.entityId]: current
+          .filter((p) => p.actorId !== payload.actorId)
+          .map((p) => (p.actorId === payload.newOwnerId ? { ...p, role: 'owner' as const } : p)),
       },
     }
   }
@@ -338,9 +341,49 @@ function applyParticipant(
           threadId: op.entityId,
           actorId: payload.actorId,
           actorKind: payload.actorKind,
-          role: payload.role ?? 'watcher',
+          // Owners change only through thread.transfer or the leaving hand-over.
+          role: 'watcher',
         },
       ],
+    },
+  }
+}
+
+/** Removes a thread and everything hanging from it. */
+function dropThread(entities: Entities, threadId: Id): Entities {
+  const messageIds = new Set(entities.messageIdsByThread[threadId] ?? [])
+  const omit = <T,>(rec: Record<Id, T>): Record<Id, T> => {
+    const rest = { ...rec }
+    delete rest[threadId]
+    return rest
+  }
+  return {
+    ...entities,
+    threads: omit(entities.threads),
+    participantsByThread: omit(entities.participantsByThread),
+    contextsByThread: omit(entities.contextsByThread),
+    chatConfigs: omit(entities.chatConfigs),
+    readsByThread: omit(entities.readsByThread),
+    messageIdsByThread: omit(entities.messageIdsByThread),
+    messages: Object.fromEntries(
+      Object.entries(entities.messages).filter(([id, m]) => !messageIds.has(id) && m.threadId !== threadId),
+    ),
+  }
+}
+
+function applyTransfer(entities: Entities, op: Op<'thread.transfer'>): Entities {
+  const current = entities.participantsByThread[op.entityId] ?? []
+  return {
+    ...entities,
+    participantsByThread: {
+      ...entities.participantsByThread,
+      [op.entityId]: current.map((p) =>
+        p.actorId === op.payload.actorId
+          ? { ...p, role: 'owner' as const }
+          : p.actorId === op.actorId
+            ? { ...p, role: 'watcher' as const }
+            : p,
+      ),
     },
   }
 }
@@ -505,6 +548,12 @@ export function applyOp(entities: Entities, op: AnyOp): Entities {
       break
     case 'thread.read':
       next = applyThreadRead(next, op as Op<'thread.read'>)
+      break
+    case 'thread.transfer':
+      next = applyTransfer(next, op as Op<'thread.transfer'>)
+      break
+    case 'thread.delete':
+      next = dropThread(next, op.entityId)
       break
     case 'message.create':
       next = applyMessageCreate(next, op as Op<'message.create'>)

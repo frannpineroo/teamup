@@ -5,7 +5,7 @@
  * work without a second code path for "remote" changes.
  */
 
-import type { ActorKind, ContextKind, Id, ReviewDecisionKind, TaskStatus, ThreadKind, ThreadRole, ThreadVisibility, Timestamp } from './types'
+import type { ActorKind, ContextKind, Id, ReviewDecisionKind, TaskStatus, ThreadKind, ThreadVisibility, Timestamp } from './types'
 
 export type OpName =
   | 'task.create'
@@ -25,6 +25,8 @@ export type OpName =
   | 'thread.context.remove'
   | 'thread.config.update'
   | 'thread.read'
+  | 'thread.transfer'
+  | 'thread.delete'
   | 'message.create'
   | 'message.update'
   | 'review.decide'
@@ -65,8 +67,12 @@ export type OpPayloads = {
     branch?: string
   }
   'thread.update': Partial<{ title: string | null; visibility: ThreadVisibility }>
-  'thread.participant.add': { actorId: Id; actorKind: ActorKind; role?: ThreadRole }
-  'thread.participant.remove': { actorId: Id }
+  'thread.participant.add': { actorId: Id; actorKind: ActorKind }
+  // The server adds newOwnerId (owner hand-over) or deleted (the group emptied) on apply.
+  'thread.participant.remove': { actorId: Id; newOwnerId?: Id; deleted?: boolean }
+  'thread.transfer': { actorId: Id }
+  // The server fills participantIds: the thread is gone, so its audience travels here.
+  'thread.delete': { participantIds?: Id[] }
   'thread.context.add': { kind: ContextKind; value: string }
   'thread.context.remove': { kind: ContextKind; value: string }
   'thread.config.update': Partial<{ agentId: Id; model: string; branch: string }>
@@ -119,6 +125,8 @@ const ENTITY_BY_OP: Record<OpName, string> = {
   'thread.context.remove': 'thread',
   'thread.config.update': 'thread',
   'thread.read': 'thread',
+  'thread.transfer': 'thread',
+  'thread.delete': 'thread',
   'message.create': 'message',
   'message.update': 'message',
   'review.decide': 'reviewDecision',

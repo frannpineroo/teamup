@@ -88,6 +88,8 @@ type Action =
   | { type: 'rename-group'; threadId: string; title: string }
   | { type: 'add-group-member'; threadId: string; memberId: string }
   | { type: 'remove-group-member'; threadId: string; memberId: string }
+  | { type: 'transfer-group'; threadId: string; memberId: string }
+  | { type: 'delete-group'; threadId: string }
   | { type: 'mark-read'; threadIds: string[] }
   | { type: 'typing'; threadId: string }
 
@@ -300,10 +302,17 @@ export function WorkspaceProvider({
     const workspaceId = workspaceIdRef.current
     const viewer = sessionViewerRef.current
     if (!workspaceId || !viewer) return
-    client.snapshot(workspaceId).then((fresh) => {
-      lastSeqRef.current = fresh.seq
-      setEntities(fromSnapshot(fresh, viewer))
-    })
+    client.snapshot(workspaceId).then(
+      (fresh) => {
+        lastSeqRef.current = fresh.seq
+        setEntities(fromSnapshot(fresh, viewer))
+      },
+      (err) => {
+        // Removed from the project, or it was deleted, while it was open.
+        const code = errorCode(err)
+        if ((code === 'forbidden' || code === 'not_found') && onLostRef.current) onLostRef.current()
+      },
+    )
   }, [])
   const headShaRef = useRef('HEAD')
   const clientIdRef = useRef(localId('client'))
@@ -474,6 +483,7 @@ export function WorkspaceProvider({
             setConnection(status)
           },
           onResync: reloadSnapshot,
+          onRevoked: () => onLostRef.current?.(),
         })
 
         reloadGit()
@@ -855,6 +865,13 @@ export function WorkspaceProvider({
         if (action.memberId === currentUserId) openChannel(generalThreadId(entities.workspace.id))
         return
       }
+      case 'transfer-group':
+        mutate([makeOp(author(), 'thread.transfer', action.threadId, { actorId: action.memberId })])
+        return
+      case 'delete-group':
+        mutate([makeOp(author(), 'thread.delete', action.threadId, {})])
+        openChannel(generalThreadId(entities.workspace.id))
+        return
       case 'typing': {
         const workspaceId = workspaceIdRef.current
         if (!workspaceId) return

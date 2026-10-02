@@ -85,6 +85,9 @@ type BridgeApi = {
   CloneTo(url: string, parentDir: string): Promise<FolderInfo>
   LinkWorkspace(workspaceId: string, path: string): Promise<WorkspaceFolder>
   CloseWorkspace(): Promise<void>
+  UpdateMember(workspaceId: string, userId: string, role: OrgRole): Promise<OrgMember>
+  RemoveMember(workspaceId: string, userId: string): Promise<void>
+  DeleteWorkspace(workspaceId: string): Promise<void>
   TerminalSupported(): Promise<boolean>
   AgentCLIs(refresh: boolean): Promise<AgentClis>
   TerminalOpen(cli: string, taskId: string, taskSeq: number, prompt: string, cols: number, rows: number): Promise<TerminalInfo>
@@ -209,6 +212,18 @@ export class BridgeClient implements WorkspaceClient {
     return viaBridge(this.api.AcceptInvitation(token))
   }
 
+  deleteWorkspace(workspaceId: string): Promise<void> {
+    return viaBridge(this.api.DeleteWorkspace(workspaceId))
+  }
+
+  updateMember(workspaceId: string, userId: string, role: OrgRole): Promise<OrgMember> {
+    return viaBridge(this.api.UpdateMember(workspaceId, userId, role))
+  }
+
+  removeMember(workspaceId: string, userId: string): Promise<void> {
+    return viaBridge(this.api.RemoveMember(workspaceId, userId))
+  }
+
   readonly projects: ProjectPort = {
     // Go returns null for an empty slice.
     recent: async () => (await viaBridge(this.api.RecentWorkspaces())) ?? [],
@@ -240,8 +255,9 @@ export class BridgeClient implements WorkspaceClient {
         if (frame) handlers.onTyping(frame.threadId, frame.actorId)
       }),
       runtime.Events.On('teamup:status', (event) => {
-        const frame = payloadOf<{ status: ConnectionStatus; detail?: string; resync?: boolean }>(event)
+        const frame = payloadOf<{ status: ConnectionStatus; detail?: string; resync?: boolean; revoked?: boolean }>(event)
         if (!frame) return
+        if (frame.revoked) handlers.onRevoked?.()
         if (frame.resync) handlers.onResync()
         handlers.onStatus(frame.status, frame.detail)
       }),

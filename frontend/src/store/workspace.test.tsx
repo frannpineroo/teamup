@@ -658,3 +658,24 @@ describe('losing access', () => {
     await waitFor(() => expect(onLost).toHaveBeenCalled())
   })
 })
+
+describe('access ending while the project is open', () => {
+  it('calls onLost when access is revoked or a resync snapshot is gone', async () => {
+    const client = await freshClient()
+    const { WorkspaceProvider } = await import('./workspace')
+    const onLost = vi.fn()
+    render(
+      <WorkspaceProvider workspaceId="ws-1" onLost={onLost}>
+        <span />
+      </WorkspaceProvider>,
+    )
+    await waitFor(() => expect(client.handlers).not.toBeNull())
+    act(() => client.handlers!.onRevoked?.())
+    expect(onLost).toHaveBeenCalledTimes(1)
+    client.snapshot = async () => {
+      throw Object.assign(new Error('gone'), { code: 'not_found' })
+    }
+    act(() => client.handlers!.onResync())
+    await waitFor(() => expect(onLost).toHaveBeenCalledTimes(2))
+  })
+})
