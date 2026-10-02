@@ -47,6 +47,11 @@ export function liveTaskTabs(s: TerminalState): string {
     .join('\n')
 }
 
+/** Tabs whose process is still running. */
+export function liveTabCount(s: TerminalState): number {
+  return s.tabs.filter((t) => t.exited === null).length
+}
+
 export function resetTerminalStore() {
   state = initial()
   for (const l of listeners) l()
@@ -90,6 +95,13 @@ export const terminal = {
     const activeId = state.activeId === id ? (tabs[Math.min(index, tabs.length - 1)]?.id ?? null) : state.activeId
     set({ tabs, activeId })
     await client.terminal.close(id).catch(() => {})
+  },
+
+  /** Closes every tab: leaving a project ends its terminals. */
+  async closeAll() {
+    const ids = state.tabs.map((t) => t.id)
+    set({ tabs: [], activeId: null, error: null, mode: 'collapsed' })
+    await Promise.all(ids.map((id) => client.terminal.close(id).catch(() => {})))
   },
 
   select(id: string) {

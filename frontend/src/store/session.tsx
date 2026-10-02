@@ -1,0 +1,129 @@
+/**
+ * The signed-in session and which screen is up: Home or one project. It sits above
+ * WorkspaceProvider, which is mounted per project, so switching projects starts clean.
+ */
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { client } from '../client'
+import type { Session } from '../client/types'
+import { BootScreen } from '../components/BootScreen'
+import { LeaveDialog } from '../components/LeaveDialog'
+import type { LoadState } from './status'
+import { liveTabCount, terminal } from './terminal'
+
+export type Screen = { kind: 'home' } | { kind: 'project'; id: string }
+
+export type SessionApi = {
+  session: Session
+  screen: Screen
+  /** Shown once on Home, e.g. after losing access to a project. */
+  notice: string | null
+  openProject(id: string): void
+  goHome(notice?: string): void
+  /** The open project is gone: no confirmation, back to Home with a notice. */
+  lost(id: string): void
+  refresh(): Promise<Session>
+  clearNotice(): void
+}
+
+export const SessionCtx = createContext<SessionApi | null>(null)
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const [boot, setBoot] = useState<LoadState>({ status: 'loading' })
+  const [session, setSession] = useState<Session | null>(null)
+  const [screen, setScreen] = useState<Screen>({ kind: 'home' })
+  const [notice, setNotice] = useState<string | null>(null)
+  const [pending, setPending] = useState<{ count: number; go: () => void } | null>(null)
+  const sessionRef = useRef<Session | null>(null)
+  sessionRef.current = session
+
+  const start = useCallback(() => {
+    setBoot({ status: 'loading' })
+    void (async () => {
+      try {
+        const s = (await client.session()) ?? (await client.signIn('github'))
+        setSession(s)
+        setBoot({ status: 'ready' })
+      } catch (err) {
+        setBoot({ status: 'error', message: err instanceof Error && err.message ? err.message : 'Could not sign in' })
+      }
+    })()
+  }, [])
+
+  useEffect(start, [start])
+
+  const refresh = useCallback(async () => {
+    const s = await client.session()
+    if (!s) throw new Error('Signed out')
+    setSession(s)
+    return s
+  }, [])
+
+  // Leaving the current screen ends its terminals: ask first when any still runs.
+  const leave = useCallback((go: () => void) => {
+    const run = () => {
+      void terminal.closeAll()
+      void client.projects.close().catch(() => {})
+      go()
+    }
+    const count = liveTabCount(terminal.getState())
+    if (count === 0) run()
+    else setPending({ count, go: run })
+  }, [])
+
+  const api = useMemo<SessionApi | null>(() => {
+    if (!session) return null
+    return {
+      session,
+      screen,
+      notice,
+      openProject: (id) => {
+        if (screen.kind === 'project' && screen.id === id) return
+        leave(() => {
+          setNotice(null)
+          setScreen({ kind: 'project', id })
+        })
+      },
+      goHome: (text) =>
+        leave(() => {
+          setNotice(text ?? null)
+          setScreen({ kind: 'home' })
+        }),
+      lost: (id) => {
+        const name = sessionRef.current?.workspaces.find((w) => w.id === id)?.name ?? 'that project'
+        void terminal.closeAll()
+        void client.projects.close().catch(() => {})
+        setNotice(`You no longer have access to ${name}`)
+        setScreen({ kind: 'home' })
+        void refresh().catch(() => {})
+      },
+      refresh,
+      clearNotice: () => setNotice(null),
+    }
+  }, [session, screen, notice, leave, refresh])
+
+  if (!api) {
+    return <BootScreen state={boot.status === 'error' ? boot : { status: 'loading' }} onRetry={start} loadingText="Signing in…" />
+  }
+  return (
+    <SessionCtx.Provider value={api}>
+      {children}
+      {pending && (
+        <LeaveDialog
+          count={pending.count}
+          onCancel={() => setPending(null)}
+          onConfirm={() => {
+            const go = pending.go
+            setPending(null)
+            go()
+          }}
+        />
+      )}
+    </SessionCtx.Provider>
+  )
+}
+
+export function useSession(): SessionApi {
+  const api = useContext(SessionCtx)
+  if (!api) throw new Error('useSession outside SessionProvider')
+  return api
+}

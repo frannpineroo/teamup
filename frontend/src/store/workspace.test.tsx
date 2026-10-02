@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ConnectionStatus, SubscriptionHandlers } from '../client/types'
 import { bootWorkspace, freshClient, Probe, type Store } from '../test/boot'
@@ -18,7 +18,7 @@ describe('WorkspaceProvider', () => {
     vi.restoreAllMocks()
   })
 
-  it('shows a loading workspace message before the snapshot resolves', async () => {
+  it('shows a loading project message before the snapshot resolves', async () => {
     const client = await freshClient()
     vi.spyOn(client, 'snapshot').mockImplementation(() => new Promise(() => {}))
     const { WorkspaceProvider, useWorkspace } = await import('./workspace')
@@ -27,7 +27,7 @@ describe('WorkspaceProvider', () => {
         <Probe useWorkspace={useWorkspace} onReady={() => {}} />
       </WorkspaceProvider>,
     )
-    expect((await screen.findByRole('status')).textContent).toContain('Loading workspace…')
+    expect((await screen.findByRole('status')).textContent).toContain('Loading project…')
   })
 
   it('shows an error and recovers after Retry when snapshot fails', async () => {
@@ -531,32 +531,29 @@ describe('WorkspaceProvider', () => {
   })
 })
 
-describe('BootScreen without a workspace', () => {
+describe('a project missing from the session', () => {
   afterEach(() => {
     vi.restoreAllMocks()
   })
 
-  it('offers to join with an invitation token and explains a missing workspace after joining', async () => {
+  it('calls onLost, or says there is no project without it', async () => {
     const client = await freshClient()
-    const joined = client.sessionValue!.workspaces[0]
     client.sessionValue = { ...client.sessionValue!, workspaces: [] }
-    client.acceptResult = joined
-    const accept = vi.spyOn(client, 'acceptInvitation')
     const { WorkspaceProvider, useWorkspace } = await import('./workspace')
+    const onLost = vi.fn()
+    const first = render(
+      <WorkspaceProvider workspaceId="ws-9" onLost={onLost}>
+        <Probe useWorkspace={useWorkspace} onReady={() => {}} />
+      </WorkspaceProvider>,
+    )
+    await waitFor(() => expect(onLost).toHaveBeenCalled())
+    first.unmount()
     render(
       <WorkspaceProvider>
         <Probe useWorkspace={useWorkspace} onReady={() => {}} />
       </WorkspaceProvider>,
     )
-    expect((await screen.findByRole('alert')).textContent).toContain('No workspace available')
-    fireEvent.change(screen.getByLabelText('Invitation token'), { target: { value: ' tok-1 ' } })
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Join' }))
-    })
-    expect(accept).toHaveBeenCalledWith('tok-1')
-    expect((await screen.findByRole('alert')).textContent).toContain(
-      'You joined the organization, but you have no workspace access yet.',
-    )
+    expect((await screen.findByRole('alert')).textContent).toContain('No project available')
   })
 })
 
@@ -593,5 +590,22 @@ describe('working presence', () => {
     const before = client.presence.length
     await act(() => terminal.openTab('claude', 80, 24))
     expect(client.presence.length).toBe(before)
+  })
+})
+
+describe('losing access', () => {
+  it('calls onLost when the snapshot is forbidden', async () => {
+    const client = await freshClient()
+    client.snapshot = async () => {
+      throw Object.assign(new Error('not a member of this workspace'), { code: 'forbidden' })
+    }
+    const { WorkspaceProvider } = await import('./workspace')
+    const onLost = vi.fn()
+    render(
+      <WorkspaceProvider workspaceId="ws-1" onLost={onLost}>
+        <span />
+      </WorkspaceProvider>,
+    )
+    await waitFor(() => expect(onLost).toHaveBeenCalled())
   })
 })

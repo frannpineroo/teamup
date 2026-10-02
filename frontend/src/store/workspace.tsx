@@ -95,10 +95,7 @@ type Action =
  * (which would tie them to every Domain change, including presence). */
 export type Dispatch = (action: Action) => void
 
-export const NO_WORKSPACE = 'No workspace available'
-// Accepting an invitation grants org membership only; workspace access needs backend work
-// (docs/PENDIENTES.md, "Para próximas fases").
-const JOINED_WITHOUT_WORKSPACE = 'You joined the organization, but you have no workspace access yet.'
+export const NO_WORKSPACE = 'No project available'
 const NO_HIDDEN: ReadonlySet<Id> = new Set()
 
 /** UI-only state: navigation, drafts, ephemeral chrome. None of this is in `entities.md` —
@@ -175,6 +172,8 @@ type Store = {
   connection: ConnectionStatus
   orgId: Id
   orgRole: OrgRole
+  /** The viewer's role in this project (workspace membership), from the session. */
+  workspaceRole: OrgRole
   reloadSnapshot: () => void
 }
 
@@ -191,6 +190,7 @@ type Domain = Pick<
   Store,
   | 'orgId'
   | 'orgRole'
+  | 'workspaceRole'
   | 'reloadSnapshot'
   | 'workspace'
   | 'index'
@@ -255,7 +255,20 @@ function useStableCallback<Args extends unknown[], R>(fn: (...args: Args) => R):
   return useCallback((...args: Args) => ref.current(...args), [])
 }
 
-export function WorkspaceProvider({ children }: { children: ReactNode }) {
+/** One project's state. Without `workspaceId` it opens the session's first project (tests).
+ * `onLost` runs when the project is gone or no longer accessible. */
+export function WorkspaceProvider({
+  children,
+  workspaceId: wantedId,
+  onLost,
+}: {
+  children: ReactNode
+  workspaceId?: string
+  onLost?: () => void
+}) {
+  const onLostRef = useRef(onLost)
+  onLostRef.current = onLost
+  const [workspaceRole, setWorkspaceRole] = useState<OrgRole>('guest')
   const [entities, setEntities] = useState<Entities>(emptyEntities)
   const [presence, setPresence] = useState<Record<Id, Presence>>({})
   const [currentUserId, setCurrentUserId] = useState<Id | null>(null)
@@ -280,8 +293,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const workspaceIdRef = useRef<Id | null>(null)
   const lastSeqRef = useRef(0)
-  // Set once an invitation is accepted, so a still-missing workspace gets its own message.
-  const joinedOrgRef = useRef(false)
   // Who the snapshot is normalized for; set at boot from the session.
   const sessionViewerRef = useRef<{ userId: Id; orgRole: OrgRole } | null>(null)
   /** Refetches the snapshot: on a server resync, and after REST changes that are not ops. */
@@ -424,14 +435,17 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         const existing = await client.session()
         const session = existing ?? (await client.signIn('github'))
         if (cancelledRef.current || gen !== bootGenRef.current) return
-        const workspaceId = session.workspaces[0]?.id
-        if (!workspaceId) {
-          setBoot({ status: 'error', message: joinedOrgRef.current ? JOINED_WITHOUT_WORKSPACE : NO_WORKSPACE })
+        const meta = wantedId ? session.workspaces.find((w) => w.id === wantedId) : session.workspaces[0]
+        if (!meta) {
+          if (onLostRef.current) onLostRef.current()
+          else setBoot({ status: 'error', message: NO_WORKSPACE })
           return
         }
+        const workspaceId = meta.id
         workspaceIdRef.current = workspaceId
         setCurrentUserId(session.user.id)
-        const orgId = session.workspaces[0]?.orgId
+        setWorkspaceRole(meta.role)
+        const orgId = meta.orgId
         const viewer = { userId: session.user.id, orgRole: session.orgs.find((o) => o.id === orgId)?.role ?? 'guest' }
         sessionViewerRef.current = viewer
 
@@ -469,13 +483,18 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         setBoot({ status: 'ready' })
       } catch (err) {
         if (cancelledRef.current || gen !== bootGenRef.current) return
+        const code = errorCode(err)
+        if ((code === 'forbidden' || code === 'not_found') && onLostRef.current) {
+          onLostRef.current()
+          return
+        }
         setBoot({
           status: 'error',
-          message: err instanceof Error && err.message ? err.message : 'Could not load workspace',
+          message: err instanceof Error && err.message ? err.message : 'Could not load project',
         })
       }
     })()
-  }, [reloadGit])
+  }, [reloadGit, wantedId])
 
   useEffect(() => {
     cancelledRef.current = false
@@ -886,6 +905,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       canViewAllChats: entities.org.licenseKind === 'enterprise',
       orgId: entities.org.id,
       orgRole: viewer?.orgRole ?? 'guest',
+      workspaceRole,
       reloadSnapshot,
       chats: chatsForDomain,
       channels,
@@ -920,6 +940,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     entities.org.licenseKind,
     entities.org.id,
     viewer?.orgRole,
+    workspaceRole,
     reloadSnapshot,
     chatsForDomain,
     channels,
@@ -969,21 +990,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   if (!domainValue || !uiValue) {
     const screen: Exclude<LoadState, { status: 'ready' }> =
       boot.status === 'error' ? boot : { status: 'loading' }
-    const joinWithInvitation = async (token: string) => {
-      try {
-        await client.acceptInvitation(token)
-        joinedOrgRef.current = true
-      } catch (err) {
-        setBoot({ status: 'error', message: err instanceof Error ? err.message : 'The invitation did not work' })
-        return
-      }
-      startBoot()
-    }
     return (
       <BootScreen
         state={screen}
         onRetry={startBoot}
-        onJoin={screen.status === 'error' && screen.message === NO_WORKSPACE ? joinWithInvitation : undefined}
       />
     )
   }

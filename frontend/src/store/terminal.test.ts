@@ -95,3 +95,17 @@ describe('terminal store', () => {
     expect(client.terminal.open).toHaveBeenLastCalledWith('claude', 80, 24, { id: 'task-12', seq: 12 })
   })
 })
+
+describe('leaving a project', () => {
+  it('closeAll closes every tab and counts only live ones', async () => {
+    await mod.terminal.openTab('shell')
+    await mod.terminal.openTab('shell')
+    const [first] = mod.terminal.getState().tabs
+    mod.terminal.markExited(first.id, 0)
+    expect(mod.liveTabCount(mod.terminal.getState())).toBe(1)
+    await mod.terminal.closeAll()
+    expect(mod.terminal.getState().tabs).toEqual([])
+    expect(mod.terminal.getState().activeId).toBeNull()
+    expect(client.terminal.close).toHaveBeenCalledTimes(2)
+  })
+})

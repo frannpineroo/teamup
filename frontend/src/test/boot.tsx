@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { expect, vi } from 'vitest'
 import type { SnapshotDTO } from '../client/types'
 import type { OrgRole } from '../domain/types'
+import type { SessionApi } from '../store/session'
 import type { useWorkspace as UseWorkspace } from '../store/workspace'
 import { session, snapshotDTO } from './builders'
 import type { FakeClient } from './fakeClient'
@@ -39,14 +40,28 @@ export async function bootWorkspace(
   client.sessionValue = session('user-1', opts.role ?? 'owner')
   client.snapshotValue = snapshotDTO(overrides)
   const { WorkspaceProvider, useWorkspace } = await import('../store/workspace')
+  const { SessionCtx } = await import('../store/session')
+  // A project screen of a session whose actions only record calls.
+  const sessionApi: SessionApi = {
+    session: client.sessionValue,
+    screen: { kind: 'project', id: client.sessionValue.workspaces[0].id },
+    notice: null,
+    openProject: vi.fn(),
+    goHome: vi.fn(),
+    lost: vi.fn(),
+    refresh: vi.fn(async () => client.sessionValue!),
+    clearNotice: vi.fn(),
+  }
   // Views must come from the same module graph as the provider, so import them after the reset.
   const content = typeof child === 'function' ? await child() : child
   let latest: Store | null = null
   const view = render(
-    <WorkspaceProvider>
-      <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
-      {content}
-    </WorkspaceProvider>,
+    <SessionCtx.Provider value={sessionApi}>
+      <WorkspaceProvider>
+        <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
+        {content}
+      </WorkspaceProvider>
+    </SessionCtx.Provider>,
   )
   await waitFor(() => expect(latest).not.toBeNull())
   if (opts.memberId) {
@@ -58,6 +73,7 @@ export async function bootWorkspace(
       return latest as Store
     },
     client,
+    sessionApi,
     unmount: view.unmount,
   }
 }

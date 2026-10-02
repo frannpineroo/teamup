@@ -1,13 +1,13 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
-import App from './App.tsx'
-import { WorkspaceProvider } from './store/workspace.tsx'
+import { Root } from './Root.tsx'
+import { SessionProvider } from './store/session.tsx'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <WorkspaceProvider>
-      <App />
-    </WorkspaceProvider>
+    <SessionProvider>
+      <Root />
+    </SessionProvider>
   </StrictMode>,
 )
