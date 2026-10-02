@@ -597,3 +597,60 @@ func (t *pgTx) PutTaskTest(ctx context.Context, tt *domain.TaskTest) error {
 		where task_tests.task_id = excluded.task_id`,
 		tt.ID, tt.TaskID, tt.Name, tt.Status)
 }
+
+func (t *pgTx) ListThreadParticipants(ctx context.Context, threadID string) ([]domain.ThreadParticipant, error) {
+	rows, err := t.tx.Query(ctx, `select p.thread_id, p.actor_id, p.actor_kind, p.role, p.created_at
+		from thread_participants p join threads th on th.id = p.thread_id
+		where p.thread_id = $1 and th.workspace_id = $2
+		order by p.created_at, p.actor_id`, threadID, t.workspaceID)
+	if err != nil {
+		return nil, wrap(err, "list participants %q", threadID)
+	}
+	out, err := collect(rows, func(r scanner) (*domain.ThreadParticipant, error) {
+		var p domain.ThreadParticipant
+		err := r.Scan(&p.ThreadID, &p.ActorID, &p.ActorKind, &p.Role, &p.CreatedAt)
+		return &p, err
+	})
+	if out == nil {
+		out = []domain.ThreadParticipant{}
+	}
+	return out, wrap(err, "list participants %q", threadID)
+}
+
+func (t *pgTx) GroupThreadsWithParticipant(ctx context.Context, actorID string) ([]string, error) {
+	rows, err := t.tx.Query(ctx, `select th.id from threads th
+		join thread_participants p on p.thread_id = th.id and p.actor_id = $2
+		where th.workspace_id = $1 and th.kind = 'chat' and th.title is not null
+		order by th.id`, t.workspaceID, actorID)
+	if err != nil {
+		return nil, wrap(err, "groups of %q", actorID)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, wrap(err, "groups of %q", actorID)
+		}
+		out = append(out, id)
+	}
+	return out, wrap(rows.Err(), "groups of %q", actorID)
+}
+
+func (t *pgTx) DeleteThread(ctx context.Context, threadID string) error {
+	_, err := t.write(ctx, `delete from threads where id = $1 and workspace_id = $2`, threadID, t.workspaceID)
+	return wrap(err, "delete thread %q", threadID)
+}
+
+func (t *pgTx) RemoveWorkspaceMember(ctx context.Context, userID string) error {
+	if _, err := t.write(ctx, `delete from workspace_memberships where workspace_id = $1 and user_id = $2`,
+		t.workspaceID, userID); err != nil {
+		return wrap(err, "remove member %q", userID)
+	}
+	_, err := t.write(ctx, `delete from org_memberships om
+		using workspaces w
+		where w.id = $1 and om.org_id = w.org_id and om.user_id = $2
+		  and not exists (select 1 from workspace_memberships m join workspaces w2 on w2.id = m.workspace_id
+		                  where w2.org_id = w.org_id and m.user_id = $2)`, t.workspaceID, userID)
+	return wrap(err, "remove org member %q", userID)
+}

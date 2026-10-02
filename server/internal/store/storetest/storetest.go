@@ -26,6 +26,7 @@ func Run(t *testing.T, open Opener) {
 	t.Run("orgs and members", func(t *testing.T) { testOrgs(t, open(t)) })
 	t.Run("invitations", func(t *testing.T) { testInvitations(t, open(t)) })
 	t.Run("projects", func(t *testing.T) { testProjects(t, open(t)) })
+	t.Run("membership and deletion", func(t *testing.T) { testMembershipAndDeletion(t, open(t)) })
 	t.Run("agents integrations workspaces", func(t *testing.T) { testAgentsWorkspaces(t, open(t)) })
 	t.Run("apply", func(t *testing.T) { testApply(t, open(t)) })
 	t.Run("tasks by branch", func(t *testing.T) { testTasksByBranch(t, open(t)) })
@@ -641,4 +642,87 @@ func testTasksByBranch(t *testing.T, s store.Store) {
 		}
 		return nil
 	}))
+}
+
+func testMembershipAndDeletion(t *testing.T, s store.Store) {
+	for _, id := range []string{"u1", "u2", "u3"} {
+		mkUser(t, s, id)
+	}
+	n := now()
+	org := &domain.Organization{ID: "o1", Name: "O", Slug: "o", LicenseKind: domain.LicenseStandard, CreatedAt: n, UpdatedAt: n}
+	must(t, s.CreateProject(ctx, store.NewProject{Org: org, OwnerID: "u1", At: n,
+		Workspace: domain.Workspace{ID: "w1", OrgID: "o1", Name: "A", DefaultBranch: "main", CreatedAt: n, UpdatedAt: n}}))
+	must(t, s.CreateProject(ctx, store.NewProject{OwnerID: "u1", At: n,
+		Workspace: domain.Workspace{ID: "w2", OrgID: "o1", Name: "B", DefaultBranch: "main", CreatedAt: n, UpdatedAt: n}}))
+	for _, m := range []struct{ ws, user string }{{"w1", "u2"}, {"w2", "u2"}, {"w1", "u3"}} {
+		must(t, s.PutOrgMembership(ctx, &domain.OrgMembership{OrgID: "o1", UserID: m.user, Role: domain.RoleMember, CreatedAt: n}))
+		must(t, s.PutWorkspaceMembership(ctx, &domain.WorkspaceMembership{WorkspaceID: m.ws, UserID: m.user, Role: domain.RoleMember, CreatedAt: n}))
+	}
+	title := "Team"
+	must(t, s.Apply(ctx, "w1", func(ctx context.Context, tx store.Tx) error {
+		must(t, tx.PutThread(ctx, &domain.Thread{ID: "g1", WorkspaceID: "w1", Kind: domain.ThreadChat, Title: &title,
+			Visibility: domain.VisibilityPrivate, CreatedBy: "u1", CreatedAt: n, UpdatedAt: n}))
+		must(t, tx.PutThread(ctx, &domain.Thread{ID: "dm", WorkspaceID: "w1", Kind: domain.ThreadChat,
+			Visibility: domain.VisibilityPrivate, CreatedBy: "u1", CreatedAt: n, UpdatedAt: n}))
+		for i, id := range []string{"u2", "u1", "u3"} {
+			role := domain.ThreadRoleWatcher
+			if id == "u1" {
+				role = domain.ThreadRoleOwner
+			}
+			must(t, tx.PutThreadParticipant(ctx, &domain.ThreadParticipant{ThreadID: "g1", ActorID: id, ActorKind: domain.ActorUser,
+				Role: role, CreatedAt: n.Add(time.Duration(i) * time.Second)}))
+		}
+		must(t, tx.PutThreadParticipant(ctx, &domain.ThreadParticipant{ThreadID: "dm", ActorID: "u2", ActorKind: domain.ActorUser,
+			Role: domain.ThreadRoleOwner, CreatedAt: n}))
+		must(t, tx.PutMessage(ctx, &domain.Message{ID: "m1", ThreadID: "g1", AuthorID: "u1", AuthorKind: domain.ActorUser,
+			Body: "hi", CreatedAt: n}))
+
+		parts, err := tx.ListThreadParticipants(ctx, "g1")
+		must(t, err)
+		if len(parts) != 3 || parts[0].ActorID != "u2" || parts[1].ActorID != "u1" || parts[2].ActorID != "u3" {
+			t.Fatalf("ListThreadParticipants = %+v", parts)
+		}
+		groups, err := tx.GroupThreadsWithParticipant(ctx, "u2")
+		must(t, err)
+		if len(groups) != 1 || groups[0] != "g1" {
+			t.Fatalf("GroupThreadsWithParticipant = %v (a one-to-one chat is not a group)", groups)
+		}
+		must(t, tx.DeleteThread(ctx, "g1"))
+		if _, err := tx.GetThread(ctx, "g1"); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("thread after delete: %v", err)
+		}
+		if _, err := tx.GetMessage(ctx, "m1"); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("message after delete: %v", err)
+		}
+		parts, err = tx.ListThreadParticipants(ctx, "g1")
+		must(t, err)
+		if len(parts) != 0 {
+			t.Fatalf("participants after delete = %+v", parts)
+		}
+		// u2 is still in w2: the org membership stays.
+		return tx.RemoveWorkspaceMember(ctx, "u2")
+	}))
+	if _, err := s.GetWorkspaceMembership(ctx, "w1", "u2"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("workspace membership after remove: %v", err)
+	}
+	if _, err := s.GetOrgMembership(ctx, "o1", "u2"); err != nil {
+		t.Fatalf("org membership with another project left: %v", err)
+	}
+	// u3 has no other project in o1: the org membership goes too.
+	must(t, s.Apply(ctx, "w1", func(ctx context.Context, tx store.Tx) error { return tx.RemoveWorkspaceMember(ctx, "u3") }))
+	if _, err := s.GetOrgMembership(ctx, "o1", "u3"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("org membership after last project: %v", err)
+	}
+
+	must(t, s.DeleteWorkspace(ctx, "w1"))
+	if _, err := s.GetWorkspace(ctx, "w1"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("workspace after delete: %v", err)
+	}
+	if _, err := s.GetWorkspaceMembership(ctx, "w1", "u1"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("membership after delete: %v", err)
+	}
+	if list, err := s.ListWorkspacesForUser(ctx, "u1"); err != nil || len(list) != 1 || list[0].ID != "w2" {
+		t.Fatalf("workspaces after delete = %+v, %v", list, err)
+	}
+	wantErr(t, s.DeleteWorkspace(ctx, "w1"), store.ErrNotFound)
 }

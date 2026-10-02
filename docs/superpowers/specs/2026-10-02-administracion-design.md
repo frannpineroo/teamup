@@ -98,11 +98,12 @@ Body `{ "role": "admin" }` (valores de `OrgRole`).
 `ws.Hub` gana dos acciones que usan las rutas de arriba:
 
 - `Resync(workspaceID)`: manda `{ "type": "resync" }` a cada conexión del proyecto.
-- `Disconnect(workspaceID, userID)` (o todos, con `userID` vacío): cierra esas conexiones
-  con el código de cierre normal y el motivo `access revoked`.
+- `Revoke(workspaceID, userID)` (todos si `userID` está vacío): manda
+  `{ "type": "revoked" }` a esas conexiones y las cierra. El desktop deja de reconectar ese
+  proyecto y avisa al frontend (status con `revoked: true`), que vuelve a Inicio con el aviso.
 
-Después de `PATCH` de miembro: `Resync`. Después de `DELETE` de miembro: `Disconnect` de esa
-persona y `Resync` del resto. Después de `DELETE` del proyecto: `Disconnect` de todos.
+Después de `PATCH` de miembro: `Resync`. Después de `DELETE` de miembro: `Revoke` de esa
+persona y `Resync` del resto. Después de `DELETE` del proyecto: `Revoke` de todos.
 
 Una conexión nueva valida la membresía como hoy; quien ya no es miembro recibe el rechazo de
 siempre.
@@ -117,7 +118,7 @@ Payload `{ "actorId": "..." }`.
 - Quien manda el op tiene que ser `owner` del grupo: si no, `forbidden`.
 - `actorId` tiene que ser participante y distinto de quien transfiere: si no, `invalid`.
 - Aplica: el destino pasa a `owner`, quien transfiere pasa a `watcher`.
-- Evento `thread.transferred` en Activity: "<A> transferred <grupo> to <B>".
+- Sin evento en Activity: el nombre de un grupo privado no puede llegar a quien no está en él.
 
 ### `thread.delete`
 
@@ -128,6 +129,9 @@ Sin payload.
 - Aplica: borra el hilo (y en cascada mensajes, participantes, lecturas, contexto y config).
 - El op queda en el oplog; los clientes que lo aplican sacan el hilo, sus mensajes y su
   config de su estado.
+- El server completa el payload con `participantIds` (los participantes al momento de
+  borrar). Ese op se entrega solo a esas personas: el hilo ya no existe y el filtro de
+  visibilidad no podría decidir.
 
 ### Cambios en ops existentes
 
@@ -137,6 +141,9 @@ Sin payload.
 - `thread.participant.remove`: si quien sale (o a quien sacan) es el único `owner` y quedan
   otros participantes, el más antiguo (por `created_at`, y por id si empatan) pasa a `owner`
   en la misma op. Si no queda nadie, el grupo se borra en la misma op.
+- El server completa el payload de `thread.participant.remove` con `newOwnerId` cuando
+  traspasa el owner y `deleted: true` cuando el grupo queda vacío y se borra, para que los
+  clientes apliquen lo mismo.
 
 ## Desktop
 
@@ -147,7 +154,10 @@ Sin payload.
 | `deleteWorkspace(workspaceId)` | `DeleteWorkspace(workspaceID)` | `DELETE /v1/workspaces/{id}`; refresca `/v1/me` y deja de sincronizar ese proyecto |
 
 `syncsvc` reconoce el frame `{ "type": "resync" }`: relee el snapshot (como con un `welcome`
-con `resync: true`) y emite el status con `resync: true`.
+con `resync: true`) y emite el status con `resync: true`. También reconoce
+`{ "type": "revoked" }`: emite `{ status: "error", detail: "access revoked", revoked: true }`
+y no reconecta. `RemoveMember` de uno mismo y `DeleteWorkspace` dejan de sincronizar ese
+proyecto antes de llamar al server.
 
 ## Frontend
 
@@ -211,7 +221,7 @@ Deja de llamar `client.listMembers(orgId)`; lee los roles con
   tabla de ops; `role` sale de `thread.participant.add`; la regla de traspaso de owner en
   `thread.participant.remove`; el contrato del cliente (`updateMember`, `removeMember`,
   `deleteWorkspace`).
-- `entities.md`: el evento `thread.transferred`; nota en `thread_participants` de que un
+- `entities.md`: nota en `thread_participants` de que un
   grupo con miembros siempre tiene un owner.
 
 ## Docs

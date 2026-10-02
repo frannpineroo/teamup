@@ -3,6 +3,7 @@ package memstore
 import (
 	"context"
 	"fmt"
+	"sort"
 
 	"github.com/frannpineroo/teamup/server/internal/domain"
 	"github.com/frannpineroo/teamup/server/internal/store"
@@ -471,5 +472,73 @@ func (t *memTx) PutTaskChange(_ context.Context, c *domain.TaskChange) error {
 
 func (t *memTx) PutTaskTest(_ context.Context, tt *domain.TaskTest) error {
 	t.d.taskTests[tt.ID] = clone(tt)
+	return nil
+}
+
+func (t *memTx) ListThreadParticipants(_ context.Context, threadID string) ([]domain.ThreadParticipant, error) {
+	out := []domain.ThreadParticipant{}
+	for _, p := range t.d.participants[threadID] {
+		out = append(out, *clone(p))
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].CreatedAt.Before(out[j].CreatedAt) || (out[i].CreatedAt.Equal(out[j].CreatedAt) && out[i].ActorID < out[j].ActorID)
+	})
+	return out, nil
+}
+
+func (t *memTx) GroupThreadsWithParticipant(_ context.Context, actorID string) ([]string, error) {
+	var out []string
+	for id, th := range t.d.threads {
+		if th.Kind != domain.ThreadChat || th.Title == nil {
+			continue
+		}
+		if _, ok := t.d.participants[id][actorID]; ok {
+			out = append(out, id)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+func (t *memTx) DeleteThread(_ context.Context, threadID string) error {
+	delete(t.d.threads, threadID)
+	delete(t.d.participants, threadID)
+	delete(t.d.contexts, threadID)
+	delete(t.d.chatConfigs, threadID)
+	delete(t.d.threadReads, threadID)
+	for id, m := range t.d.messages {
+		if m.ThreadID == threadID {
+			delete(t.d.messages, id)
+		}
+	}
+	for id, r := range t.d.agentRuns {
+		if r.ThreadID != nil && *r.ThreadID == threadID {
+			c := *r
+			c.ThreadID = nil
+			t.d.agentRuns[id] = &c
+		}
+	}
+	return nil
+}
+
+// RemoveWorkspaceMember writes the store-level membership maps directly (Apply holds the
+// lock); it is not staged, so callers run it last.
+func (t *memTx) RemoveWorkspaceMember(_ context.Context, userID string) error {
+	s := t.store
+	if inner, ok := s.wsMembers[t.workspaceID]; ok {
+		delete(inner, userID)
+	}
+	orgID := s.workspaces[t.workspaceID].OrgID
+	for wsID, ws := range s.workspaces {
+		if ws.OrgID != orgID {
+			continue
+		}
+		if _, ok := s.wsMembers[wsID][userID]; ok {
+			return nil
+		}
+	}
+	if inner, ok := s.orgMembers[orgID]; ok {
+		delete(inner, userID)
+	}
 	return nil
 }

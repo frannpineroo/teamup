@@ -634,6 +634,23 @@ func (s *Store) ListWorkspaceMembers(_ context.Context, workspaceID string) ([]s
 	return out, nil
 }
 
+func (s *Store) DeleteWorkspace(_ context.Context, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.workspaces[id]; !ok {
+		return fmt.Errorf("delete workspace %q: %w", id, store.ErrNotFound)
+	}
+	delete(s.workspaces, id)
+	delete(s.wsMembers, id)
+	delete(s.data, id)
+	for invID, inv := range s.invitations {
+		if inv.WorkspaceID == id {
+			delete(s.invitations, invID)
+		}
+	}
+	return nil
+}
+
 func (s *Store) GetWorkspace(_ context.Context, id string) (*domain.Workspace, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

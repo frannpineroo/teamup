@@ -130,6 +130,8 @@ type Store interface {
 	// ListWorkspaceMembers returns the workspace's members with their workspace role,
 	// ordered by user id. ErrNotFound when the workspace does not exist.
 	ListWorkspaceMembers(ctx context.Context, workspaceID string) ([]OrgMember, error)
+	// DeleteWorkspace deletes the workspace and, by cascade, everything in it.
+	DeleteWorkspace(ctx context.Context, id string) error
 
 	// --- workspace reads ------------------------------------------------------------------
 	// Snapshot returns the full readable state for viewerID, with threads (and their
@@ -207,6 +209,19 @@ type Tx interface {
 	GetChatConfig(ctx context.Context, threadID string) (*domain.ChatConfig, error)
 	PutChatConfig(ctx context.Context, c *domain.ChatConfig) error
 	PutThreadRead(ctx context.Context, r *domain.ThreadRead) error
+	// ListThreadParticipants returns a thread's participants, oldest first (created_at, then actor id).
+	ListThreadParticipants(ctx context.Context, threadID string) ([]domain.ThreadParticipant, error)
+	// GroupThreadsWithParticipant returns ids of this workspace's groups (chat threads with a
+	// title) that actorID is in, sorted by id.
+	GroupThreadsWithParticipant(ctx context.Context, actorID string) ([]string, error)
+	// DeleteThread removes a thread and everything hanging from it.
+	DeleteThread(ctx context.Context, threadID string) error
+
+	// --- membership ---
+	// RemoveWorkspaceMember deletes userID's membership in this workspace and, when they have
+	// no other workspace in its org, their org membership. Call it last in a transaction:
+	// memstore cannot roll it back.
+	RemoveWorkspaceMember(ctx context.Context, userID string) error
 
 	// --- messages ---
 	GetMessage(ctx context.Context, id string) (*domain.Message, error)

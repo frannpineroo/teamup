@@ -620,6 +620,11 @@ func (s *Store) ListWorkspaceMembers(ctx context.Context, workspaceID string) ([
 	return out, wrap(err, "list workspace members %q", workspaceID)
 }
 
+func (s *Store) DeleteWorkspace(ctx context.Context, id string) error {
+	tag, err := s.pool.Exec(ctx, `delete from workspaces where id = $1`, id)
+	return affected(tag, err, "delete workspace %q", id)
+}
+
 func (s *Store) GetWorkspace(ctx context.Context, id string) (*domain.Workspace, error) {
 	w, err := scanWorkspace(s.pool.QueryRow(ctx, `select `+workspaceCols+` from workspaces where id = $1`, id))
 	if err != nil {
