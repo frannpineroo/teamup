@@ -209,6 +209,10 @@ del proyecto clonado (leyendo migraciones del repo o conectándose a una DB del 
 Pantalla de configuración de la app. Absorbe pendientes de `docs/PENDIENTES.md`: crear
 workspaces desde la app (hoy solo el seed), invitar gente y que al aceptar entre al
 workspace, y administrar grupos (transferir dueño, borrar).
+✅ Hecha (10a). Inicio de proyectos estilo VS Code, crear y cambiar proyectos desde la app,
+invitaciones por proyecto (al aceptar entrás al proyecto) y Configuración (proyecto, carpeta,
+miembros, invitaciones). La org quedó oculta: cada persona tiene una org personal. Pasa a la
+10b: roles y bajas de miembros, transferir y borrar grupos, borrar proyectos.
 
 ### Fase 11 — Contexto de tarea para el agente
 Desde una tarea, "Trabajar en esto": crea la rama (6b), abre la terminal con la CLI elegida

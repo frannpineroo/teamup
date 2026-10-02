@@ -42,17 +42,16 @@ Tomadas durante la reescritura; la spec no las fija o las cambié.
 - [ ] **Revocación con retraso:** un access token sigue valiendo hasta 15 min después de revocar
       la sesión, y el claim `orgs` puede quedar desactualizado ese tiempo (por diseño del `sid`,
       sin lectura de DB por request).
-- [ ] **Creación de workspaces:** no hay endpoint en la spec; hoy solo los crea el seed.
+- [x] **Creación de workspaces:** resuelto en fase 10 (`POST /v1/workspaces`, Inicio y el
+      selector de proyecto).
 
 ## 3. Para próximas fases
 
 Anotados durante el diseño de la fase 8 (`docs/superpowers/specs/2026-09-23-componentes-e2e-design.md`)
 para resolver después.
 
-- [ ] **Invitación sin acceso al workspace:** aceptar una invitación (`POST /v1/invitations/accept`)
-      da membresía en la org, pero el snapshot exige membresía en el workspace. Hace falta
-      backend (agregar al workspace al aceptar, o un endpoint para sumar miembros al workspace).
-      La fase 8 solo lo verifica y lo documenta.
+- [x] **Invitación sin acceso al workspace:** resuelto en fase 10 (la invitación es a un
+      proyecto y aceptarla te suma a él).
 - [ ] **Visibilidad de chats privados con dos cuentas reales:** comprobar en la desktop que un
       chat privado no se ve desde otra cuenta. La fase 8 lo saltea si no hay una segunda cuenta
       de GitHub; hacerlo en endurecimiento o en fase 5.
@@ -64,8 +63,8 @@ Anotados al cerrar la fase 5 (`docs/superpowers/specs/2026-09-28-colaboracion-en
 - [ ] **`@todos`:** mencionar a todo un canal o grupo.
 - [ ] **Grupos abiertos al equipo:** elegir `visibility: team` al crear un grupo, para que
       cualquiera del workspace lo vea y entre.
-- [ ] **Transferir y borrar grupos:** hoy si el owner sale nadie puede sacar a otros, y no
-      existe `thread.delete`.
+- [ ] **Transferir y borrar grupos (fase 10b):** hoy si el owner sale nadie puede sacar a
+      otros, y no existe `thread.delete`.
 
 Anotados al diseñar la fase 6a (`docs/superpowers/specs/2026-09-29-terminal-agentes-design.md`):
 
@@ -105,6 +104,15 @@ Anotados al diseñar la fase 6b (`docs/superpowers/specs/2026-09-29-git-desde-te
       durante una acción, tres procesos por comando (cachear `findGit` y el entorno),
       `Checkout` con rama local llamada `origin/x`, y el mutex de escritura que ignora el
       contexto.
+
+Anotados al cerrar la fase 10 (`docs/superpowers/specs/2026-10-01-configuracion-design.md`):
+
+- [ ] **Fase 10b:** cambiar el rol de un miembro o sacarlo del proyecto, transferir y borrar
+      grupos, borrar o archivar proyectos.
+- [ ] **Paleta "Switch project":** sigue listando solo el proyecto actual; el selector del
+      Sidebar es el que cambia de proyecto.
+- [ ] **Mensajes del server con "workspace":** errores como "not a member of this workspace"
+      pueden llegar a un toast con esa palabra.
 
 ## 4. Limpieza local (resuelta 2026-09-14)
 
