@@ -7,11 +7,14 @@ vi.mock('./client', async () => (await import('./test/fakeClient')).clientMockFa
 async function renderApp() {
   await freshClient()
   const { WorkspaceProvider } = await import('./store/workspace')
+  const { TestSession } = await import('./test/testSession')
   const { default: App } = await import('./App')
   render(
+    <TestSession>
     <WorkspaceProvider>
       <App />
-    </WorkspaceProvider>,
+    </WorkspaceProvider>
+    </TestSession>,
   )
   await waitFor(() => expect(screen.getByTestId('connection')).toBeTruthy())
 }
@@ -113,12 +116,15 @@ describe('terminal isolation (6a)', () => {
     const { installFakeClient } = await import('./test/fakeClient')
     const client = installFakeClient()
     const { WorkspaceProvider } = await import('./store/workspace')
+    const { TestSession } = await import('./test/testSession')
     const { default: App } = await import('./App')
     const { terminal } = await import('./store/terminal')
     render(
+      <TestSession>
       <WorkspaceProvider>
         <App />
-      </WorkspaceProvider>,
+      </WorkspaceProvider>
+      </TestSession>,
     )
     await waitFor(() => expect(screen.getByTestId('connection')).toBeTruthy())
     await act(() => terminal.openTab(''))

@@ -96,7 +96,7 @@ func (b *Bridge) PickWorkspaceFolder() (string, error) {
 func (b *Bridge) OpenWorkspace(path string) (Folder, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
-	return b.link(ctx, path)
+	return b.linkTo(ctx, b.activeID(), path)
 }
 
 func (b *Bridge) CloneWorkspace(url, parentDir string) (Folder, error) {
@@ -109,20 +109,28 @@ func (b *Bridge) CloneWorkspace(url, parentDir string) (Folder, error) {
 	if err != nil {
 		return Folder{}, gitError(err)
 	}
-	return b.link(ctx, dest)
+	return b.linkTo(ctx, b.activeID(), dest)
 }
 
-func (b *Bridge) link(ctx context.Context, path string) (Folder, error) {
-	id := b.activeID()
-	if id == "" {
+// linkTo links path's clone to workspaceID on this device, active or not.
+func (b *Bridge) linkTo(ctx context.Context, workspaceID, path string) (Folder, error) {
+	if workspaceID == "" {
 		return Folder{}, &Error{Code: "bad_request", Message: "no workspace is open"}
 	}
 	root, err := gitsvc.IsRepo(path)
 	if err != nil {
 		return Folder{}, gitError(err)
 	}
-	if err := b.store.SetWorkspaceFolder(ctx, id, root); err != nil {
+	if err := b.store.SetWorkspaceFolder(ctx, workspaceID, root); err != nil {
 		return Folder{}, toError(err)
+	}
+	_ = b.store.TouchWorkspace(ctx, workspaceID, time.Now())
+	if workspaceID != b.activeID() {
+		branch := ""
+		if svc, err := gitsvc.Open(ctx, root, gitsvc.Options{}); err == nil {
+			branch, _ = svc.CurrentBranch(ctx)
+		}
+		return Folder{Path: root, State: "linked", Branch: branch}, nil
 	}
 	b.gitMu.Lock()
 	b.git, b.gitFor = nil, ""

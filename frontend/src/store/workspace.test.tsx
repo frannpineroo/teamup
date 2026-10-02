@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ConnectionStatus, SubscriptionHandlers } from '../client/types'
 import { bootWorkspace, freshClient, Probe, type Store } from '../test/boot'
@@ -18,27 +18,33 @@ describe('WorkspaceProvider', () => {
     vi.restoreAllMocks()
   })
 
-  it('shows a loading workspace message before the snapshot resolves', async () => {
+  it('shows a loading project message before the snapshot resolves', async () => {
     const client = await freshClient()
     vi.spyOn(client, 'snapshot').mockImplementation(() => new Promise(() => {}))
     const { WorkspaceProvider, useWorkspace } = await import('./workspace')
+    const { TestSession } = await import('../test/testSession')
     render(
+      <TestSession>
       <WorkspaceProvider>
         <Probe useWorkspace={useWorkspace} onReady={() => {}} />
-      </WorkspaceProvider>,
+      </WorkspaceProvider>
+      </TestSession>,
     )
-    expect((await screen.findByRole('status')).textContent).toContain('Loading workspace…')
+    expect((await screen.findByRole('status')).textContent).toContain('Loading project…')
   })
 
   it('shows an error and recovers after Retry when snapshot fails', async () => {
     const client = await freshClient()
     vi.spyOn(client, 'snapshot').mockRejectedValueOnce(new Error('snapshot unavailable'))
     const { WorkspaceProvider, useWorkspace } = await import('./workspace')
+    const { TestSession } = await import('../test/testSession')
     let latest: Store | null = null
     render(
+      <TestSession>
       <WorkspaceProvider>
         <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
-      </WorkspaceProvider>,
+      </WorkspaceProvider>
+      </TestSession>,
     )
 
     const retry = await screen.findByRole('button', { name: 'Retry' })
@@ -94,13 +100,16 @@ describe('WorkspaceProvider', () => {
       }),
     )
     const { WorkspaceProvider, useWorkspace } = await import('./workspace')
+    const { TestSession } = await import('../test/testSession')
     const { Project } = await import('../views/Project')
     let latest: Store | null = null
     render(
+      <TestSession>
       <WorkspaceProvider>
         <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
         <Project />
-      </WorkspaceProvider>,
+      </WorkspaceProvider>
+      </TestSession>,
     )
 
     await waitFor(() => expect(latest).not.toBeNull())
@@ -123,13 +132,16 @@ describe('WorkspaceProvider', () => {
     const snapshot = vi.spyOn(client, 'snapshot')
     vi.spyOn(client.git, 'tree').mockRejectedValueOnce(new Error('tree unavailable'))
     const { WorkspaceProvider, useWorkspace } = await import('./workspace')
+    const { TestSession } = await import('../test/testSession')
     const { Project } = await import('../views/Project')
     let latest: Store | null = null
     render(
+      <TestSession>
       <WorkspaceProvider>
         <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
         <Project />
-      </WorkspaceProvider>,
+      </WorkspaceProvider>
+      </TestSession>,
     )
 
     await waitFor(() => expect(latest).not.toBeNull())
@@ -152,13 +164,16 @@ describe('WorkspaceProvider', () => {
     vi.spyOn(client.git, 'file').mockImplementation(() => new Promise(() => {}))
     vi.spyOn(client.git, 'diff').mockImplementation(() => new Promise(() => {}))
     const { WorkspaceProvider, useWorkspace } = await import('./workspace')
+    const { TestSession } = await import('../test/testSession')
     const { Project } = await import('../views/Project')
     let latest: Store | null = null
     render(
+      <TestSession>
       <WorkspaceProvider>
         <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
         <Project />
-      </WorkspaceProvider>,
+      </WorkspaceProvider>
+      </TestSession>,
     )
 
     await waitFor(() => expect(latest).not.toBeNull())
@@ -181,13 +196,16 @@ describe('WorkspaceProvider', () => {
     const diffSpy = vi.spyOn(client.git, 'diff')
     fileSpy.mockRejectedValueOnce(new Error('file unavailable'))
     const { WorkspaceProvider, useWorkspace } = await import('./workspace')
+    const { TestSession } = await import('../test/testSession')
     const { Project } = await import('../views/Project')
     let latest: Store | null = null
     render(
+      <TestSession>
       <WorkspaceProvider>
         <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
         <Project />
-      </WorkspaceProvider>,
+      </WorkspaceProvider>
+      </TestSession>,
     )
 
     await waitFor(() => expect(latest).not.toBeNull())
@@ -226,13 +244,16 @@ describe('WorkspaceProvider', () => {
   it('exposes connection live after subscribe and shows the titlebar chip', async () => {
     await freshClient()
     const { WorkspaceProvider, useWorkspace } = await import('./workspace')
+    const { TestSession } = await import('../test/testSession')
     const { default: App } = await import('../App')
     let latest: Store | null = null
     render(
+      <TestSession>
       <WorkspaceProvider>
         <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
         <App />
-      </WorkspaceProvider>,
+      </WorkspaceProvider>
+      </TestSession>,
     )
 
     await waitFor(() => expect(latest).not.toBeNull())
@@ -249,13 +270,16 @@ describe('WorkspaceProvider', () => {
       return origSubscribe(workspaceId, next)
     })
     const { WorkspaceProvider, useWorkspace } = await import('./workspace')
+    const { TestSession } = await import('../test/testSession')
     const { default: App } = await import('../App')
     let latest: Store | null = null
     render(
+      <TestSession>
       <WorkspaceProvider>
         <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
         <App />
-      </WorkspaceProvider>,
+      </WorkspaceProvider>
+      </TestSession>,
     )
 
     await waitFor(() => expect(latest).not.toBeNull())
@@ -292,6 +316,7 @@ describe('WorkspaceProvider', () => {
   it('does not re-render Sidebar or Overview when set-chat-draft fires (7.6 inverts the 7.5 baseline)', async () => {
     await freshClient()
     const { WorkspaceProvider, useWorkspace } = await import('./workspace')
+    const { TestSession } = await import('../test/testSession')
     const { Sidebar } = await import('../components/Sidebar')
     const { Overview } = await import('../views/Overview')
     let latest: Store | null = null
@@ -311,11 +336,13 @@ describe('WorkspaceProvider', () => {
       return Overview()
     }
     render(
+      <TestSession>
       <WorkspaceProvider>
         <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
         <CountedSidebar />
         <CountedOverview />
-      </WorkspaceProvider>,
+      </WorkspaceProvider>
+      </TestSession>,
     )
 
     await waitFor(() => expect(latest).not.toBeNull())
@@ -353,6 +380,7 @@ describe('WorkspaceProvider', () => {
   it('does not re-render Activity or Tasks when set-chat-draft fires', async () => {
     await freshClient()
     const { WorkspaceProvider, useWorkspace } = await import('./workspace')
+    const { TestSession } = await import('../test/testSession')
     const { Activity } = await import('../views/Activity')
     const { Tasks } = await import('../views/Tasks')
     let latest: Store | null = null
@@ -367,11 +395,13 @@ describe('WorkspaceProvider', () => {
       return Tasks()
     }
     render(
+      <TestSession>
       <WorkspaceProvider>
         <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
         <CountedActivity />
         <CountedTasks />
-      </WorkspaceProvider>,
+      </WorkspaceProvider>
+      </TestSession>,
     )
 
     await waitFor(() => expect(latest).not.toBeNull())
@@ -404,6 +434,7 @@ describe('WorkspaceProvider', () => {
   it('does not re-render session B composer when session A draft changes (7.7)', async () => {
     await freshClient()
     const { WorkspaceProvider, useWorkspace } = await import('./workspace')
+    const { TestSession } = await import('../test/testSession')
     const { useChatDraft } = await import('./composer')
     let latest: Store | null = null
     let sessionBRenders = 0
@@ -413,9 +444,11 @@ describe('WorkspaceProvider', () => {
       return null
     }
     const { rerender } = render(
+      <TestSession>
       <WorkspaceProvider>
         <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
-      </WorkspaceProvider>,
+      </WorkspaceProvider>
+      </TestSession>,
     )
 
     await waitFor(() => expect(latest).not.toBeNull())
@@ -428,10 +461,12 @@ describe('WorkspaceProvider', () => {
     const sessionB = 'user-3'
 
     rerender(
+      <TestSession>
       <WorkspaceProvider>
         <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
         <CountedSessionB sessionId={sessionB} />
-      </WorkspaceProvider>,
+      </WorkspaceProvider>
+      </TestSession>,
     )
     const sessionBRendersAfterMount = sessionBRenders
     expect(sessionBRendersAfterMount).toBeGreaterThan(0)
@@ -453,6 +488,7 @@ describe('WorkspaceProvider', () => {
   it('does not re-render App when set-chat-draft fires (7.8)', async () => {
     await freshClient()
     const { WorkspaceProvider, useWorkspace } = await import('./workspace')
+    const { TestSession } = await import('../test/testSession')
     const { default: App } = await import('../App')
     let latest: Store | null = null
     let appRenders = 0
@@ -461,10 +497,12 @@ describe('WorkspaceProvider', () => {
       return App()
     }
     render(
+      <TestSession>
       <WorkspaceProvider>
         <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
         <CountedApp />
-      </WorkspaceProvider>,
+      </WorkspaceProvider>
+      </TestSession>,
     )
 
     await waitFor(() => expect(latest).not.toBeNull())
@@ -493,6 +531,7 @@ describe('WorkspaceProvider', () => {
   it('does not re-render the Team composer when presence publishes with App as parent (7.8)', async () => {
     ;(await freshClient()).snapshotValue = snapshotDTO({ users: [user('user-1'), user('user-2')] })
     const { WorkspaceProvider, useWorkspace } = await import('./workspace')
+    const { TestSession } = await import('../test/testSession')
     const { default: App } = await import('../App')
     const { directComposerRenderCount } = await import('../views/Team')
     const client = (await import('../client')).client as unknown as FakeClient
@@ -503,10 +542,12 @@ describe('WorkspaceProvider', () => {
       return App()
     }
     render(
+      <TestSession>
       <WorkspaceProvider>
         <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
         <CountedApp />
-      </WorkspaceProvider>,
+      </WorkspaceProvider>
+      </TestSession>,
     )
 
     await waitFor(() => expect(latest).not.toBeNull())
@@ -531,30 +572,34 @@ describe('WorkspaceProvider', () => {
   })
 })
 
-describe('BootScreen without a workspace', () => {
+describe('a project missing from the session', () => {
   afterEach(() => {
     vi.restoreAllMocks()
   })
 
-  it('offers to join with an invitation token and explains a missing workspace after joining', async () => {
+  it('calls onLost, or says there is no project without it', async () => {
     const client = await freshClient()
     client.sessionValue = { ...client.sessionValue!, workspaces: [] }
-    const accept = vi.spyOn(client, 'acceptInvitation')
     const { WorkspaceProvider, useWorkspace } = await import('./workspace')
+    const { TestSession } = await import('../test/testSession')
+    const onLost = vi.fn()
+    const first = render(
+      <TestSession>
+      <WorkspaceProvider workspaceId="ws-9" onLost={onLost}>
+        <Probe useWorkspace={useWorkspace} onReady={() => {}} />
+      </WorkspaceProvider>
+      </TestSession>,
+    )
+    await waitFor(() => expect(onLost).toHaveBeenCalled())
+    first.unmount()
     render(
+      <TestSession>
       <WorkspaceProvider>
         <Probe useWorkspace={useWorkspace} onReady={() => {}} />
-      </WorkspaceProvider>,
+      </WorkspaceProvider>
+      </TestSession>,
     )
-    expect((await screen.findByRole('alert')).textContent).toContain('No workspace available')
-    fireEvent.change(screen.getByLabelText('Invitation token'), { target: { value: ' tok-1 ' } })
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Join' }))
-    })
-    expect(accept).toHaveBeenCalledWith('tok-1')
-    expect((await screen.findByRole('alert')).textContent).toContain(
-      'You joined the organization, but you have no workspace access yet.',
-    )
+    expect((await screen.findByRole('alert')).textContent).toContain('No project available')
   })
 })
 
@@ -591,5 +636,25 @@ describe('working presence', () => {
     const before = client.presence.length
     await act(() => terminal.openTab('claude', 80, 24))
     expect(client.presence.length).toBe(before)
+  })
+})
+
+describe('losing access', () => {
+  it('calls onLost when the snapshot is forbidden', async () => {
+    const client = await freshClient()
+    client.snapshot = async () => {
+      throw Object.assign(new Error('not a member of this workspace'), { code: 'forbidden' })
+    }
+    const { WorkspaceProvider } = await import('./workspace')
+    const { TestSession } = await import('../test/testSession')
+    const onLost = vi.fn()
+    render(
+      <TestSession>
+      <WorkspaceProvider workspaceId="ws-1" onLost={onLost}>
+        <span />
+      </WorkspaceProvider>
+      </TestSession>,
+    )
+    await waitFor(() => expect(onLost).toHaveBeenCalled())
   })
 })

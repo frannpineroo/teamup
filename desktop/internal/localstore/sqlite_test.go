@@ -247,3 +247,36 @@ func TestPushCursors(t *testing.T) {
 		t.Fatalf("new folder must drop cursors: %v", gone)
 	}
 }
+
+func TestRecentFoldersAndTouch(t *testing.T) {
+	ctx := context.Background()
+	s, err := localstore.OpenSQLite(filepath.Join(t.TempDir(), "teamup.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.SetWorkspaceFolder(ctx, "ws-a", "/a"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetWorkspaceFolder(ctx, "ws-b", "/b"); err != nil {
+		t.Fatal(err)
+	}
+	// Touching a workspace without a row does nothing.
+	if err := s.TouchWorkspace(ctx, "ws-none", time.Unix(300, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.TouchWorkspace(ctx, "ws-a", time.Unix(100, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.TouchWorkspace(ctx, "ws-b", time.Unix(200, 0)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.RecentFolders(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].WorkspaceID != "ws-b" || got[1].WorkspaceID != "ws-a" ||
+		got[0].LastOpenedAt == nil || !got[0].LastOpenedAt.Equal(time.Unix(200, 0)) || got[1].LocalPath != "/a" {
+		t.Fatalf("RecentFolders = %+v", got)
+	}
+}

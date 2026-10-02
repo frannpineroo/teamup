@@ -115,10 +115,7 @@ func (s *Server) handleCreateOrg(w http.ResponseWriter, r *http.Request) {
 	org := &domain.Organization{ID: id, Name: name, LicenseKind: domain.LicenseStandard, CreatedAt: now, UpdatedAt: now}
 	base := slugify(name)
 	for attempt := 1; ; attempt++ {
-		org.Slug = base
-		if attempt > 1 {
-			org.Slug = fmt.Sprintf("%s-%d", base, attempt)
-		}
+		org.Slug = slugAttempt(base, attempt)
 		err = s.store.CreateOrg(ctx, org)
 		if err == nil || !errors.Is(err, store.ErrConflict) || attempt == 20 {
 			break
@@ -172,89 +169,10 @@ func (s *Server) handleListMembers(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"members": out})
 }
 
-// handleCreateInvitation is POST /v1/orgs/{orgId}/invitations. The raw token is returned
-// exactly once and only its hash is stored. Admins cannot hand out the owner role.
-func (s *Server) handleCreateInvitation(w http.ResponseWriter, r *http.Request) {
-	m, ok := s.orgMembership(w, r)
-	if !ok {
-		return
-	}
-	if !m.Role.CanAdmin() {
-		writeError(w, http.StatusForbidden, CodeForbidden, "only owners and admins can invite")
-		return
-	}
-	var req struct {
-		Email string         `json:"email"`
-		Role  domain.OrgRole `json:"role"`
-	}
-	if !decodeJSON(w, r, &req) {
-		return
-	}
-	email := strings.ToLower(strings.TrimSpace(req.Email))
-	if !validEmail(email) {
-		writeError(w, http.StatusBadRequest, CodeBadRequest, "a valid email is required")
-		return
-	}
-	if req.Role == "" {
-		req.Role = domain.RoleMember
-	}
-	if !req.Role.Valid() {
-		writeError(w, http.StatusBadRequest, CodeBadRequest, "role must be owner, admin, member or guest")
-		return
-	}
-	if req.Role == domain.RoleOwner && m.Role != domain.RoleOwner {
-		writeError(w, http.StatusForbidden, CodeForbidden, "only owners can invite owners")
-		return
-	}
-
-	ctx := r.Context()
-	if u, err := s.store.GetUserByEmail(ctx, email); err == nil {
-		if _, err := s.store.GetOrgMembership(ctx, m.OrgID, u.ID); err == nil {
-			writeError(w, http.StatusConflict, CodeConflict, "that user is already a member")
-			return
-		} else if !errors.Is(err, store.ErrNotFound) {
-			s.internal(w, r, err)
-			return
-		}
-	} else if !errors.Is(err, store.ErrNotFound) {
-		s.internal(w, r, err)
-		return
-	}
-
-	token, err := crypto.RandomToken(32)
-	if err != nil {
-		s.internal(w, r, err)
-		return
-	}
-	now := s.now()
-	inv, err := s.store.GetPendingInvitation(ctx, m.OrgID, email)
-	switch {
-	case err == nil && now.Before(inv.ExpiresAt):
-		writeError(w, http.StatusConflict, CodeConflict, "a pending invitation for that email already exists")
-		return
-	case err == nil:
-		// An expired pending invitation would block the unique constraint forever, so it is
-		// reissued with a fresh token instead.
-		inv.Role = req.Role
-		inv.TokenHash = crypto.HashToken(token)
-		inv.ExpiresAt = now.Add(invitationTTL)
-		err = s.store.UpdateInvitation(ctx, inv)
-	case errors.Is(err, store.ErrNotFound):
-		inv = &domain.Invitation{OrgID: m.OrgID, Email: email, Role: req.Role, TokenHash: crypto.HashToken(token),
-			InvitedBy: m.UserID, ExpiresAt: now.Add(invitationTTL), CreatedAt: now}
-		if inv.ID, err = crypto.RandomID("inv"); err == nil {
-			err = s.store.CreateInvitation(ctx, inv)
-		}
-	}
-	if err != nil {
-		s.storeError(w, r, err, "organization not found", "a pending invitation for that email already exists")
-		return
-	}
-	writeJSON(w, http.StatusCreated, map[string]any{"invitation": inv, "token": token})
-}
-
 // handleAcceptInvitation is POST /v1/invitations/accept. The invitation is bound to the
 // address it was sent to: only a user signed in with that verified email can accept it.
+// It adds the user to the invitation's workspace and, when missing, to its org; it never
+// lowers an existing role. Accepting again by the same user returns the workspace.
 func (s *Server) handleAcceptInvitation(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Token string `json:"token"`
@@ -268,17 +186,11 @@ func (s *Server) handleAcceptInvitation(w http.ResponseWriter, r *http.Request) 
 	}
 	ctx := r.Context()
 	inv, err := s.store.GetInvitationByTokenHash(ctx, crypto.HashToken(req.Token))
+	if err == nil && (inv.RevokedAt != nil || inv.WorkspaceID == "") {
+		err = store.ErrNotFound
+	}
 	if err != nil {
 		s.storeError(w, r, err, "invitation not found", "conflict")
-		return
-	}
-	now := s.now()
-	if inv.AcceptedAt != nil {
-		writeError(w, http.StatusConflict, CodeConflict, "invitation already accepted")
-		return
-	}
-	if !now.Before(inv.ExpiresAt) {
-		writeError(w, http.StatusNotFound, CodeNotFound, "invitation has expired")
 		return
 	}
 	user, err := s.store.GetUser(ctx, claimsFrom(r).UserID())
@@ -289,38 +201,60 @@ func (s *Server) handleAcceptInvitation(w http.ResponseWriter, r *http.Request) 
 		s.internal(w, r, err)
 		return
 	}
+	now := s.now()
+	if inv.AcceptedAt != nil && (inv.AcceptedBy == nil || *inv.AcceptedBy != user.ID) {
+		writeError(w, http.StatusConflict, CodeConflict, "invitation already accepted")
+		return
+	}
+	if inv.AcceptedAt == nil && !now.Before(inv.ExpiresAt) {
+		writeError(w, http.StatusNotFound, CodeNotFound, "invitation has expired")
+		return
+	}
 	if !strings.EqualFold(user.Email, inv.Email) {
 		writeError(w, http.StatusForbidden, CodeForbidden, "this invitation was sent to a different email address")
 		return
 	}
-	org, err := s.store.GetOrg(ctx, inv.OrgID)
+	ws, err := s.store.GetWorkspace(ctx, inv.WorkspaceID)
 	if err != nil {
-		s.storeError(w, r, err, "organization not found", "conflict")
+		s.storeError(w, r, err, "workspace not found", "conflict")
 		return
 	}
 
-	role := inv.Role
-	existing, err := s.store.GetOrgMembership(ctx, org.ID, user.ID)
-	switch {
-	case err == nil:
-		// Accepting never downgrades an existing membership.
-		role = existing.Role
-	case errors.Is(err, store.ErrNotFound):
-		if err := s.store.PutOrgMembership(ctx, &domain.OrgMembership{OrgID: org.ID, UserID: user.ID, Role: role, CreatedAt: now}); err != nil {
+	if _, err := s.store.GetOrgMembership(ctx, ws.OrgID, user.ID); errors.Is(err, store.ErrNotFound) {
+		orgRole := domain.RoleMember
+		if inv.Role == domain.RoleGuest {
+			orgRole = domain.RoleGuest
+		}
+		if err := s.store.PutOrgMembership(ctx, &domain.OrgMembership{OrgID: ws.OrgID, UserID: user.ID, Role: orgRole, CreatedAt: now}); err != nil {
 			s.internal(w, r, err)
 			return
 		}
-	default:
+	} else if err != nil {
 		s.internal(w, r, err)
 		return
 	}
-	inv.AcceptedAt = &now
-	inv.AcceptedBy = &user.ID
-	if err := s.store.UpdateInvitation(ctx, inv); err != nil {
+	role := inv.Role
+	if existing, err := s.store.GetWorkspaceMembership(ctx, ws.ID, user.ID); err == nil {
+		role = existing.Role
+	} else if errors.Is(err, store.ErrNotFound) {
+		if err := s.store.PutWorkspaceMembership(ctx, &domain.WorkspaceMembership{WorkspaceID: ws.ID, UserID: user.ID,
+			Role: role, CreatedAt: now}); err != nil {
+			s.internal(w, r, err)
+			return
+		}
+	} else {
 		s.internal(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"org": toOrgDTO(*org, ""), "role": role})
+	if inv.AcceptedAt == nil {
+		inv.AcceptedAt = &now
+		inv.AcceptedBy = &user.ID
+		if err := s.store.UpdateInvitation(ctx, inv); err != nil {
+			s.internal(w, r, err)
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"workspace": toWorkspaceDTO(*ws, role)})
 }
 
 // handleListAgents is GET /v1/orgs/{orgId}/agents.
@@ -425,6 +359,14 @@ func initialsOf(name string) string {
 var slugFold = strings.NewReplacer("á", "a", "é", "e", "í", "i", "ó", "o", "ú", "u", "ü", "u", "ñ", "n")
 
 // slugify lower-cases, folds common accents and joins alphanumeric runs with dashes.
+// slugAttempt is base for the first attempt and base-N after that.
+func slugAttempt(base string, attempt int) string {
+	if attempt > 1 {
+		return fmt.Sprintf("%s-%d", base, attempt)
+	}
+	return base
+}
+
 func slugify(name string) string {
 	var b strings.Builder
 	dash := false

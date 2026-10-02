@@ -31,6 +31,13 @@ type OutboxOp struct {
 
 type Device struct{ ID, Name string }
 
+// RecentFolder is a device_workspaces row, for Home's Recent list.
+type RecentFolder struct {
+	WorkspaceID  string
+	LocalPath    string
+	LastOpenedAt *time.Time
+}
+
 type Store interface {
 	// Device returns the device identity, creating it on first use.
 	Device(ctx context.Context) (Device, error)
@@ -63,6 +70,10 @@ type Store interface {
 	// none is linked). SetWorkspaceFolder links or replaces it. Local only, never synced.
 	WorkspaceFolder(ctx context.Context, workspaceID string) (string, bool, error)
 	SetWorkspaceFolder(ctx context.Context, workspaceID, path string) error
+	// RecentFolders lists this device's linked workspaces, most recently opened first.
+	RecentFolders(ctx context.Context) ([]RecentFolder, error)
+	// TouchWorkspace stamps last_opened_at on the workspace's row; no row, no change.
+	TouchWorkspace(ctx context.Context, workspaceID string, at time.Time) error
 	// PushCursors returns the push cursors of a workspace's linked clone, by ref; empty
 	// when the clone has not been read yet. SavePushCursors upserts them. Linking another
 	// folder (SetWorkspaceFolder with a different path) deletes them.

@@ -2,7 +2,7 @@
 import { act, render, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { expect, vi } from 'vitest'
-import type { SnapshotDTO } from '../client/types'
+import type { Session, SnapshotDTO } from '../client/types'
 import type { OrgRole } from '../domain/types'
 import type { useWorkspace as UseWorkspace } from '../store/workspace'
 import { session, snapshotDTO } from './builders'
@@ -32,21 +32,25 @@ export async function freshClient(): Promise<FakeClient> {
 export async function bootWorkspace(
   overrides: Partial<SnapshotDTO> = {},
   child?: ReactNode | (() => Promise<ReactNode>),
-  opts: { role?: OrgRole; memberId?: string; client?: FakeClient } = {},
+  opts: { role?: OrgRole; memberId?: string; client?: FakeClient; session?: Session } = {},
 ) {
   // A test that prepares its client first passes it in; the module graph is already fresh.
   const client = opts.client ?? (await freshClient())
-  client.sessionValue = session('user-1', opts.role ?? 'owner')
+  client.sessionValue = opts.session ?? session('user-1', opts.role ?? 'owner')
   client.snapshotValue = snapshotDTO(overrides)
   const { WorkspaceProvider, useWorkspace } = await import('../store/workspace')
+  const { TestSession, testSessionApi } = await import('./testSession')
+  const sessionApi = testSessionApi()!
   // Views must come from the same module graph as the provider, so import them after the reset.
   const content = typeof child === 'function' ? await child() : child
   let latest: Store | null = null
   const view = render(
-    <WorkspaceProvider>
-      <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
-      {content}
-    </WorkspaceProvider>,
+    <TestSession api={sessionApi}>
+      <WorkspaceProvider>
+        <Probe useWorkspace={useWorkspace} onReady={(s) => { latest = s }} />
+        {content}
+      </WorkspaceProvider>
+    </TestSession>,
   )
   await waitFor(() => expect(latest).not.toBeNull())
   if (opts.memberId) {
@@ -58,6 +62,7 @@ export async function bootWorkspace(
       return latest as Store
     },
     client,
+    sessionApi,
     unmount: view.unmount,
   }
 }

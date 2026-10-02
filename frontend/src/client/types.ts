@@ -205,13 +205,51 @@ export type AgentInput = {
 export type Invitation = {
   id: string
   orgId: string
+  workspaceId: string
   email: string
   role: OrgRole
   invitedBy: string
   expiresAt: string
   acceptedAt: string | null
   acceptedBy: string | null
+  revokedAt: string | null
   createdAt: string
+}
+
+/** Body of POST /v1/workspaces; PATCH takes any subset. */
+export type WorkspaceInput = { name: string; repoUrl?: string | null; defaultBranch?: string }
+export type WorkspacePatch = Partial<WorkspaceInput>
+
+/** A row of GET /v1/workspaces/{id}/invitations. */
+export type PendingInvitation = {
+  id: string
+  email: string
+  role: OrgRole
+  invitedBy: string
+  createdAt: string
+  expiresAt: string
+  expired: boolean
+}
+
+/** A project linked on this device, for Home. */
+export type RecentWorkspace = {
+  workspaceId: string
+  localPath: string
+  displayPath: string
+  lastOpenedAt: string | null
+  missing: boolean
+}
+
+/** A clone picked or cloned on Home: its root, origin, and the session's projects on that repository. */
+export type FolderInfo = { root: string; remoteUrl: string; matches: string[] }
+
+/** Desktop only: this device's clones, for Home. Nothing here reaches the server. */
+export type ProjectPort = {
+  recent(): Promise<RecentWorkspace[]>
+  inspectFolder(path: string): Promise<FolderInfo>
+  cloneTo(url: string, parentDir: string): Promise<FolderInfo>
+  link(workspaceId: string, path: string): Promise<WorkspaceFolder>
+  close(): Promise<void>
 }
 
 export type WorkspaceClient = {
@@ -231,8 +269,16 @@ export type WorkspaceClient = {
   listMembers(orgId: string): Promise<OrgMember[]>
   listAgents(orgId: string): Promise<Agent[]>
   createAgent(orgId: string, input: AgentInput): Promise<Agent>
-  createInvitation(orgId: string, email: string, role: OrgRole): Promise<{ invitation: Invitation; token: string }>
-  acceptInvitation(token: string): Promise<{ org: Org; role: OrgRole }>
+  // Projects (REST, not ops). createWorkspace, updateWorkspace and acceptInvitation refresh
+  // the cached session on the Go side.
+  createWorkspace(input: WorkspaceInput): Promise<SessionWorkspace>
+  updateWorkspace(workspaceId: string, patch: WorkspacePatch): Promise<SessionWorkspace>
+  listWorkspaceMembers(workspaceId: string): Promise<OrgMember[]>
+  createInvitation(workspaceId: string, email: string, role: OrgRole): Promise<{ invitation: Invitation; token: string }>
+  listInvitations(workspaceId: string): Promise<PendingInvitation[]>
+  revokeInvitation(workspaceId: string, invitationId: string): Promise<void>
+  acceptInvitation(token: string): Promise<{ workspace: SessionWorkspace }>
+  projects: ProjectPort
 }
 
 export class ApiError extends Error {

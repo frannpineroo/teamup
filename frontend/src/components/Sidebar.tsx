@@ -1,9 +1,11 @@
 import { terminal } from '../store/terminal'
+import { ProjectSwitcher } from './ProjectSwitcher'
 import { useDomain } from '../store/workspace'
 import { icons, UnreadBadge } from './ui'
 import type { View } from '../types'
 
-const NAV: { id: View; label: string }[] = [
+// Settings is reached from the project switcher, not the nav.
+const NAV: { id: Exclude<View, 'settings'>; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'tasks', label: 'Tasks' },
   { id: 'project', label: 'Project' },
@@ -16,6 +18,7 @@ export function Sidebar() {
 
   return (
     <aside className="sidebar">
+      <ProjectSwitcher />
       <nav className="nav">
         {NAV.map((item) => (
           <button
@@ -79,7 +82,7 @@ export function Sidebar() {
                 const claude = workspace.members.find((m) => m.provider === 'Claude' && m.state === 'working')
                 if (claude) dispatch({ type: 'open-member', id: claude.id })
               } else {
-                toast(`${item.name} stays in this workspace`)
+                toast(`${item.name} stays in this project`)
               }
             }}
           >

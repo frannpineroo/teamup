@@ -39,6 +39,14 @@ type WorkspaceWithRole struct {
 	Role domain.OrgRole `json:"role"`
 }
 
+// NewProject is what CreateProject writes in one transaction.
+type NewProject struct {
+	Org       *domain.Organization // non-nil: created in the same transaction, OwnerID as its owner
+	Workspace domain.Workspace
+	OwnerID   string
+	At        time.Time
+}
+
 type OrgMember struct {
 	User domain.User    `json:"user"`
 	Role domain.OrgRole `json:"role"`
@@ -90,8 +98,13 @@ type Store interface {
 
 	// --- invitations ---------------------------------------------------------------
 	CreateInvitation(ctx context.Context, inv *domain.Invitation) error
+	GetInvitation(ctx context.Context, id string) (*domain.Invitation, error)
 	GetInvitationByTokenHash(ctx context.Context, hash string) (*domain.Invitation, error)
-	GetPendingInvitation(ctx context.Context, orgID, email string) (*domain.Invitation, error)
+	// GetPendingInvitation is the invitation for email to workspaceID that is neither
+	// accepted nor revoked, expired or not.
+	GetPendingInvitation(ctx context.Context, workspaceID, email string) (*domain.Invitation, error)
+	// ListPendingInvitations lists those for workspaceID, newest first.
+	ListPendingInvitations(ctx context.Context, workspaceID string) ([]domain.Invitation, error)
 	UpdateInvitation(ctx context.Context, inv *domain.Invitation) error
 
 	// --- agents ----------------------------------------------------------------------
@@ -109,6 +122,14 @@ type Store interface {
 	PutWorkspaceMembership(ctx context.Context, m *domain.WorkspaceMembership) error
 	GetWorkspaceMembership(ctx context.Context, workspaceID, userID string) (*domain.WorkspaceMembership, error)
 	ListWorkspacesForUser(ctx context.Context, userID string) ([]WorkspaceWithRole, error)
+	// CreateProject creates, in one transaction, p.Org (when non-nil, with p.OwnerID as its
+	// owner), the workspace, p.OwnerID's owner membership and the General channel.
+	CreateProject(ctx context.Context, p NewProject) error
+	// UpdateWorkspace stores name, repo_url, default_branch and updated_at.
+	UpdateWorkspace(ctx context.Context, w *domain.Workspace) error
+	// ListWorkspaceMembers returns the workspace's members with their workspace role,
+	// ordered by user id. ErrNotFound when the workspace does not exist.
+	ListWorkspaceMembers(ctx context.Context, workspaceID string) ([]OrgMember, error)
 
 	// --- workspace reads ------------------------------------------------------------------
 	// Snapshot returns the full readable state for viewerID, with threads (and their

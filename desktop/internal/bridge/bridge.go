@@ -35,6 +35,8 @@ type Bridge struct {
 	// PickFolder opens the system folder dialog; main wires it to Wails. It is a field,
 	// not a method, so it is not bound on window.teamup.
 	PickFolder func() (string, error)
+	// HomeDir is shown as ~ in Recent; empty means os.UserHomeDir.
+	HomeDir string
 
 	// Terminals and CLIs back the embedded terminal. Fields, not methods, so they are not
 	// bound on window.teamup; main uses Terminals to close sessions on quit, and tests
@@ -164,6 +166,7 @@ func (b *Bridge) Snapshot(workspaceID string) (json.RawMessage, error) {
 		return nil, toError(err)
 	}
 	b.setActive(workspaceID)
+	_ = b.store.TouchWorkspace(ctx, workspaceID, time.Now()) // best effort: Recent only orders by it
 	return snap, nil
 }
 
@@ -235,15 +238,6 @@ func (b *Bridge) CreateAgent(orgID, inputJSON string) (json.RawMessage, error) {
 	}
 	b.refreshWorkspaces()
 	return out, nil
-}
-
-func (b *Bridge) CreateInvitation(orgID, email, role string) (json.RawMessage, error) {
-	return b.org(http.MethodPost, "/v1/orgs/"+url.PathEscape(orgID)+"/invitations",
-		map[string]string{"email": email, "role": role})
-}
-
-func (b *Bridge) AcceptInvitation(token string) (json.RawMessage, error) {
-	return b.org(http.MethodPost, "/v1/invitations/accept", map[string]string{"token": token})
 }
 
 func (b *Bridge) org(method, path string, body any) (json.RawMessage, error) {

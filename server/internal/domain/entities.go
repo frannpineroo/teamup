@@ -76,16 +76,18 @@ type OrgMembership struct {
 }
 
 type Invitation struct {
-	ID         string     `json:"id"`
-	OrgID      string     `json:"orgId"`
-	Email      string     `json:"email"`
-	Role       OrgRole    `json:"role"`
-	TokenHash  string     `json:"-"`
-	InvitedBy  string     `json:"invitedBy"`
-	ExpiresAt  time.Time  `json:"expiresAt"`
-	AcceptedAt *time.Time `json:"acceptedAt"`
-	AcceptedBy *string    `json:"acceptedBy"`
-	CreatedAt  time.Time  `json:"createdAt"`
+	ID          string     `json:"id"`
+	OrgID       string     `json:"orgId"`
+	WorkspaceID string     `json:"workspaceId"` // "" only on invitations accepted before migration 00007
+	Email       string     `json:"email"`
+	Role        OrgRole    `json:"role"`
+	TokenHash   string     `json:"-"`
+	InvitedBy   string     `json:"invitedBy"`
+	ExpiresAt   time.Time  `json:"expiresAt"`
+	AcceptedAt  *time.Time `json:"acceptedAt"`
+	AcceptedBy  *string    `json:"acceptedBy"`
+	RevokedAt   *time.Time `json:"revokedAt"`
+	CreatedAt   time.Time  `json:"createdAt"`
 }
 
 type Workspace struct {

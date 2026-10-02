@@ -8,7 +8,7 @@ const COPY: Record<string, string> = {
   destination_exists: 'A folder with that name already exists there and is not empty.',
 }
 
-function explain(err: unknown): string {
+export function explain(err: unknown): string {
   const code = errorCode(err)
   const copy = code ? COPY[code] : undefined
   if (copy) return copy
@@ -46,7 +46,7 @@ export function LinkRepo({ missing, onCancel }: { missing: boolean; onCancel?: (
 
   return (
     <div className="link-repo">
-      <h1>Link this workspace to your local repository</h1>
+      <h1>Link this project to your local repository</h1>
       {missing && <p className="mute">The linked folder is missing.</p>}
       <section>
         <h2>Clone a repository</h2>

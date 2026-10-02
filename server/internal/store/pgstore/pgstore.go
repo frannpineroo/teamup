@@ -421,22 +421,33 @@ func (s *Store) ListOrgsForUser(ctx context.Context, userID string) ([]store.Org
 
 // --- invitations ----------------------------------------------------------------------
 
-const invitationCols = `id, org_id, email, role, token_hash, invited_by, expires_at, accepted_at, accepted_by, created_at`
+const invitationCols = `id, org_id, workspace_id, email, role, token_hash, invited_by, expires_at, accepted_at,
+	accepted_by, revoked_at, created_at`
 
 func scanInvitation(r scanner) (*domain.Invitation, error) {
 	var inv domain.Invitation
-	err := r.Scan(&inv.ID, &inv.OrgID, &inv.Email, &inv.Role, &inv.TokenHash, &inv.InvitedBy,
-		&inv.ExpiresAt, &inv.AcceptedAt, &inv.AcceptedBy, &inv.CreatedAt)
+	var workspaceID *string
+	err := r.Scan(&inv.ID, &inv.OrgID, &workspaceID, &inv.Email, &inv.Role, &inv.TokenHash, &inv.InvitedBy,
+		&inv.ExpiresAt, &inv.AcceptedAt, &inv.AcceptedBy, &inv.RevokedAt, &inv.CreatedAt)
+	inv.WorkspaceID = domain.Deref(workspaceID)
 	return &inv, err
 }
 
 func (s *Store) CreateInvitation(ctx context.Context, inv *domain.Invitation) error {
 	inv.Email = strings.ToLower(inv.Email)
 	_, err := s.pool.Exec(ctx, `insert into invitations (`+invitationCols+`)
-		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-		inv.ID, inv.OrgID, inv.Email, inv.Role, inv.TokenHash, inv.InvitedBy,
-		inv.ExpiresAt, inv.AcceptedAt, inv.AcceptedBy, inv.CreatedAt)
+		values ($1, $2, nullif($3, ''), $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+		inv.ID, inv.OrgID, inv.WorkspaceID, inv.Email, inv.Role, inv.TokenHash, inv.InvitedBy,
+		inv.ExpiresAt, inv.AcceptedAt, inv.AcceptedBy, inv.RevokedAt, inv.CreatedAt)
 	return wrap(err, "create invitation for %q", inv.Email)
+}
+
+func (s *Store) GetInvitation(ctx context.Context, id string) (*domain.Invitation, error) {
+	inv, err := scanInvitation(s.pool.QueryRow(ctx, `select `+invitationCols+` from invitations where id = $1`, id))
+	if err != nil {
+		return nil, wrap(err, "invitation %q", id)
+	}
+	return inv, nil
 }
 
 func (s *Store) GetInvitationByTokenHash(ctx context.Context, hash string) (*domain.Invitation, error) {
@@ -447,20 +458,34 @@ func (s *Store) GetInvitationByTokenHash(ctx context.Context, hash string) (*dom
 	return inv, nil
 }
 
-func (s *Store) GetPendingInvitation(ctx context.Context, orgID, email string) (*domain.Invitation, error) {
+func (s *Store) GetPendingInvitation(ctx context.Context, workspaceID, email string) (*domain.Invitation, error) {
 	inv, err := scanInvitation(s.pool.QueryRow(ctx, `select `+invitationCols+` from invitations
-		where org_id = $1 and email = lower($2) and accepted_at is null`, orgID, email))
+		where workspace_id = $1 and email = lower($2) and accepted_at is null and revoked_at is null`, workspaceID, email))
 	if err != nil {
 		return nil, wrap(err, "pending invitation for %q", email)
 	}
 	return inv, nil
 }
 
+func (s *Store) ListPendingInvitations(ctx context.Context, workspaceID string) ([]domain.Invitation, error) {
+	rows, err := s.pool.Query(ctx, `select `+invitationCols+` from invitations
+		where workspace_id = $1 and accepted_at is null and revoked_at is null
+		order by created_at desc, id desc`, workspaceID)
+	if err != nil {
+		return nil, wrap(err, "list invitations %q", workspaceID)
+	}
+	out, err := collect(rows, scanInvitation)
+	if out == nil {
+		out = []domain.Invitation{}
+	}
+	return out, wrap(err, "list invitations %q", workspaceID)
+}
+
 func (s *Store) UpdateInvitation(ctx context.Context, inv *domain.Invitation) error {
 	inv.Email = strings.ToLower(inv.Email)
 	tag, err := s.pool.Exec(ctx, `update invitations set email = $2, role = $3, token_hash = $4,
-		expires_at = $5, accepted_at = $6, accepted_by = $7 where id = $1`,
-		inv.ID, inv.Email, inv.Role, inv.TokenHash, inv.ExpiresAt, inv.AcceptedAt, inv.AcceptedBy)
+		expires_at = $5, accepted_at = $6, accepted_by = $7, revoked_at = $8 where id = $1`,
+		inv.ID, inv.Email, inv.Role, inv.TokenHash, inv.ExpiresAt, inv.AcceptedAt, inv.AcceptedBy, inv.RevokedAt)
 	return affected(tag, err, "update invitation %q", inv.ID)
 }
 
@@ -541,6 +566,58 @@ func (s *Store) CreateWorkspace(ctx context.Context, w *domain.Workspace) error 
 	_, err := s.pool.Exec(ctx, `insert into workspaces (`+workspaceCols+`) values ($1, $2, $3, $4, $5, $6, $7)`,
 		w.ID, w.OrgID, w.Name, w.RepoURL, w.DefaultBranch, w.CreatedAt, w.UpdatedAt)
 	return wrap(err, "create workspace %q", w.ID)
+}
+
+func (s *Store) CreateProject(ctx context.Context, p store.NewProject) error {
+	w := p.Workspace
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if o := p.Org; o != nil {
+			if _, err := tx.Exec(ctx, `insert into organizations (`+orgCols+`) values ($1, $2, $3, $4, $5, $6)`,
+				o.ID, o.Name, o.Slug, o.LicenseKind, o.CreatedAt, o.UpdatedAt); err != nil {
+				return wrap(err, "create project: org %q", o.Slug)
+			}
+			if _, err := tx.Exec(ctx, `insert into org_memberships (org_id, user_id, role, created_at) values ($1, $2, 'owner', $3)`,
+				o.ID, p.OwnerID, p.At); err != nil {
+				return wrap(err, "create project: org owner")
+			}
+		}
+		if _, err := tx.Exec(ctx, `insert into workspaces (`+workspaceCols+`) values ($1, $2, $3, $4, $5, $6, $7)`,
+			w.ID, w.OrgID, w.Name, w.RepoURL, w.DefaultBranch, w.CreatedAt, w.UpdatedAt); err != nil {
+			return wrap(err, "create project %q", w.ID)
+		}
+		if _, err := tx.Exec(ctx, `insert into workspace_memberships (workspace_id, user_id, role, created_at) values ($1, $2, 'owner', $3)`,
+			w.ID, p.OwnerID, p.At); err != nil {
+			return wrap(err, "create project: owner")
+		}
+		_, err := tx.Exec(ctx, `insert into threads (`+threadCols+`) values ($1, $2, 'project', null, 'General', 'team', $3, $4, $4)`,
+			domain.GeneralThreadID(w.ID), w.ID, p.OwnerID, p.At)
+		return wrap(err, "create project: general")
+	})
+}
+
+func (s *Store) UpdateWorkspace(ctx context.Context, w *domain.Workspace) error {
+	tag, err := s.pool.Exec(ctx, `update workspaces set name = $2, repo_url = $3, default_branch = $4, updated_at = $5
+		where id = $1`, w.ID, w.Name, w.RepoURL, w.DefaultBranch, w.UpdatedAt)
+	return affected(tag, err, "update workspace %q", w.ID)
+}
+
+func (s *Store) ListWorkspaceMembers(ctx context.Context, workspaceID string) ([]store.OrgMember, error) {
+	if _, err := s.GetWorkspace(ctx, workspaceID); err != nil {
+		return nil, err
+	}
+	rows, err := s.pool.Query(ctx, `select `+prefixed("u", userCols)+`, m.role
+		from workspace_memberships m join users u on u.id = m.user_id
+		where m.workspace_id = $1 order by u.id`, workspaceID)
+	if err != nil {
+		return nil, wrap(err, "list workspace members %q", workspaceID)
+	}
+	out, err := collect(rows, func(r scanner) (*store.OrgMember, error) {
+		var m store.OrgMember
+		u := &m.User
+		err := r.Scan(&u.ID, &u.Email, &u.Name, &u.Initials, &u.Title, &u.AvatarURL, &u.CreatedAt, &u.UpdatedAt, &m.Role)
+		return &m, err
+	})
+	return out, wrap(err, "list workspace members %q", workspaceID)
 }
 
 func (s *Store) GetWorkspace(ctx context.Context, id string) (*domain.Workspace, error) {

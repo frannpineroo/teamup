@@ -8,8 +8,8 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
-	"io"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -72,8 +72,10 @@ type Server struct {
 	presence      chan json.RawMessage
 	typing        chan json.RawMessage
 
-	// org REST calls, recorded as "METHOD path body"
+	// org and project REST calls, recorded as "METHOD path body"
 	orgCalls []string
+	// workspaces is what GET /v1/me lists
+	workspaces []map[string]any
 }
 
 // New starts a fake server that is closed when the test ends.
@@ -87,6 +89,8 @@ func New(t *testing.T) *Server {
 		streams:  map[*stream]struct{}{},
 		presence: make(chan json.RawMessage, 256),
 		typing:   make(chan json.RawMessage, 256),
+		workspaces: []map[string]any{{"id": "ws", "orgId": "org", "name": "Workspace",
+			"repoUrl": "https://example.test/repo", "defaultBranch": "main", "role": "owner"}},
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/auth/{provider}/start", s.handleStart)
@@ -99,8 +103,13 @@ func New(t *testing.T) *Server {
 	mux.HandleFunc("GET /v1/orgs/{orgId}/members", s.authorized(s.handleOrg))
 	mux.HandleFunc("GET /v1/orgs/{orgId}/agents", s.authorized(s.handleOrg))
 	mux.HandleFunc("POST /v1/orgs/{orgId}/agents", s.authorized(s.handleOrg))
-	mux.HandleFunc("POST /v1/orgs/{orgId}/invitations", s.authorized(s.handleOrg))
 	mux.HandleFunc("POST /v1/invitations/accept", s.authorized(s.handleOrg))
+	mux.HandleFunc("POST /v1/workspaces", s.authorized(s.handleOrg))
+	mux.HandleFunc("PATCH /v1/workspaces/{id}", s.authorized(s.handleOrg))
+	mux.HandleFunc("GET /v1/workspaces/{id}/members", s.authorized(s.handleOrg))
+	mux.HandleFunc("POST /v1/workspaces/{id}/invitations", s.authorized(s.handleOrg))
+	mux.HandleFunc("GET /v1/workspaces/{id}/invitations", s.authorized(s.handleOrg))
+	mux.HandleFunc("DELETE /v1/workspaces/{id}/invitations/{invitationId}", s.authorized(s.handleOrg))
 	s.Server = httptest.NewServer(mux)
 	t.Cleanup(s.Close)
 	return s
@@ -235,8 +244,12 @@ func (s *Server) handleOrg(w http.ResponseWriter, r *http.Request) {
 	s.orgCalls = append(s.orgCalls, r.Method+" "+r.URL.Path+" "+strings.TrimSpace(string(body)))
 	s.mu.Unlock()
 	status := http.StatusOK
-	if r.Method == http.MethodPost {
+	switch r.Method {
+	case http.MethodPost:
 		status = http.StatusCreated
+	case http.MethodDelete:
+		w.WriteHeader(http.StatusNoContent)
+		return
 	}
 	writeJSON(w, status, map[string]any{"ok": true, "path": r.URL.Path})
 }
@@ -328,12 +341,21 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// SetWorkspaces replaces the workspaces GET /v1/me lists.
+func (s *Server) SetWorkspaces(ws ...map[string]any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.workspaces = ws
+}
+
 func (s *Server) handleMe(w http.ResponseWriter, _ *http.Request) {
+	s.mu.Lock()
+	workspaces := append([]map[string]any(nil), s.workspaces...)
+	s.mu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"user": s.user(),
-		"orgs": []any{map[string]any{"id": "org", "name": "Org", "slug": "org", "licenseKind": "standard", "role": "owner"}},
-		"workspaces": []any{map[string]any{"id": "ws", "orgId": "org", "name": "Workspace",
-			"repoUrl": "https://example.test/repo", "defaultBranch": "main", "role": "owner"}},
+		"user":       s.user(),
+		"orgs":       []any{map[string]any{"id": "org", "name": "Org", "slug": "org", "licenseKind": "standard", "role": "owner"}},
+		"workspaces": workspaces,
 	})
 }
 

@@ -11,6 +11,7 @@ import { useDomain, useUi } from './store/workspace'
 import { Activity } from './views/Activity'
 import { Overview } from './views/Overview'
 import { Project } from './views/Project'
+import { Settings } from './views/Settings'
 import { Tasks } from './views/Tasks'
 import { Team } from './views/Team'
 
@@ -32,6 +33,7 @@ const MemoTasks = memo(Tasks)
 const MemoProject = memo(Project)
 const MemoTeam = memo(Team)
 const MemoActivity = memo(Activity)
+const MemoSettings = memo(Settings)
 const MemoOverlays = memo(Overlays)
 const MemoTerminalPanel = memo(TerminalPanel)
 
@@ -134,6 +136,7 @@ export default function App() {
             {view === 'project' && <MemoProject />}
             {view === 'team' && <MemoTeam />}
             {view === 'activity' && <MemoActivity />}
+            {view === 'settings' && <MemoSettings />}
           </main>
           <MemoTerminalPanel />
         </div>
@@ -149,5 +152,6 @@ function label(view: string) {
   if (view === 'project') return 'Project'
   if (view === 'team') return 'Team'
   if (view === 'activity') return 'Activity'
+  if (view === 'settings') return 'Settings'
   return 'Overview'
 }

@@ -91,14 +91,15 @@ func assertCode(t *testing.T, err error, code string) {
 }
 
 func TestMethodSetMatchesBridgeApi(t *testing.T) {
-	want := []string{"AcceptInvitation", "AgentCLIs", "CloneWorkspace", "CreateAgent", "CreateInvitation",
+	want := []string{"AcceptInvitation", "AgentCLIs", "CloneTo", "CloneWorkspace", "CloseWorkspace", "CreateAgent",
+		"CreateInvitation", "CreateWorkspace",
 		"GitAllBranches", "GitBranches", "GitCheckout", "GitCommit", "GitCreateBranch", "GitDiff", "GitFetch",
 		"GitFile", "GitHead", "GitPull", "GitPush", "GitStatus", "GitSync", "GitTree",
-		"ListAgents", "ListMembers",
-		"Mutate", "OpenWorkspace", "PickWorkspaceFolder", "PublishPresence", "Resume",
+		"InspectFolder", "LinkWorkspace", "ListAgents", "ListInvitations", "ListMembers", "ListWorkspaceMembers",
+		"Mutate", "OpenWorkspace", "PickWorkspaceFolder", "PublishPresence", "RecentWorkspaces", "Resume", "RevokeInvitation",
 		"Session", "SignIn", "SignOut", "Snapshot",
 		"TerminalClose", "TerminalList", "TerminalOpen", "TerminalResize", "TerminalSupported", "TerminalWrite",
-		"Typing", "WorkspaceFolder"}
+		"Typing", "UpdateWorkspace", "WorkspaceFolder"}
 	var got []string
 	ty := reflect.TypeOf(&bridge.Bridge{})
 	for i := 0; i < ty.NumMethod(); i++ {
@@ -250,18 +251,10 @@ func TestOrgCallsReachTheServer(t *testing.T) {
 	if _, err := b.CreateAgent("org-1", `{"name":"Rev","initials":"R","provider":"Claude","model":"Opus"}`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.CreateInvitation("org-1", "a@example.test", "member"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := b.AcceptInvitation("tok-1"); err != nil {
-		t.Fatal(err)
-	}
 	want := []string{
 		`GET /v1/orgs/org-1/members `,
 		`GET /v1/orgs/org-1/agents `,
 		`POST /v1/orgs/org-1/agents {"initials":"R","model":"Opus","name":"Rev","provider":"Claude"}`,
-		`POST /v1/orgs/org-1/invitations {"email":"a@example.test","role":"member"}`,
-		`POST /v1/invitations/accept {"token":"tok-1"}`,
 	}
 	if got := srv.OrgCalls(); !slices.Equal(got, want) {
 		t.Fatalf("calls = %q", got)

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { client } from '../client'
-import { ApiError, type OrgMember } from '../client/types'
+import type { OrgMember } from '../client/types'
 import type { OrgRole } from '../domain/types'
 import { isOnline } from '../lib/privacy'
 import { displayName, memberCaption } from '../lib/names'
@@ -11,10 +11,9 @@ import { ChannelList, ChannelPanel } from './Channels'
 import { Conversation } from './Conversation'
 
 export function Team() {
-  const { workspace, index, memberId, channelId, channels, openChannel, unread, openMember, openTask, openFile, dispatch, orgId, orgRole, toast, chats, currentUserId } =
+  const { workspace, index, memberId, channelId, channels, openChannel, unread, openMember, openTask, openFile, dispatch, orgId, chats, currentUserId } =
     useWorkspace()
   const channel = channels.find((c) => c.id === channelId)
-  const canAdmin = orgRole === 'owner' || orgRole === 'admin'
   const [roles, setRoles] = useState<Record<string, OrgRole>>({})
   useEffect(() => {
     let cancelled = false
@@ -103,7 +102,6 @@ export function Team() {
         ))}
         {agents.length === 0 && <div className="empty">No agents yet.</div>}
 
-        {canAdmin && <InviteForm orgId={orgId} onError={toast} />}
       </nav>
 
       {channel && <ChannelPanel channel={channel} />}
@@ -198,57 +196,6 @@ export function Team() {
         </div>
       )}
     </div>
-  )
-}
-
-function errorText(err: unknown): string {
-  return err instanceof ApiError || err instanceof Error ? err.message : 'That did not go through'
-}
-
-function InviteForm({ orgId, onError }: { orgId: string; onError: (text: string) => void }) {
-  const [email, setEmail] = useState('')
-  const [role, setRole] = useState<OrgRole>('member')
-  const [token, setToken] = useState<string | null>(null)
-
-  async function submit(e: FormEvent) {
-    e.preventDefault()
-    if (!email.trim()) return
-    try {
-      const created = await client.createInvitation(orgId, email.trim(), role)
-      setToken(created.token)
-      setEmail('')
-    } catch (err) {
-      onError(errorText(err))
-    }
-  }
-
-  return (
-    <form className="admin-form" onSubmit={submit}>
-      <h2>Invite</h2>
-      <label>
-        Email
-        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-      </label>
-      <label>
-        Role
-        <select value={role} onChange={(e) => setRole(e.target.value as OrgRole)}>
-          <option value="member">member</option>
-          <option value="admin">admin</option>
-        </select>
-      </label>
-      <button className="btn" type="submit">
-        Create invitation
-      </button>
-      {token && (
-        <div className="invite-token">
-          <code>{token}</code>
-          <button className="btn" type="button" onClick={() => void navigator.clipboard?.writeText(token)}>
-            Copy
-          </button>
-          <p className="mute">Share this token; it is shown only once.</p>
-        </div>
-      )}
-    </form>
   )
 }
 
