@@ -46,14 +46,16 @@ Al terminar:
 - las terminales se listan en el sidebar o en tabs arriba, según la preferencia de
   Settings → Personalization;
 - una terminal se puede renombrar; cerrada o terminada, sale de la lista;
-- sin terminales, la vista Terminal muestra una pantalla de inicio estilo VS Code;
+- sin terminales se ve Inicio (la pantalla estilo VS Code que hoy es Home): con sidebar dentro
+  de un proyecto, sin sidebar cuando no hay proyecto abierto;
+- abrir un proyecto lleva a la vista Terminal (Inicio si no hay terminales);
 - Settings es de la app: Personalization y Account, más las secciones del proyecto actual;
 - se puede cerrar sesión desde Settings → Account.
 
 ## Alcance
 
 Entra: tokens y tipografía, riel y panel izquierdo, titlebar, vista Terminal (dos modos,
-renombrar, inicio, menú `+`, Ctrl+`), terminal a pantalla completa en Home, Settings de la app
+renombrar, Inicio, menú `+`, Ctrl+`), Home convertido en Inicio, Settings de la app
 (nav interna, Personalization, Account, reacomodo de las secciones del proyecto).
 
 No entra: el contenido del panel derecho (explorer, R3), árbol de tareas en el sidebar y board
@@ -154,7 +156,7 @@ cuando no hay preferencia guardada.
   this", Retry del error y elegir una terminal en el sidebar. El store de terminal avisa
   ("reveal") y el shell cambia la vista; el store no importa el workspace.
 - Ctrl+`: desde otra vista va a `terminal`; desde `terminal` vuelve a la vista anterior (si no
-  hay, a Overview).
+  hay, a Overview). Sin proyecto no hace nada.
 - El error de apertura (`error` del store) se muestra arriba de la terminal con Retry y
   cerrar, como hoy.
 
@@ -185,40 +187,43 @@ cuando no hay preferencia guardada.
 
 ### Nombre
 
-- Nombre inicial: el del CLI (`claude`, `shell`, …); las de "Work on this", `claude · #12`
-  (CLI y `seq` de la tarea).
+- Nombre inicial: el del CLI (`claude`, `shell`, …). Las que abre "Work on this" llevan el
+  título de la tarea.
 - Renombrar: Enter guarda, Escape cancela, vacío vuelve al nombre anterior. Solo local, no
   sobrevive al reinicio (las terminales tampoco).
 
-### Cerrar y terminar
+### Cerrar
 
 - Close sobre una terminal que corre pide confirmación (como hoy); si ya no corre, cierra
   directo. Cerrada, sale de la lista.
-- Cuando el proceso termina solo, la tab sale de la lista sin ningún aviso, como una pestaña
-  del navegador. Si era la activa, pasa a ser activa la anterior en la lista; si no queda
-  ninguna, se ve la pantalla de inicio.
-- Las reglas de "Work on this" que buscan la tab viva de una tarea siguen igual (ya no hay
-  tabs terminadas en la lista).
+- Si el programa que corre adentro termina (escribir `exit` en el shell, salir del CLI), la
+  tab se cierra sola y sale de la lista, sin aviso, como una pestaña del navegador o una
+  terminal de VS Code. Si era la activa, pasa a ser activa la anterior; si no queda ninguna,
+  se ve Inicio.
+- Terminales y tareas son independientes: que una tarea cambie de estado o se complete no
+  cierra ni toca ninguna terminal. "Work on this" solo usa la tarea para abrir la terminal
+  (prompt y nombre) y para encontrar la que sigue abierta, como hoy.
 
-### Pantalla de inicio
+### Inicio
 
-Sin terminales, la vista Terminal muestra una página estilo VS Code (como Home):
+Inicio es la pantalla estilo VS Code que hoy es Home, y es la misma en dos lugares:
 
-- Título "Terminal" y una línea de descripción.
+- **Dentro de un proyecto**: la vista Terminal sin ninguna terminal abierta muestra Inicio,
+  con el riel y el panel izquierdo al costado.
+- **Sin proyecto** (después de iniciar sesión, o al cerrar el proyecto): Inicio ocupa toda la
+  ventana, sin sidebar.
+
+Contenido, igual en los dos casos:
+
 - Columna **Start**: una entrada por CLI instalado ("New Claude terminal"), "New shell", los no
-  instalados con "Not installed · opens the install command", y "Detect again".
-- Columna **Shortcuts**: Ctrl+` (mostrar u ocultar la terminal), ⌘K (paleta).
-- Si la terminal no está disponible (Windows), la página dice "The terminal is not available on
-  Windows yet" y no ofrece entradas.
+  instalados con "Not installed · opens the install command", "Detect again", y las acciones
+  de proyecto que Home ya tiene (abrir carpeta, clonar, unirse con invitación).
+- Columna **Recent**: los proyectos recientes, como hoy.
+- Si la terminal no está disponible (Windows), no se muestran las entradas de terminal.
 
-### Home
-
-Home es la pantalla que aparece después de iniciar sesión, antes de elegir un proyecto (fase
-10). No tiene sidebar. "Open terminal" muestra la terminal a pantalla completa sobre Home, en
-modo tabs (sin importar la preferencia), sin ningún botón extra. Cerrar la última tab (o que
-termine su proceso) vuelve a Home, como cerrar la última pestaña del navegador. Ctrl+`
-alterna entre Home y la terminal mientras haya tabs. Abrir un proyecto desde Home cierra las
-terminales de Home, como hoy (`closeAll`).
+Sin proyecto no hay sidebar, así que las terminales que se abren desde Inicio se listan en la
+barra de tabs (sin importar la preferencia). Cerrar la última vuelve a Inicio. Abrir un
+proyecto cierra esas terminales, como hoy (`closeAll`).
 
 ## Settings de la app
 
@@ -266,7 +271,7 @@ lectura.
 - Cambiar de modo con terminales abiertas: no se reinicia ninguna; solo cambia dónde se
   listan.
 - Abrir una terminal desde la paleta estando en Settings: va a la vista Terminal.
-- Una terminal termina mientras la vista es otra: sale de la lista; no hay aviso.
+- El programa de una terminal termina mientras la vista es otra: sale de la lista.
 - Cambiar de proyecto o perder el acceso: las terminales se cierran como hoy.
 - Nombres largos de terminal: se truncan con `…` en filas y tabs; el nombre completo va en
   `title`.
@@ -288,20 +293,21 @@ por defecto. Preferencias del dispositivo para las secciones y el panel.
 ### Tarea 3. Store de terminal
 
 Quitar modos, altura y `terminalPref`. Sumar nombre editable, nombre inicial con la tarea,
-salida que quita la tab sin aviso, "reveal" al abrir o elegir, preferencia de modo
+salida del programa que quita la tab, "reveal" al abrir o elegir, preferencia de modo
 (`sidebar | tabs`) en el dispositivo. Tests del store.
 
 ### Tarea 4. Vista Terminal
 
 `View` `'terminal'`, xterm siempre montadas, modo sidebar (sección Terminals con filas y
-`•••`), modo tabs, menú `+` en portal, renombrar, confirmación al cerrar, salida sin aviso,
-pantalla de inicio, Ctrl+` con vista anterior, breadcrumb. Quitar `TerminalPanel`. Tests,
+`•••`), modo tabs, menú `+` en portal, renombrar, confirmación al cerrar,
+Inicio (componente único, con el contenido de Home más las entradas de terminal) dentro del
+proyecto, abrir un proyecto lleva a la vista Terminal, Ctrl+` con vista anterior, breadcrumb. Quitar `TerminalPanel`. Tests,
 incluido uno que abre una terminal desde el `+` (el bug actual).
 
-### Tarea 5. Terminal en Home
+### Tarea 5. Inicio sin proyecto
 
-Terminal a pantalla completa en modo tabs, sin botones extra; cerrar la última tab vuelve a
-Home; Ctrl+`. Sin `TerminalPanel`. Tests.
+Home pasa a ser Inicio sin sidebar; las terminales abiertas ahí se ven a pantalla completa
+con la barra de tabs; cerrar la última vuelve a Inicio. Sin `TerminalPanel`. Tests.
 
 ### Tarea 6. Settings de la app
 
@@ -327,13 +333,14 @@ Frontend (vitest):
   paleta; secciones colapsan y recuerdan su estado; colapsar el panel; panel derecho cerrado
   sin preferencia; titlebar sin usuario.
 - Store de terminal: abrir revela la vista; renombrar (Enter, Escape, vacío); salida quita la
-  tab sin aviso y elige la activa siguiente; preferencia de modo con y sin
+  tab y elige la activa siguiente; preferencia de modo con y sin
   `localStorage`.
 - Vista Terminal: modo sidebar y modo tabs listan las mismas terminales; el `+` abre el menú
-  visible y elegir abre la terminal; cerrar con y sin confirmación; pantalla de inicio sin
-  terminales y en Windows; Ctrl+` va y vuelve; cambiar de vista no desmonta las xterm.
-- Home: "Open terminal" muestra la terminal en modo tabs; cerrar la última tab vuelve a Home;
-  Ctrl+` alterna sin cerrarlas.
+  visible y elegir abre la terminal; cerrar con y sin confirmación; Inicio sin terminales
+  (con sidebar) y en Windows; nombre de la tarea en "Work on this"; completar una tarea no
+  cierra su terminal; abrir un proyecto lleva a la vista Terminal; Ctrl+` va y vuelve; cambiar de vista no desmonta las xterm.
+- Inicio sin proyecto: sin sidebar; abrir una terminal la muestra con la barra de tabs;
+  cerrar la última vuelve a Inicio; abrir un proyecto cierra esas terminales.
 - Settings: nav interna, abre en Personalization, cambiar el modo se refleja en el sidebar,
   Log out con y sin terminales corriendo, las secciones del proyecto mantienen los tests de
   la 10b.
@@ -348,6 +355,6 @@ Manual: relanzar el desktop y recorrer las vistas con la paleta nueva, abrir ter
   vista Terminal a pantalla completa con el sidebar.
 - El `+` abre terminales, en los dos modos, y el modo se cambia desde Personalization.
 - Las terminales se renombran y salen de la lista al cerrarse o terminar, sin aviso.
-- Sin terminales se ve la pantalla de inicio.
+- Sin terminales se ve Inicio: con sidebar en un proyecto, sin sidebar sin proyecto.
 - Settings tiene Personalization, Account (con Log out) y las secciones del proyecto.
 - `npm test`, `tsc -b` y `npm run lint` pasan; el desktop relanzado muestra el diseño nuevo.
