@@ -36,6 +36,10 @@ var migrations = [][]string{
 		// shared/entities.md push_cursor: newest reflog entry read per remote ref.
 		`create table push_cursor (workspace_id text not null, ref text not null, last_sha text not null, last_at text not null, primary key (workspace_id, ref))`,
 	},
+	{
+		// shared/entities.md device_workspaces.last_opened_at: orders Recent on Home.
+		`alter table device_workspaces add column last_opened_at text`,
+	},
 }
 
 type SQLite struct {
@@ -411,6 +415,47 @@ func (s *SQLite) SetWorkspaceFolder(ctx context.Context, workspaceID, path strin
 		return err
 	}
 	return tx.Commit()
+}
+
+func (s *SQLite) TouchWorkspace(ctx context.Context, workspaceID string, at time.Time) error {
+	device, err := s.Device(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx,
+		`update device_workspaces set last_opened_at = ? where device_id = ? and workspace_id = ?`,
+		at.UTC().Format(time.RFC3339), device.ID, workspaceID)
+	return err
+}
+
+func (s *SQLite) RecentFolders(ctx context.Context) ([]RecentFolder, error) {
+	device, err := s.Device(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `select workspace_id, local_path, last_opened_at from device_workspaces
+		where device_id = ? order by last_opened_at is null, last_opened_at desc, workspace_id`, device.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []RecentFolder
+	for rows.Next() {
+		var f RecentFolder
+		var at sql.NullString
+		if err := rows.Scan(&f.WorkspaceID, &f.LocalPath, &at); err != nil {
+			return nil, err
+		}
+		if at.Valid {
+			t, err := time.Parse(time.RFC3339, at.String)
+			if err != nil {
+				return nil, err
+			}
+			f.LastOpenedAt = &t
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
 }
 
 func (s *SQLite) PushCursors(ctx context.Context, workspaceID string) (map[string]PushCursor, error) {

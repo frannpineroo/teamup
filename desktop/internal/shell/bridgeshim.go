@@ -14,7 +14,9 @@ var Methods = []string{"Session", "SignIn", "SignOut", "Snapshot", "Mutate", "Pu
 	"OpenWorkspace", "PickWorkspaceFolder", "WorkspaceFolder", "CloneWorkspace", "ListMembers", "ListAgents", "CreateAgent",
 	"CreateInvitation", "AcceptInvitation",
 	"TerminalSupported", "AgentCLIs", "TerminalOpen", "TerminalWrite", "TerminalResize", "TerminalClose", "TerminalList",
-	"GitSync", "GitFetch", "GitAllBranches", "GitCheckout", "GitCreateBranch", "GitPull", "GitCommit", "GitPush"}
+	"GitSync", "GitFetch", "GitAllBranches", "GitCheckout", "GitCreateBranch", "GitPull", "GitCommit", "GitPush",
+	"CreateWorkspace", "UpdateWorkspace", "ListWorkspaceMembers", "ListInvitations", "RevokeInvitation",
+	"RecentWorkspaces", "InspectFolder", "CloneTo", "LinkWorkspace", "CloseWorkspace"}
 
 // bridgeJS defines what frontend/src/client/bridgeClient.ts expects to find: window.teamup
 // with one function per bound Go method, and window.wails.Events. Wails itself only

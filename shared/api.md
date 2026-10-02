@@ -374,9 +374,32 @@ interface WorkspaceClient {
   listMembers(orgId: string): Promise<{ user: User; role: OrgRole }[]>
   listAgents(orgId: string): Promise<Agent[]>
   createAgent(orgId: string, input: AgentInput): Promise<Agent>
-  createInvitation(orgId: string, email: string, role: OrgRole): Promise<{ invitation: Invitation; token: string }>
-  acceptInvitation(token: string): Promise<{ org: Org; role: OrgRole }>
+  // projects: REST calls on /v1/workspaces, not ops
+  createWorkspace(input: WorkspaceInput): Promise<SessionWorkspace>
+  updateWorkspace(workspaceId: string, patch: Partial<WorkspaceInput>): Promise<SessionWorkspace>
+  listWorkspaceMembers(workspaceId: string): Promise<{ user: User; role: OrgRole }[]>
+  createInvitation(workspaceId: string, email: string, role: OrgRole): Promise<{ invitation: Invitation; token: string }>
+  listInvitations(workspaceId: string): Promise<PendingInvitation[]>
+  revokeInvitation(workspaceId: string, invitationId: string): Promise<void>
+  acceptInvitation(token: string): Promise<{ workspace: SessionWorkspace }>
+  projects: ProjectPort
 }
+
+type WorkspaceInput = { name: string; repoUrl?: string | null; defaultBranch?: string }
+
+// Desktop only: this device's clones, for Home. Nothing here reaches the server.
+interface ProjectPort {
+  recent(): Promise<{ workspaceId: string; localPath: string; displayPath: string;
+                      lastOpenedAt: string | null; missing: boolean }[]> // device_workspaces, most recent first
+  inspectFolder(path: string): Promise<FolderInfo>  // root and origin of the clone that contains path
+  cloneTo(url: string, parentDir: string): Promise<FolderInfo> // clone without an open project
+  link(workspaceId: string, path: string): Promise<WorkspaceFolder> // that project, open or not
+  close(): Promise<void>                            // no open project: git calls answer not_linked
+}
+
+// matches: ids of the session's workspaces whose repoUrl is the same repository as origin,
+// compared as lowercase host/path (ssh, https and scp-like spellings are equal).
+type FolderInfo = { root: string; remoteUrl: string; matches: string[] }
 ```
 
 Git is desktop only: the desktop reads the device's own clone.
@@ -469,9 +492,10 @@ If the file cannot be written the CLI starts without a prompt and the tab says s
 starting with `-` is stored with a leading space, so it never reads as an option. Files left
 by a quit or a crash are deleted when the app starts and when it shuts down.
 
-The org calls map one to one to `GET /v1/orgs/{orgId}/members`, `GET`/`POST
-/v1/orgs/{orgId}/agents`, `POST /v1/orgs/{orgId}/invitations` and `POST
-/v1/invitations/accept`. Agents are not op-driven, so after `createAgent` the client
+The org calls map one to one to `GET /v1/orgs/{orgId}/members` and `GET`/`POST
+/v1/orgs/{orgId}/agents`. Project calls map to the `/v1/workspaces` routes and `POST
+/v1/invitations/accept`; createWorkspace, updateWorkspace and acceptInvitation refresh the
+cached `/v1/me`. Agents are not op-driven, so after `createAgent` the client
 refetches the snapshot; in the desktop the bridge does it and emits `teamup:status` with
 `resync: true`.
 
