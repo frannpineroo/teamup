@@ -182,3 +182,21 @@ func TestRemoveMemberLeavesGroupsWithHandOver(t *testing.T) {
 		t.Fatalf("membership: %v", err)
 	}
 }
+
+func TestTransferAndDeleteOnlyOnGroups(t *testing.T) {
+	st := seeded(t)
+	addMember(t, st, "user-2")
+	apply(t, st, owner, op("op-t", domain.OpThreadCreate, "task-thread", `{"kind":"task","subjectId":"task-9","visibility":"team","participantIds":["user-2"]}`))
+	if err := applyAs(st, owner, op("op-1", domain.OpThreadDelete, "task-thread", `{}`)); !errors.Is(err, ops.ErrInvalid) {
+		t.Fatalf("delete a task thread: %v", err)
+	}
+	if err := applyAs(st, owner, op("op-2", domain.OpThreadTransfer, "task-thread", `{"actorId":"user-2"}`)); !errors.Is(err, ops.ErrInvalid) {
+		t.Fatalf("transfer a task thread: %v", err)
+	}
+	// Leaving a task thread just leaves it: no hand-over, no deletion.
+	apply(t, st, "user-2", op("op-3", domain.OpThreadParticipantRemove, "task-thread", `{"actorId":"user-2"}`))
+	applied, _ := apply(t, st, owner, op("op-4", domain.OpThreadParticipantRemove, "task-thread", `{"actorId":"`+owner+`"}`))
+	if p := payloadOf[removed](t, applied[0]); p.Deleted || p.NewOwnerID != "" || !threadExists(t, st, "task-thread") {
+		t.Fatalf("leaving a task thread: payload %+v, exists %v", p, threadExists(t, st, "task-thread"))
+	}
+}

@@ -78,3 +78,21 @@ describe('SessionProvider', () => {
     await waitFor(() => expect(s.api.session.workspaces).toHaveLength(0))
   })
 })
+
+describe('closing a project that is gone', () => {
+  beforeEach(() => {
+    client = installFakeClient()
+    client.sessionValue = session()
+  })
+
+  it('closeProject goes home without asking, even with live terminals', async () => {
+    const s = await mount()
+    act(() => s.api.openProject('ws-1'))
+    await act(() => s.terminal.openTab('shell'))
+    act(() => s.api.closeProject())
+    expect(screen.queryByRole('dialog', { name: 'Close terminals' })).toBeNull()
+    expect(screen.getByTestId('screen').textContent).toBe('home')
+    expect(s.api.notice).toBeNull()
+    expect(s.terminal.getState().tabs).toHaveLength(0)
+  })
+})

@@ -1,6 +1,7 @@
 package syncsvc_test
 
 import (
+	"net/http"
 	"testing"
 	"time"
 
@@ -167,4 +168,14 @@ func TestRevokedFrameStopsReconnecting(t *testing.T) {
 	if rec.sleepCount() != sleeps {
 		t.Fatalf("backed off to reconnect after revoke: %d sleeps, had %d", rec.sleepCount(), sleeps)
 	}
+}
+
+func TestStreamRefusedWithForbiddenIsRevoked(t *testing.T) {
+	srv, w, rec, _ := setup(t)
+	srv.RefuseStreams(http.StatusForbidden)
+	must(t, w.Resume(ctx, 0))
+	rec.waitFor(t, "revoked status", func(e event) bool {
+		s, ok := e.data.(syncsvc.Status)
+		return ok && s.Revoked
+	})
 }

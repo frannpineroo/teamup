@@ -2,7 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ConnectionStatus, SubscriptionHandlers } from '../client/types'
 import { bootWorkspace, freshClient, Probe, type Store } from '../test/boot'
-import { at, serverOp, snapshotDTO, task, user } from '../test/builders'
+import { at, serverOp, session, snapshotDTO, task, user } from '../test/builders'
 import type { FakeClient } from '../test/fakeClient'
 
 vi.mock('../client', async () => (await import('../test/fakeClient')).clientMockFactory())
@@ -679,5 +679,15 @@ describe('access ending while the project is open', () => {
     }
     act(() => client.handlers!.onResync())
     await waitFor(() => expect(onLost).toHaveBeenCalledTimes(2))
+  })
+})
+
+describe('role changes while the project is open', () => {
+  it('a resync re-reads the project role', async () => {
+    const booted = await bootWorkspace({}, undefined, { role: 'admin' })
+    expect(booted.store.workspaceRole).toBe('admin')
+    booted.client.sessionValue = session('user-1', 'member')
+    act(() => booted.client.handlers!.onResync())
+    await waitFor(() => expect(booted.store.workspaceRole).toBe('member'))
   })
 })

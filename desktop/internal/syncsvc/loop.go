@@ -220,6 +220,10 @@ func (w *Workspace) dial(ctx context.Context) (*conn, error) {
 		if resp != nil && resp.StatusCode == http.StatusUnauthorized {
 			w.cfg.API.Invalidate()
 		}
+		// No longer a member, or the workspace is gone: access ended while we were away.
+		if resp != nil && (resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusNotFound) {
+			return nil, errRevoked
+		}
 		return nil, fmt.Errorf("syncsvc: dial stream: %w", withoutQuery(err))
 	}
 	ws.SetReadLimit(32 << 20) // a catch-up gap can carry up to 2000 ops

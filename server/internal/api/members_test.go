@@ -122,7 +122,12 @@ func TestRevokeAndResyncFrames(t *testing.T) {
 	ownerConn := connectLive(t, h, ownerTok)
 	memConn := connectLive(t, h, memTok)
 
+	start := time.Now()
 	h.expect(h.do("DELETE", membersPath+"mem", ownerTok, nil), http.StatusNoContent)
+	// Closing sockets must not hold the response: a slow client cannot delay it.
+	if took := time.Since(start); took > 2*time.Second {
+		t.Fatalf("DELETE took %s", took)
+	}
 	waitFrame(t, memConn, "revoked")
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()

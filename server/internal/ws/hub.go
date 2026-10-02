@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -33,7 +34,9 @@ type Conn struct {
 	clientID    string
 	workspaceID string
 	helloed     bool
-	writeMu     sync.Mutex
+	// revoked: access ended; the socket is closing and gets no more frames.
+	revoked atomic.Bool
+	writeMu sync.Mutex
 	// opsBucket and presenceBucket are only touched by the Run goroutine.
 	opsBucket      *bucket
 	presenceBucket *bucket
@@ -82,6 +85,9 @@ func (h *Hub) roomConns(workspaceID string, onlyHelloed bool) []*Conn {
 	}
 	out := make([]*Conn, 0, len(r.clients))
 	for c := range r.clients {
+		if c.revoked.Load() {
+			continue
+		}
 		if c.helloed || !onlyHelloed {
 			out = append(out, c)
 		}
@@ -104,8 +110,10 @@ func (h *Hub) Revoke(workspaceID, userID string) {
 		if userID != "" && conn.userID != userID {
 			continue
 		}
+		conn.revoked.Store(true)
 		_ = conn.send(context.Background(), map[string]string{"type": "revoked"})
-		_ = conn.c.Close(websocket.StatusNormalClosure, "access revoked")
+		// Close waits for the client's close frame; never make the caller wait for it.
+		go func(c *Conn) { _ = c.c.Close(websocket.StatusNormalClosure, "access revoked") }(conn)
 	}
 }
 

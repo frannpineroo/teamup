@@ -20,6 +20,7 @@ async function renderHome(overrides: Partial<SessionApi> = {}) {
     openProject: vi.fn(),
     goHome: vi.fn(),
     lost: vi.fn(),
+    closeProject: vi.fn(),
     refresh: vi.fn(async () => client.sessionValue!),
     clearNotice: vi.fn(),
     ...overrides,

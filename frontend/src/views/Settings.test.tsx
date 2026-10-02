@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { bootWorkspace, freshClient } from '../test/boot'
 import { user } from '../test/builders'
@@ -127,7 +127,7 @@ describe('Settings administration', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Leave project…' }))
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Leave project' })).getByRole('button', { name: 'Leave' }))
     await waitFor(() => expect(client.removeMember).toHaveBeenCalledWith('ws-1', 'user-1'))
-    await waitFor(() => expect(sessionApi.goHome).toHaveBeenCalledWith())
+    await waitFor(() => expect(sessionApi.closeProject).toHaveBeenCalled())
     expect(sessionApi.refresh).toHaveBeenCalled()
   })
 
@@ -148,7 +148,7 @@ describe('Settings administration', () => {
     fireEvent.change(within(dialog).getByLabelText('Type the project name'), { target: { value: 'Workspace' } })
     fireEvent.click(del)
     fireEvent.click(del)
-    await waitFor(() => expect(sessionApi.goHome).toHaveBeenCalled())
+    await waitFor(() => expect(sessionApi.closeProject).toHaveBeenCalled())
     expect(client.deleteWorkspace).toHaveBeenCalledTimes(1)
     expect(client.deleteWorkspace).toHaveBeenCalledWith('ws-1')
   })
@@ -156,5 +156,16 @@ describe('Settings administration', () => {
   it('only owners see the danger zone', async () => {
     await bootSettings('admin')
     expect(screen.queryByRole('button', { name: 'Delete project…' })).toBeNull()
+  })
+})
+
+describe('Settings follows resyncs', () => {
+  it('reloads the member list when memberships change', async () => {
+    const { client } = await bootSettings('owner')
+    const list = await screen.findByRole('list', { name: 'Members' })
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(2))
+    client.members = [...client.members, { user: user('user-3', 'Olga'), role: 'member' }]
+    act(() => client.handlers!.onResync())
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(3))
   })
 })

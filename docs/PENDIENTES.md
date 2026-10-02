@@ -130,6 +130,17 @@ Anotados al cerrar la fase 10 (`docs/superpowers/specs/2026-10-01-configuracion-
       refresca el snapshot), pero los demás ven el nombre viejo dentro del proyecto hasta un
       resync; Inicio sí lo muestra al releer la sesión.
 
+Anotados al cerrar la fase 10b (`docs/superpowers/specs/2026-10-02-administracion-design.md`):
+
+- [ ] **Menores de la revisión final de la 10b:** el chequeo del último owner corre fuera de
+      la transacción (dos owners que se bajan a la vez pueden dejar el proyecto sin owner, y
+      un PATCH que compite con una baja puede recrear la membresía); `thread.delete` solo
+      llega a los participantes (admins enterprise o un grupo vuelto `team` ven un hilo
+      fantasma hasta el próximo snapshot); `GroupThreadsWithParticipant` no ignora títulos en
+      blanco como `isDirect`; en el diálogo del grupo el `heir` elegido no se actualiza si esa
+      persona sale, Transfer no tiene guard ni confirmación, y la confirmación de Remove dice
+      "this project" en vez del nombre; un admin no puede bajarse a sí mismo desde la UI.
+
 ## 4. Limpieza local (resuelta 2026-09-14)
 
 Se hizo la limpieza que este archivo pedía antes de hacer checkout de la rama:

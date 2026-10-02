@@ -247,7 +247,8 @@ func applyThreadParticipantAdd(ctx context.Context, tx store.Tx, op *domain.Op, 
 }
 
 func applyThreadParticipantRemove(ctx context.Context, tx store.Tx, op *domain.Op) error {
-	if _, err := requireGroup(ctx, tx, op.EntityID, op.ActorID); err != nil {
+	th, err := requireGroup(ctx, tx, op.EntityID, op.ActorID)
+	if err != nil {
 		return err
 	}
 	var p threadParticipantRemovePayload
@@ -263,6 +264,14 @@ func applyThreadParticipantRemove(ctx context.Context, tx store.Tx, op *domain.O
 			return fmt.Errorf("%w: only the group owner removes other people", ErrForbidden)
 		}
 	}
+	if !isGroup(th) {
+		// Outside groups there is no owner to hand over and nothing to delete.
+		if err := tx.DeleteThreadParticipant(ctx, op.EntityID, p.ActorID); err != nil {
+			return err
+		}
+		op.Payload, err = removePayload(p.ActorID, "", false)
+		return err
+	}
 	newOwner, deleted, err := leaveGroup(ctx, tx, op.EntityID, p.ActorID)
 	if err != nil {
 		return err
@@ -271,11 +280,20 @@ func applyThreadParticipantRemove(ctx context.Context, tx store.Tx, op *domain.O
 	return err
 }
 
-// requireGroupOwner is requireGroup plus the owner role in that group.
+// isGroup reports whether th is a group: a chat with a title. Task, file and member
+// threads have participants too, but no owner to transfer and nothing to delete.
+func isGroup(th *domain.Thread) bool {
+	return th.Kind == domain.ThreadChat && !isDirect(th)
+}
+
+// requireGroupOwner is a group plus the owner role in that group.
 func requireGroupOwner(ctx context.Context, tx store.Tx, threadID, userID string) (*domain.Thread, error) {
 	th, err := requireGroup(ctx, tx, threadID, userID)
 	if err != nil {
 		return nil, err
+	}
+	if !isGroup(th) {
+		return nil, fmt.Errorf("%w: only groups can be transferred or deleted", ErrInvalid)
 	}
 	self, err := tx.GetThreadParticipant(ctx, threadID, userID)
 	if err != nil && !notFound(err) {

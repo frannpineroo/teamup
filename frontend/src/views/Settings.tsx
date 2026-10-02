@@ -146,6 +146,7 @@ function ConfirmDialog({
 }
 
 function Members({ workspaceId, myRole, myId }: { workspaceId: string; myRole: OrgRole; myId: string }) {
+  const { membershipVersion } = useDomain()
   const [members, setMembers] = useState<OrgMember[]>([])
   const [error, setError] = useState<string | null>(null)
   const [removing, setRemoving] = useState<OrgMember | null>(null)
@@ -154,7 +155,8 @@ function Members({ workspaceId, myRole, myId }: { workspaceId: string; myRole: O
   const load = useCallback(() => {
     client.listWorkspaceMembers(workspaceId).then(setMembers, (err) => setError(message(err)))
   }, [workspaceId])
-  useEffect(load, [load])
+  // Reload whenever memberships change elsewhere (the server's resync).
+  useEffect(load, [load, membershipVersion])
 
   async function run(fn: () => Promise<unknown>) {
     if (busyRef.current) return
@@ -228,7 +230,7 @@ function Members({ workspaceId, myRole, myId }: { workspaceId: string; myRole: O
 }
 
 function LeaveProject({ workspaceId, myId }: { workspaceId: string; myId: string }) {
-  const { refresh, goHome } = useSession()
+  const { refresh, closeProject } = useSession()
   const [asking, setAsking] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const busyRef = useRef(false)
@@ -241,7 +243,7 @@ function LeaveProject({ workspaceId, myId }: { workspaceId: string; myId: string
     try {
       await client.removeMember(workspaceId, myId)
       await refresh()
-      goHome()
+      closeProject()
     } catch (err) {
       setError(errorCode(err) === 'conflict' ? 'Transfer ownership first' : message(err))
       busyRef.current = false
@@ -272,7 +274,7 @@ function LeaveProject({ workspaceId, myId }: { workspaceId: string; myId: string
 }
 
 function DangerZone({ workspaceId, name }: { workspaceId: string; name: string }) {
-  const { refresh, goHome } = useSession()
+  const { refresh, closeProject } = useSession()
   const [open, setOpen] = useState(false)
   const [typed, setTyped] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -285,7 +287,7 @@ function DangerZone({ workspaceId, name }: { workspaceId: string; name: string }
     try {
       await client.deleteWorkspace(workspaceId)
       await refresh()
-      goHome()
+      closeProject()
     } catch (err) {
       setError(message(err))
       busyRef.current = false

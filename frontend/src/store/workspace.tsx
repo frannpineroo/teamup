@@ -176,6 +176,8 @@ type Store = {
   orgRole: OrgRole
   /** The viewer's role in this project (workspace membership), from the session. */
   workspaceRole: OrgRole
+  /** Bumps on every server resync: memberships and roles may have changed. */
+  membershipVersion: number
   reloadSnapshot: () => void
 }
 
@@ -193,6 +195,7 @@ type Domain = Pick<
   | 'orgId'
   | 'orgRole'
   | 'workspaceRole'
+  | 'membershipVersion'
   | 'reloadSnapshot'
   | 'workspace'
   | 'index'
@@ -271,6 +274,7 @@ export function WorkspaceProvider({
   const onLostRef = useRef(onLost)
   onLostRef.current = onLost
   const [workspaceRole, setWorkspaceRole] = useState<OrgRole>('guest')
+  const [membershipVersion, setMembershipVersion] = useState(0)
   const [entities, setEntities] = useState<Entities>(emptyEntities)
   const [presence, setPresence] = useState<Record<Id, Presence>>({})
   const [currentUserId, setCurrentUserId] = useState<Id | null>(null)
@@ -482,7 +486,18 @@ export function WorkspaceProvider({
           onStatus: (status) => {
             setConnection(status)
           },
-          onResync: reloadSnapshot,
+          onResync: () => {
+            reloadSnapshot()
+            // Roles live in the session, not the snapshot.
+            client
+              .session()
+              .then((s) => {
+                const role = s?.workspaces.find((w) => w.id === workspaceId)?.role
+                if (role) setWorkspaceRole(role)
+              })
+              .catch(() => {})
+            setMembershipVersion((v) => v + 1)
+          },
           onRevoked: () => onLostRef.current?.(),
         })
 
@@ -923,6 +938,7 @@ export function WorkspaceProvider({
       orgId: entities.org.id,
       orgRole: viewer?.orgRole ?? 'guest',
       workspaceRole,
+      membershipVersion,
       reloadSnapshot,
       chats: chatsForDomain,
       channels,
@@ -958,6 +974,7 @@ export function WorkspaceProvider({
     entities.org.id,
     viewer?.orgRole,
     workspaceRole,
+    membershipVersion,
     reloadSnapshot,
     chatsForDomain,
     channels,
