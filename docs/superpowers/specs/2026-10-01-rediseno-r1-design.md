@@ -194,9 +194,9 @@ cuando no hay preferencia guardada.
 
 - Close sobre una terminal que corre pide confirmación (como hoy); si ya no corre, cierra
   directo. Cerrada, sale de la lista.
-- Cuando el proceso termina solo, la tab sale de la lista y la vista Terminal muestra un aviso
-  descartable "claude exited (code 1)" con el nombre de la tab. Si era la activa, pasa a ser
-  activa la anterior en la lista; si no queda ninguna, se ve la pantalla de inicio.
+- Cuando el proceso termina solo, la tab sale de la lista sin ningún aviso, como una pestaña
+  del navegador. Si era la activa, pasa a ser activa la anterior en la lista; si no queda
+  ninguna, se ve la pantalla de inicio.
 - Las reglas de "Work on this" que buscan la tab viva de una tarea siguen igual (ya no hay
   tabs terminadas en la lista).
 
@@ -213,10 +213,12 @@ Sin terminales, la vista Terminal muestra una página estilo VS Code (como Home)
 
 ### Home
 
-Home no tiene sidebar. "Open terminal" muestra la terminal a pantalla completa sobre Home, en
-modo tabs (sin importar la preferencia), con un botón "← Home" a la izquierda de la barra.
-Volver a Home no cierra las terminales; "Open terminal" las vuelve a mostrar. Abrir un
-proyecto desde Home cierra las terminales de Home, como hoy (`closeAll`).
+Home es la pantalla que aparece después de iniciar sesión, antes de elegir un proyecto (fase
+10). No tiene sidebar. "Open terminal" muestra la terminal a pantalla completa sobre Home, en
+modo tabs (sin importar la preferencia), sin ningún botón extra. Cerrar la última tab (o que
+termine su proceso) vuelve a Home, como cerrar la última pestaña del navegador. Ctrl+`
+alterna entre Home y la terminal mientras haya tabs. Abrir un proyecto desde Home cierra las
+terminales de Home, como hoy (`closeAll`).
 
 ## Settings de la app
 
@@ -264,8 +266,7 @@ lectura.
 - Cambiar de modo con terminales abiertas: no se reinicia ninguna; solo cambia dónde se
   listan.
 - Abrir una terminal desde la paleta estando en Settings: va a la vista Terminal.
-- Una terminal termina mientras la vista es otra: sale de la lista y el aviso queda para la
-  próxima vez que se abre la vista Terminal.
+- Una terminal termina mientras la vista es otra: sale de la lista; no hay aviso.
 - Cambiar de proyecto o perder el acceso: las terminales se cierran como hoy.
 - Nombres largos de terminal: se truncan con `…` en filas y tabs; el nombre completo va en
   `title`.
@@ -287,19 +288,20 @@ por defecto. Preferencias del dispositivo para las secciones y el panel.
 ### Tarea 3. Store de terminal
 
 Quitar modos, altura y `terminalPref`. Sumar nombre editable, nombre inicial con la tarea,
-salida que quita la tab y deja el aviso, "reveal" al abrir o elegir, preferencia de modo
+salida que quita la tab sin aviso, "reveal" al abrir o elegir, preferencia de modo
 (`sidebar | tabs`) en el dispositivo. Tests del store.
 
 ### Tarea 4. Vista Terminal
 
 `View` `'terminal'`, xterm siempre montadas, modo sidebar (sección Terminals con filas y
-`•••`), modo tabs, menú `+` en portal, renombrar, confirmación al cerrar, aviso de salida,
+`•••`), modo tabs, menú `+` en portal, renombrar, confirmación al cerrar, salida sin aviso,
 pantalla de inicio, Ctrl+` con vista anterior, breadcrumb. Quitar `TerminalPanel`. Tests,
 incluido uno que abre una terminal desde el `+` (el bug actual).
 
 ### Tarea 5. Terminal en Home
 
-Terminal a pantalla completa en modo tabs con "← Home", sin `TerminalPanel`. Tests.
+Terminal a pantalla completa en modo tabs, sin botones extra; cerrar la última tab vuelve a
+Home; Ctrl+`. Sin `TerminalPanel`. Tests.
 
 ### Tarea 6. Settings de la app
 
@@ -325,12 +327,13 @@ Frontend (vitest):
   paleta; secciones colapsan y recuerdan su estado; colapsar el panel; panel derecho cerrado
   sin preferencia; titlebar sin usuario.
 - Store de terminal: abrir revela la vista; renombrar (Enter, Escape, vacío); salida quita la
-  tab, deja el aviso y elige la activa siguiente; preferencia de modo con y sin
+  tab sin aviso y elige la activa siguiente; preferencia de modo con y sin
   `localStorage`.
 - Vista Terminal: modo sidebar y modo tabs listan las mismas terminales; el `+` abre el menú
   visible y elegir abre la terminal; cerrar con y sin confirmación; pantalla de inicio sin
   terminales y en Windows; Ctrl+` va y vuelve; cambiar de vista no desmonta las xterm.
-- Home: "Open terminal" muestra la terminal en modo tabs y "← Home" vuelve sin cerrarlas.
+- Home: "Open terminal" muestra la terminal en modo tabs; cerrar la última tab vuelve a Home;
+  Ctrl+` alterna sin cerrarlas.
 - Settings: nav interna, abre en Personalization, cambiar el modo se refleja en el sidebar,
   Log out con y sin terminales corriendo, las secciones del proyecto mantienen los tests de
   la 10b.
@@ -344,7 +347,7 @@ Manual: relanzar el desktop y recorrer las vistas con la paleta nueva, abrir ter
 - No existe el panel inferior de terminal; abrir una terminal desde cualquier lado muestra la
   vista Terminal a pantalla completa con el sidebar.
 - El `+` abre terminales, en los dos modos, y el modo se cambia desde Personalization.
-- Las terminales se renombran y salen de la lista al cerrarse o terminar, con aviso.
+- Las terminales se renombran y salen de la lista al cerrarse o terminar, sin aviso.
 - Sin terminales se ve la pantalla de inicio.
 - Settings tiene Personalization, Account (con Log out) y las secciones del proyecto.
 - `npm test`, `tsc -b` y `npm run lint` pasan; el desktop relanzado muestra el diseño nuevo.
