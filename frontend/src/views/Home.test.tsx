@@ -178,6 +178,29 @@ describe('Home', () => {
     await waitFor(() => expect(client.terminal.open).toHaveBeenCalledWith('', 80, 24, undefined))
   })
 
+  it('shows a terminal full screen with tabs, and Start again when the last one closes', async () => {
+    const { terminal } = await import('../store/terminal')
+    await renderHome()
+    fireEvent.click(await screen.findByRole('button', { name: 'New shell' }))
+    expect(await screen.findByRole('tab', { name: /Shell/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Home/ })).toBeNull()
+    act(() => terminal.exited(terminal.getState().tabs[0].id))
+    expect(await screen.findByRole('button', { name: 'New shell' })).toBeTruthy()
+  })
+
+  it('Ctrl+` switches between Start and the open terminals without closing them', async () => {
+    const { terminal } = await import('../store/terminal')
+    await renderHome()
+    await act(() => terminal.openTab(''))
+    expect(screen.getByRole('tab', { name: /Shell/ })).toBeTruthy()
+    act(() => void fireEvent.keyDown(window, { key: '`', ctrlKey: true }))
+    expect(await screen.findByRole('button', { name: 'New shell' })).toBeTruthy()
+    expect(terminal.getState().tabs).toHaveLength(1)
+    act(() => void fireEvent.keyDown(window, { key: '`', ctrlKey: true }))
+    expect(screen.queryByRole('button', { name: 'New shell' })).toBeNull()
+    expect(screen.getByRole('tab', { name: /Shell/ })).toBeTruthy()
+  })
+
   it('shows the notice once', async () => {
     const api = await renderHome({ notice: 'You no longer have access to Beta' })
     expect(screen.getByRole('status').textContent).toContain('You no longer have access to Beta')

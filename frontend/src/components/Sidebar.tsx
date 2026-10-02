@@ -1,11 +1,10 @@
-import { terminal } from '../store/terminal'
 import { ProjectSwitcher } from './ProjectSwitcher'
 import { useDomain } from '../store/workspace'
 import { icons, UnreadBadge } from './ui'
 import type { View } from '../types'
 
 // Settings is reached from the project switcher, not the nav.
-const NAV: { id: Exclude<View, 'settings'>; label: string }[] = [
+const NAV: { id: Exclude<View, 'settings' | 'terminal'>; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'tasks', label: 'Tasks' },
   { id: 'project', label: 'Project' },
@@ -37,7 +36,7 @@ export function Sidebar() {
         ))}
       </nav>
 
-      <button className="side-terminal" type="button" onClick={() => terminal.toggle()} aria-label="Terminal" title="Terminal (Ctrl+`)">
+      <button className="side-terminal" type="button" onClick={() => openView('terminal')} aria-label="Terminal" title="Terminal (Ctrl+`)">
         <svg viewBox="0 0 16 16" aria-hidden>
           <path d="M3 4l4 4-4 4M8 12h5" />
         </svg>

@@ -1,12 +1,30 @@
+import { useEffect, useState } from 'react'
 import { Start } from '../components/Start'
-import { TerminalPanel } from '../components/TerminalPanel'
+import { useTerminal } from '../store/terminal'
+import { Desk } from './Desk'
 
-/** Home: what opens with no project, like VS Code's welcome page. */
+/** Home: Start with no project. Its terminals take the whole window, listed as tabs;
+ * closing the last one shows Start again. Ctrl+` switches between Start and them. */
 export function Home() {
+  const count = useTerminal((s) => s.tabs.length)
+  const reveal = useTerminal((s) => s.reveal)
+  const [showStart, setShowStart] = useState(false)
+  useEffect(() => setShowStart(false), [reveal])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey && e.key === '`')) return
+      e.preventDefault()
+      setShowStart((s) => !s)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  const startOverTerminals = count > 0 && showStart
   return (
     <div className="home">
-      <Start />
-      <TerminalPanel />
+      {/* With no terminals Desk shows Start itself. */}
+      <Desk visible={!startOverTerminals} layout="tabs" />
+      {startOverTerminals && <Start />}
     </div>
   )
 }

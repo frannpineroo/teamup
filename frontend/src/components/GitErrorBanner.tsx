@@ -9,8 +9,9 @@ const HELP: Record<string, string> = {
 /** The last git action's failure, with git's message and the way out. */
 export function GitErrorBanner({ error, onDismiss, onPull }: { error: GitActionError; onDismiss(): void; onPull(): void }) {
   const openTerminal = () => {
-    terminal.setMode('open')
-    if (terminal.getState().tabs.length === 0) void terminal.openTab('')
+    const { tabs, activeId } = terminal.getState()
+    if (tabs.length === 0) void terminal.openTab('')
+    else terminal.select(activeId ?? tabs[0].id)
   }
   const wantsTerminal = error.code === 'diverged' || error.code === 'git_failed'
   return (

@@ -13,7 +13,9 @@ async function renderMenu() {
   const { CliMenu } = await import('./CliMenu')
   const onPick = vi.fn()
   const onClose = vi.fn()
-  render(<CliMenu onPick={onPick} onClose={onClose} />)
+  const anchor = document.createElement('button')
+  document.body.appendChild(anchor)
+  render(<CliMenu anchor={anchor} onPick={onPick} onClose={onClose} />)
   await screen.findByRole('menuitem', { name: /Shell/ })
   return { onPick, onClose }
 }
@@ -48,6 +50,16 @@ describe('CliMenu', () => {
   it('closes on Escape', async () => {
     const { onClose } = await renderMenu()
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  it('renders on <body> and closes on a click outside, but not on its anchor', async () => {
+    const { onClose } = await renderMenu()
+    const menu = screen.getByRole('menu')
+    expect(menu.parentElement).toBe(document.body)
+    fireEvent.mouseDown(menu.querySelector('button')!)
+    expect(onClose).not.toHaveBeenCalled()
+    fireEvent.mouseDown(document.body)
     expect(onClose).toHaveBeenCalled()
   })
 })

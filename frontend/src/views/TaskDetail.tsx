@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { client } from '../client'
 import { CliMenu } from '../components/CliMenu'
 import { displayName } from '../lib/names'
@@ -239,6 +239,7 @@ export function TaskDetail({ task }: { task: Task }) {
 function WorkOnThis({ task }: { task: Task }) {
   const [supported, setSupported] = useState(false)
   const [menu, setMenu] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
   const work = useWorkOnTask(task)
   useEffect(() => {
     let live = true
@@ -254,6 +255,7 @@ function WorkOnThis({ task }: { task: Task }) {
   return (
     <span className="work-on-this">
       <button
+        ref={button}
         className="pill"
         type="button"
         aria-haspopup="menu"
@@ -265,8 +267,9 @@ function WorkOnThis({ task }: { task: Task }) {
       >
         {work.busy ? 'Preparing…' : 'Work on this'}
       </button>
-      {menu && (
+      {menu && button.current && (
         <CliMenu
+          anchor={button.current}
           onClose={() => setMenu(false)}
           onPick={(cli) => {
             setMenu(false)

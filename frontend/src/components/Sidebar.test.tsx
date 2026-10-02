@@ -4,18 +4,16 @@ import { bootWorkspace } from '../test/boot'
 
 vi.mock('../client', async () => (await import('../test/fakeClient')).clientMockFactory())
 
-describe('Sidebar terminal button (6a)', () => {
-  it('toggles the terminal panel', async () => {
+describe('Sidebar terminal button', () => {
+  it('shows Desk', async () => {
     const sidebar = async () => {
       const { Sidebar } = await import('./Sidebar')
       return <Sidebar />
     }
-    await bootWorkspace({}, sidebar)
-    const { terminal } = await import('../store/terminal')
-    expect(terminal.getState().mode).toBe('collapsed')
+    const booted = await bootWorkspace({}, sidebar)
+    fireEvent.click(screen.getByRole('button', { name: 'Overview' }))
+    expect(booted.store.view).toBe('overview')
     fireEvent.click(screen.getByRole('button', { name: 'Terminal' }))
-    expect(terminal.getState().mode).toBe('open')
-    fireEvent.click(screen.getByRole('button', { name: 'Terminal' }))
-    expect(terminal.getState().mode).toBe('collapsed')
+    expect(booted.store.view).toBe('terminal')
   })
 })

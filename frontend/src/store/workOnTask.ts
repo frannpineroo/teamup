@@ -31,7 +31,7 @@ export function useWorkOnTask(task: Task) {
           return { author: author ? displayName(author) : m.authorId, at: m.at, body: m.body }
         }),
       })
-      await terminal.openTab(cli, 80, 24, { id: task.id, seq: task.seq, prompt })
+      await terminal.openTab(cli, 80, 24, { id: task.id, seq: task.seq, prompt }, task.title)
     },
     [task, index],
   )

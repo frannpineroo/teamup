@@ -1,16 +1,36 @@
-import { useEffect, useState, type KeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { client } from '../client'
 import type { AgentClis } from '../client/types'
 
-/** The terminal panel's [+] menu: installed agent CLIs, a plain shell, then the known CLIs
- * that are not installed (picking one types its install command, never runs it). */
-export function CliMenu({ onPick, onClose }: { onPick: (cli: string) => void; onClose: () => void }) {
+/** Below the anchor, kept inside the window. */
+function place(anchor: HTMLElement) {
+  const r = anchor.getBoundingClientRect()
+  return { top: r.bottom + 4, left: Math.max(8, Math.min(r.left, window.innerWidth - 268)) }
+}
+
+/** The new-terminal menu: installed agent CLIs, a plain shell, then the known CLIs that are
+ * not installed (picking one types its install command, never runs it). It renders on
+ * <body>, anchored to its button, so no scrolling container can clip it. */
+export function CliMenu({ anchor, onPick, onClose }: { anchor: HTMLElement; onPick: (cli: string) => void; onClose: () => void }) {
   const [result, setResult] = useState<AgentClis | null>(null)
+  const [pos, setPos] = useState(() => place(anchor))
+  const menu = useRef<HTMLDivElement>(null)
 
   const load = (refresh: boolean) => {
     void client.terminal.clis(refresh).then(setResult, () => setResult({ clis: [], failed: true }))
   }
   useEffect(() => load(false), [])
+  useLayoutEffect(() => setPos(place(anchor)), [anchor])
+
+  useEffect(() => {
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as Node
+      if (!menu.current?.contains(target) && !anchor.contains(target)) onClose()
+    }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [anchor, onClose])
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
@@ -19,12 +39,15 @@ export function CliMenu({ onPick, onClose }: { onPick: (cli: string) => void; on
     }
   }
 
-  if (!result) return <div className="cli-menu" role="menu" aria-label="New terminal" aria-busy onKeyDown={onKeyDown} />
+  const style = { top: pos.top, left: pos.left }
+  if (!result) {
+    return createPortal(<div ref={menu} className="cli-menu" style={style} role="menu" aria-label="New terminal" aria-busy onKeyDown={onKeyDown} />, document.body)
+  }
   const installed = result.clis.filter((c) => c.installed)
   const missing = result.clis.filter((c) => !c.installed)
 
-  return (
-    <div className="cli-menu" role="menu" aria-label="New terminal" onKeyDown={onKeyDown}>
+  return createPortal(
+    <div ref={menu} className="cli-menu" style={style} role="menu" aria-label="New terminal" onKeyDown={onKeyDown}>
       {result.failed && <p className="cli-menu-warn">Could not detect agent CLIs</p>}
       {installed.map((c) => (
         <button key={c.id} type="button" role="menuitem" onClick={() => onPick(c.id)}>
@@ -43,6 +66,7 @@ export function CliMenu({ onPick, onClose }: { onPick: (cli: string) => void; on
       <button type="button" role="menuitem" className="cli-refresh" onClick={() => load(true)}>
         Detect again
       </button>
-    </div>
+    </div>,
+    document.body,
   )
 }

@@ -609,7 +609,7 @@ describe('working presence', () => {
     const { terminal } = await import('./terminal')
     await act(() => terminal.openTab('claude', 80, 24, { id: 'task-12', seq: 12 }))
     expect(client.presence.at(-1)).toMatchObject({ state: 'working', currentTaskId: 'task-12', activity: 'Working on #12 with Claude Code' })
-    act(() => terminal.markExited(terminal.getState().tabs.at(-1)!.id, 0))
+    act(() => terminal.exited(terminal.getState().tabs.at(-1)!.id))
     expect(client.presence.at(-1)).toMatchObject({ state: 'active' })
   })
 

@@ -29,17 +29,15 @@ export function TerminalView({ tab, visible }: { tab: TerminalTab; visible: bool
     const fit = new FitAddon()
     term.loadAddon(fit)
     term.loadAddon(new WebLinksAddon())
-    // Ctrl+` belongs to the panel, not to the program in the terminal.
+    // Ctrl+` belongs to the app (Desk and back), not to the program in the terminal.
     term.attachCustomKeyEventHandler((e) => !(e.ctrlKey && e.key === '`'))
     term.open(el)
     termRef.current = term
     fitRef.current = fit
 
     const offData = client.terminal.onData(tab.id, (bytes) => term.write(bytes))
-    const offExit = client.terminal.onExit(tab.id, (code) => {
-      term.write(`\r\n[process exited · code ${code}]\r\n`)
-      terminal.markExited(tab.id, code)
-    })
+    // The program ended: the tab goes away, like a closed browser tab.
+    const offExit = client.terminal.onExit(tab.id, () => terminal.exited(tab.id))
     const input = term.onData((data) => client.terminal.write(tab.id, data))
     const resize = term.onResize(({ cols, rows }) => client.terminal.resize(tab.id, cols, rows))
     const observer = new ResizeObserver(() => {

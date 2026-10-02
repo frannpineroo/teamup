@@ -395,49 +395,28 @@ button:focus-visible {
   background: var(--bg-1);
 }
 
-.work {
+.desk {
   display: flex;
   flex-direction: column;
-  min-width: 0;
+  height: 100%;
   min-height: 0;
 }
 
-.work > .main {
-  flex: 1;
+.desk[hidden] {
+  display: none;
 }
 
-.terminal-panel {
+.tabs-bar {
   display: flex;
-  flex-direction: column;
-  position: relative;
-  min-height: 0;
-  border-top: 1px solid var(--line);
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--line);
   background: var(--bg-1);
 }
 
-.terminal-panel.terminal-maximized {
-  flex: 1;
-}
-
-.terminal-resize {
-  position: absolute;
-  inset: -3px 0 auto 0;
-  height: 6px;
-  cursor: row-resize;
-  z-index: 1;
-}
-
-.terminal-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  height: 32px;
-  padding: 0 8px;
-  background: var(--bg-2);
-}
-
-.terminal-tabs {
+.tabs-list {
   display: flex;
   align-items: center;
   gap: 2px;
@@ -445,54 +424,67 @@ button:focus-visible {
   overflow-x: auto;
 }
 
-.terminal-tab-wrap {
+.tabs-item {
   display: flex;
   align-items: center;
-}
-
-.terminal-tab {
-  padding: 4px 8px;
+  border-radius: 6px;
   color: var(--text-2);
-  font-family: var(--mono);
-  font-size: 12px;
-  white-space: nowrap;
 }
 
-.terminal-tab.on {
+.tabs-item > button[role='tab'] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 220px;
+  height: 24px;
+  padding: 0 4px 0 8px;
+}
+
+.tabs-item:hover,
+.tabs-item.on {
   color: var(--text);
-  box-shadow: inset 0 -2px 0 var(--accent);
+  background: var(--bg-3);
 }
 
-.terminal-tab[data-exited='true'] {
-  color: var(--text-3);
-  text-decoration: line-through;
-}
-
-.terminal-tab-close {
+.tabs-close {
   padding: 0 6px;
   color: var(--text-3);
 }
 
-.terminal-new {
-  position: relative;
+.cli-tag {
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  color: var(--text-3);
+  max-width: 44px;
+  overflow: hidden;
+  white-space: nowrap;
 }
 
-.terminal-actions {
-  display: flex;
-  gap: 4px;
+.terminal-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.terminal-name-input {
+  width: 120px;
+  height: 20px;
+  padding: 0 4px;
 }
 
 .terminal-body {
   flex: 1;
   min-height: 0;
-  padding: 4px 8px;
+  padding: 8px 12px;
+  background: var(--bg);
 }
 
 .terminal-view {
   height: 100%;
 }
 
-.terminal-empty,
 .terminal-error {
   margin: 0;
   padding: 8px 12px;
@@ -507,10 +499,8 @@ button:focus-visible {
 }
 
 .cli-menu {
-  position: absolute;
-  bottom: calc(100% + 4px);
-  left: 0;
-  z-index: 20;
+  position: fixed;
+  z-index: 50;
   display: grid;
   min-width: 260px;
   padding: 4px;
@@ -645,7 +635,6 @@ button:focus-visible {
 .dot.working { box-shadow: 0 0 0 3px rgba(60, 186, 124, 0.28); }
 
 .work-on-this { position: relative; display: inline-flex; flex-wrap: wrap; gap: 6px; }
-.work-on-this .cli-menu { top: calc(100% + 4px); bottom: auto; }
 .work-error { display: flex; flex-basis: 100%; gap: 8px; align-items: center; color: var(--danger); }
 .working-on-this { display: grid; gap: 6px; }
 .working-row { display: flex; align-items: center; gap: 8px; color: var(--text-2); }

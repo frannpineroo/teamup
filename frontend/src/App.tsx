@@ -1,14 +1,15 @@
-import { memo, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import type { ConnectionStatus } from './client/types'
 import { ContextPanel } from './components/ContextPanel'
 import { Overlays } from './components/Overlays'
 import { Sidebar } from './components/Sidebar'
-import { TerminalPanel } from './components/TerminalPanel'
 import { displayName } from './lib/names'
 import { loadPanelOpen, savePanelOpen } from './lib/panelPref'
 import { useTerminal } from './store/terminal'
+import type { View } from './types'
 import { useDomain, useUi } from './store/workspace'
 import { Activity } from './views/Activity'
+import { Desk } from './views/Desk'
 import { Overview } from './views/Overview'
 import { Project } from './views/Project'
 import { Settings } from './views/Settings'
@@ -35,13 +36,34 @@ const MemoTeam = memo(Team)
 const MemoActivity = memo(Activity)
 const MemoSettings = memo(Settings)
 const MemoOverlays = memo(Overlays)
-const MemoTerminalPanel = memo(TerminalPanel)
+const MemoDesk = memo(Desk)
 
 export default function App() {
   const { view, workspace, channels, openView, currentUser, dispatch, connection } = useDomain()
   const { focus, taskId, filePath } = useUi()
   const [panelOpen, setPanelOpen] = useState(loadPanelOpen)
-  const maximized = useTerminal((s) => s.mode === 'maximized')
+  const reveal = useTerminal((s) => s.reveal)
+  const activeTitle = useTerminal((s) => s.tabs.find((t) => t.id === s.activeId)?.title ?? null)
+  const viewRef = useRef(view)
+  viewRef.current = view
+  const previous = useRef<View>('overview')
+  useEffect(() => {
+    if (view !== 'terminal') previous.current = view
+  }, [view])
+  // Opening or picking a terminal anywhere brings Desk up.
+  useEffect(() => {
+    if (reveal > 0) openView('terminal')
+  }, [reveal, openView])
+  // Ctrl+`: Desk, and back to where you were.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey && e.key === '`')) return
+      e.preventDefault()
+      openView(viewRef.current === 'terminal' ? previous.current : 'terminal')
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [openView])
   const togglePanel = () => {
     setPanelOpen(!panelOpen)
     savePanelOpen(!panelOpen)
@@ -50,7 +72,9 @@ export default function App() {
   const focusedChannel = focus.type === 'channel' ? channels.find((c) => c.id === focus.id) : undefined
   const focusedMember = focus.type === 'member' ? workspace.members.find((m) => m.id === focus.id) : undefined
   const crumb =
-    focus.type === 'task'
+    view === 'terminal'
+      ? activeTitle
+      : focus.type === 'task'
       ? task?.title
       : focus.type === 'file'
         ? filePath?.split('/').pop()
@@ -127,20 +151,18 @@ export default function App() {
           </div>
         </div>
       </header>
-      <div className={panelOpen && !maximized ? 'body' : 'body no-panel'}>
+      <div className={panelOpen ? 'body' : 'body no-panel'}>
         <MemoSidebar />
-        <div className="work">
-          <main className="main" data-scroll-root hidden={maximized}>
+        <main className="main" data-scroll-root>
+            <MemoDesk visible={view === 'terminal'} layout="tabs" />
             {view === 'overview' && <MemoOverview />}
             {view === 'tasks' && <MemoTasks />}
             {view === 'project' && <MemoProject />}
             {view === 'team' && <MemoTeam />}
             {view === 'activity' && <MemoActivity />}
             {view === 'settings' && <MemoSettings />}
-          </main>
-          <MemoTerminalPanel />
-        </div>
-        {panelOpen && !maximized && <MemoContextPanel />}
+        </main>
+        {panelOpen && <MemoContextPanel />}
       </div>
       <MemoOverlays />
     </div>
@@ -148,6 +170,7 @@ export default function App() {
 }
 
 function label(view: string) {
+  if (view === 'terminal') return 'Desk'
   if (view === 'tasks') return 'Tasks'
   if (view === 'project') return 'Project'
   if (view === 'team') return 'Team'

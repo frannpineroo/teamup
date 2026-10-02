@@ -118,7 +118,7 @@ type UiState = {
 }
 
 const initialUi: UiState = {
-  view: 'overview',
+  view: 'terminal',
   taskId: null,
   filePath: null,
   memberId: null,

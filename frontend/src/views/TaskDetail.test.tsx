@@ -36,18 +36,20 @@ describe('TaskDetail working', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Work on this' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Claude Code' }))
     await vi.waitFor(() => expect(client.terminal.open).toHaveBeenLastCalledWith('claude', 80, 24, expect.objectContaining({ id: 'task-12', seq: 12 })))
+    const { terminal } = await import('../store/terminal')
+    await vi.waitFor(() => expect(terminal.getState().tabs.at(-1)?.title).toBe('Login'))
   })
 
   it('with a live tab it focuses it instead of opening another', async () => {
     const { client } = await openDetail()
     const { terminal } = await import('../store/terminal')
     await act(() => terminal.openTab('claude', 80, 24, { id: 'task-12', seq: 12 }))
-    act(() => terminal.setMode('collapsed'))
     client.terminal.open.mockClear()
+    const reveal = terminal.getState().reveal
     fireEvent.click(await screen.findByRole('button', { name: 'Work on this' }))
     expect(screen.queryByRole('menu')).toBeNull()
     expect(client.terminal.open).not.toHaveBeenCalled()
-    expect(terminal.getState().mode).toBe('open')
+    expect(terminal.getState().reveal).toBe(reveal + 1)
   })
 
   it('is hidden when the terminal is not supported', async () => {
