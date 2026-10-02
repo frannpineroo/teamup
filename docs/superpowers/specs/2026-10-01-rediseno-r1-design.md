@@ -189,8 +189,8 @@ cuando no hay preferencia guardada.
 
 ### Nombre
 
-- Nombre inicial: el del CLI (`claude`, `shell`, …). Las que abre "Work on this" llevan el
-  título de la tarea.
+- Nombre inicial: el que da el bridge para el CLI (`Claude Code`, `Shell`, …). Las que abre
+  "Work on this" llevan el título de la tarea (no `#12 · Claude Code`).
 - Renombrar: Enter guarda, Escape cancela, vacío vuelve al nombre anterior. Solo local, no
   sobrevive al reinicio (las terminales tampoco).
 
