@@ -8,7 +8,7 @@ const COPY: Record<string, string> = {
   destination_exists: 'A folder with that name already exists there and is not empty.',
 }
 
-function explain(err: unknown): string {
+export function explain(err: unknown): string {
   const code = errorCode(err)
   const copy = code ? COPY[code] : undefined
   if (copy) return copy
