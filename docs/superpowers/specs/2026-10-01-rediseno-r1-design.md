@@ -41,20 +41,20 @@ Al terminar:
 
 - toda la app usa la paleta negra y gris, con monospace en todo el texto;
 - el shell tiene un riel de íconos y un panel izquierdo colapsable con Search y secciones;
-- abrir una terminal (desde `+`, ⌘K, "Work on this" o Retry) muestra la vista Terminal a
+- abrir una terminal (desde `+`, ⌘K, "Work on this" o Retry) muestra la vista Desk a
   pantalla completa con el sidebar al costado, y no existe más el panel inferior;
 - las terminales se listan en el sidebar o en tabs arriba, según la preferencia de
   Settings → Personalization;
 - una terminal se puede renombrar; cerrada o terminada, sale de la lista;
 - sin terminales se ve Inicio (la pantalla estilo VS Code que hoy es Home): con sidebar dentro
   de un proyecto, sin sidebar cuando no hay proyecto abierto;
-- abrir un proyecto lleva a la vista Terminal (Inicio si no hay terminales);
+- abrir un proyecto lleva a la vista Desk (Inicio si no hay terminales);
 - Settings es de la app: Personalization y Account, más las secciones del proyecto actual;
 - se puede cerrar sesión desde Settings → Account.
 
 ## Alcance
 
-Entra: tokens y tipografía, riel y panel izquierdo, titlebar, vista Terminal (dos modos,
+Entra: tokens y tipografía, riel y panel izquierdo, titlebar, vista Desk (dos modos,
 renombrar, Inicio, menú `+`, Ctrl+`), Home convertido en Inicio, Settings de la app
 (nav interna, Personalization, Account, reacomodo de las secciones del proyecto).
 
@@ -108,9 +108,9 @@ Grilla: riel (44px) · panel izquierdo (240px, colapsable) · área principal ·
 
 ### Riel
 
-- Íconos, de arriba abajo: Overview, Tasks, Project, Team, Activity, Terminal. Abajo del todo,
+- Íconos, de arriba abajo: Desk, Overview, Tasks, Project, Team, Activity. Abajo del todo,
   Settings (engranaje). El activo se marca con `--bg-3` y el ícono en `--text`.
-- Team conserva el badge de no leídos. Terminal muestra un punto `--live` si hay alguna
+- Team conserva el badge de no leídos. Desk muestra un punto `--live` si hay alguna
   terminal corriendo.
 - Cada ícono tiene `aria-label` y `title` con el nombre de la vista.
 
@@ -135,7 +135,7 @@ Grilla: riel (44px) · panel izquierdo (240px, colapsable) · área principal ·
   `title` y `aria-label`; se conserva `data-testid="connection"` y `data-status`) y el toggle
   del panel derecho.
 - Sale: el botón Search (pasa al panel izquierdo) y el usuario.
-- La breadcrumb de la vista Terminal dice "Terminal" y, si hay una activa, su nombre.
+- La breadcrumb de Desk dice "Desk" y, si hay una terminal activa, su nombre.
 
 ### Panel derecho
 
@@ -146,7 +146,9 @@ cuando no hay preferencia guardada.
 
 ### Vista
 
-- `View` suma `'terminal'`. La vista ocupa toda el área principal, con el sidebar al costado.
+- `View` suma `'terminal'`. En la UI se llama **Desk** ("acá trabajo yo": terminales con
+  agentes o shell); el nombre visible puede cambiar más adelante sin tocar el código interno.
+  La vista ocupa toda el área principal, con el sidebar al costado.
 - Se quitan `TerminalPanel`, los modos `collapsed | open | maximized`, la altura, el resize y
   `lib/terminalPref.ts`.
 - Los componentes `TerminalView` de todas las tabs quedan montados mientras haya un proyecto
@@ -169,11 +171,11 @@ cuando no hay preferencia guardada.
   Rename y Close.
 - La fila activa (vista `terminal` y esa tab) se marca con `--bg-3`.
 - Sin terminales, la sección muestra "No terminals" en `--text-3`.
-- La vista Terminal no tiene barra de tabs: la terminal ocupa todo.
+- La vista Desk no tiene barra de tabs: la terminal ocupa todo.
 
 ### Modo tabs
 
-- Barra fina arriba de la vista Terminal: una tab por terminal (tag, nombre, `×`) y `+` al
+- Barra fina arriba de la vista Desk: una tab por terminal (tag, nombre, `×`) y `+` al
   final.
 - Doble clic en una tab la renombra en el lugar.
 - La sección Terminals no aparece en el sidebar.
@@ -208,7 +210,7 @@ cuando no hay preferencia guardada.
 
 Inicio es la pantalla estilo VS Code que hoy es Home, y es la misma en dos lugares:
 
-- **Dentro de un proyecto**: la vista Terminal sin ninguna terminal abierta muestra Inicio,
+- **Dentro de un proyecto**: la vista Desk sin ninguna terminal abierta muestra Inicio,
   con el riel y el panel izquierdo al costado.
 - **Sin proyecto** (después de iniciar sesión, o al cerrar el proyecto): Inicio ocupa toda la
   ventana, sin sidebar.
@@ -270,7 +272,7 @@ lectura.
   secciones abiertas.
 - Cambiar de modo con terminales abiertas: no se reinicia ninguna; solo cambia dónde se
   listan.
-- Abrir una terminal desde la paleta estando en Settings: va a la vista Terminal.
+- Abrir una terminal desde la paleta estando en Settings: va a la vista Desk.
 - El programa de una terminal termina mientras la vista es otra: sale de la lista.
 - Cambiar de proyecto o perder el acceso: las terminales se cierran como hoy.
 - Nombres largos de terminal: se truncan con `…` en filas y tabs; el nombre completo va en
@@ -301,7 +303,7 @@ salida del programa que quita la tab, "reveal" al abrir o elegir, preferencia de
 `View` `'terminal'`, xterm siempre montadas, modo sidebar (sección Terminals con filas y
 `•••`), modo tabs, menú `+` en portal, renombrar, confirmación al cerrar,
 Inicio (componente único, con el contenido de Home más las entradas de terminal) dentro del
-proyecto, abrir un proyecto lleva a la vista Terminal, Ctrl+` con vista anterior, breadcrumb. Quitar `TerminalPanel`. Tests,
+proyecto, abrir un proyecto lleva a la vista Desk, Ctrl+` con vista anterior, breadcrumb. Quitar `TerminalPanel`. Tests,
 incluido uno que abre una terminal desde el `+` (el bug actual).
 
 ### Tarea 5. Inicio sin proyecto
@@ -338,7 +340,7 @@ Frontend (vitest):
 - Vista Terminal: modo sidebar y modo tabs listan las mismas terminales; el `+` abre el menú
   visible y elegir abre la terminal; cerrar con y sin confirmación; Inicio sin terminales
   (con sidebar) y en Windows; nombre de la tarea en "Work on this"; completar una tarea no
-  cierra su terminal; abrir un proyecto lleva a la vista Terminal; Ctrl+` va y vuelve; cambiar de vista no desmonta las xterm.
+  cierra su terminal; abrir un proyecto lleva a la vista Desk; Ctrl+` va y vuelve; cambiar de vista no desmonta las xterm.
 - Inicio sin proyecto: sin sidebar; abrir una terminal la muestra con la barra de tabs;
   cerrar la última vuelve a Inicio; abrir un proyecto cierra esas terminales.
 - Settings: nav interna, abre en Personalization, cambiar el modo se refleja en el sidebar,
@@ -352,7 +354,7 @@ Manual: relanzar el desktop y recorrer las vistas con la paleta nueva, abrir ter
 
 - La app entera usa la paleta negra y gris con monospace, sin texto ilegible.
 - No existe el panel inferior de terminal; abrir una terminal desde cualquier lado muestra la
-  vista Terminal a pantalla completa con el sidebar.
+  vista Desk a pantalla completa con el sidebar.
 - El `+` abre terminales, en los dos modos, y el modo se cambia desde Personalization.
 - Las terminales se renombran y salen de la lista al cerrarse o terminar, sin aviso.
 - Sin terminales se ve Inicio: con sidebar en un proyecto, sin sidebar sin proyecto.
