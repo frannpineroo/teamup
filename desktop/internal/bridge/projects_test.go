@@ -172,3 +172,39 @@ func TestUpdateWorkspaceRefreshesOpenWorkspaces(t *testing.T) {
 		t.Fatalf("no resync status: %v", rec.statuses())
 	}
 }
+
+func TestMemberAndDeleteCallsHitTheServer(t *testing.T) {
+	srv := fakeserver.New(t)
+	b, _ := signedInBridge(t, srv, &auth.MemKeychain{})
+	if _, err := b.UpdateMember("ws", "u2", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.RemoveMember("ws", "u2"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.DeleteWorkspace("ws"); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		`PATCH /v1/workspaces/ws/members/u2 {"role":"admin"}`,
+		`DELETE /v1/workspaces/ws/members/u2 `,
+		`DELETE /v1/workspaces/ws `,
+	}
+	if got := srv.OrgCalls(); !slices.Equal(got, want) {
+		t.Fatalf("calls = %q", got)
+	}
+}
+
+func TestLeavingStopsSyncingThatProject(t *testing.T) {
+	srv := fakeserver.New(t)
+	b, _ := signedInBridge(t, srv, &auth.MemKeychain{})
+	if _, err := b.Snapshot("ws"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.RemoveMember("ws", srv.UserID()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.GitStatus(); errCode(err) != "not_linked" {
+		t.Fatalf("git after leaving: %v", err)
+	}
+}

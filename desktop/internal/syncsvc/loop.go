@@ -57,6 +57,9 @@ type frame struct {
 	Message  string            `json:"message"`
 }
 
+// errRevoked ends the loop for good: the server took this user's access away.
+var errRevoked = errors.New("syncsvc: access revoked")
+
 // run connects, streams, and reconnects with backoff until ctx ends or the session does.
 func (w *Workspace) run(ctx context.Context) {
 	for ctx.Err() == nil {
@@ -66,6 +69,10 @@ func (w *Workspace) run(ctx context.Context) {
 		}
 		if errors.Is(err, auth.ErrSignedOut) {
 			w.status(Status{Status: "error", Detail: "signed out"})
+			return
+		}
+		if errors.Is(err, errRevoked) {
+			w.status(Status{Status: "error", Detail: "access revoked", Revoked: true})
 			return
 		}
 		w.status(Status{Status: "offline"})
@@ -175,6 +182,15 @@ func (w *Workspace) connectAndStream(ctx context.Context) error {
 					gapTimer = nil
 					w.status(Status{Status: "live"})
 				}
+			case "resync":
+				// A membership changed: the snapshot is the only place it shows.
+				if _, err := w.fetchSnapshot(ctx); err != nil {
+					return err
+				}
+				w.status(Status{Status: "syncing", Resync: true})
+				w.status(Status{Status: "live"})
+			case "revoked":
+				return errRevoked
 			case "presence":
 				w.cfg.Emit.Emit(EventPresence, f.Entries)
 			case "typing":

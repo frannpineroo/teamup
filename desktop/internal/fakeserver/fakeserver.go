@@ -110,6 +110,9 @@ func New(t *testing.T) *Server {
 	mux.HandleFunc("POST /v1/workspaces/{id}/invitations", s.authorized(s.handleOrg))
 	mux.HandleFunc("GET /v1/workspaces/{id}/invitations", s.authorized(s.handleOrg))
 	mux.HandleFunc("DELETE /v1/workspaces/{id}/invitations/{invitationId}", s.authorized(s.handleOrg))
+	mux.HandleFunc("DELETE /v1/workspaces/{id}", s.authorized(s.handleOrg))
+	mux.HandleFunc("PATCH /v1/workspaces/{id}/members/{userId}", s.authorized(s.handleOrg))
+	mux.HandleFunc("DELETE /v1/workspaces/{id}/members/{userId}", s.authorized(s.handleOrg))
 	s.Server = httptest.NewServer(mux)
 	t.Cleanup(s.Close)
 	return s
@@ -182,6 +185,25 @@ func (s *Server) DropStreams() {
 	for _, st := range open {
 		_ = st.conn.Close(websocket.StatusGoingAway, "dropped by test")
 	}
+}
+
+// SendFrame sends v to every open stream.
+func (s *Server) SendFrame(v any) {
+	s.mu.Lock()
+	open := make([]*stream, 0, len(s.streams))
+	for st := range s.streams {
+		open = append(open, st)
+	}
+	s.mu.Unlock()
+	for _, st := range open {
+		st.send(v)
+	}
+}
+
+// UserID is the signed-in fake user's id.
+func (s *Server) UserID() string {
+	id, _ := s.user()["id"].(string)
+	return id
 }
 
 // Push appends server ops (each must carry "seq") and sends them to open streams.

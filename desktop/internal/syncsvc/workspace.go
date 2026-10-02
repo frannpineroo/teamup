@@ -38,6 +38,8 @@ type Status struct {
 	Status string `json:"status"` // offline | connecting | syncing | live | error
 	Detail string `json:"detail,omitempty"`
 	Resync bool   `json:"resync,omitempty"`
+	// Revoked: the server ended this user's access to the workspace; sync has stopped.
+	Revoked bool `json:"revoked,omitempty"`
 }
 
 type Config struct {

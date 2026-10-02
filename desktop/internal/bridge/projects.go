@@ -189,17 +189,56 @@ func (b *Bridge) LinkWorkspace(workspaceID, path string) (Folder, error) {
 // CloseWorkspace leaves the active project: git calls answer not_linked and its sync
 // loop stops until a snapshot of some project is loaded again.
 func (b *Bridge) CloseWorkspace() error {
-	id := b.activeID()
-	b.setActive("")
-	if id == "" {
-		return nil
+	if id := b.activeID(); id != "" {
+		b.forget(id)
+	}
+	return nil
+}
+
+// forget stops syncing workspaceID and, when it is the active one, leaves it.
+func (b *Bridge) forget(workspaceID string) {
+	if b.activeID() == workspaceID {
+		b.setActive("")
 	}
 	b.mu.Lock()
-	w := b.workspaces[id]
-	delete(b.workspaces, id)
+	w := b.workspaces[workspaceID]
+	delete(b.workspaces, workspaceID)
 	b.mu.Unlock()
 	if w != nil {
 		w.Stop()
 	}
-	return nil
+}
+
+func (b *Bridge) UpdateMember(workspaceID, userID, role string) (json.RawMessage, error) {
+	out, err := b.org(http.MethodPatch,
+		"/v1/workspaces/"+url.PathEscape(workspaceID)+"/members/"+url.PathEscape(userID), map[string]string{"role": role})
+	if err != nil {
+		return nil, err
+	}
+	b.refreshMe()
+	return out, nil
+}
+
+// RemoveMember removes userID from the project; for the signed-in user it is leaving, so
+// this device stops syncing the project first.
+func (b *Bridge) RemoveMember(workspaceID, userID string) error {
+	if userID == b.userID(context.Background()) {
+		b.forget(workspaceID)
+	}
+	_, err := b.org(http.MethodDelete,
+		"/v1/workspaces/"+url.PathEscape(workspaceID)+"/members/"+url.PathEscape(userID), nil)
+	if err == nil {
+		b.refreshMe()
+	}
+	return err
+}
+
+// DeleteWorkspace deletes the project; this device stops syncing it first.
+func (b *Bridge) DeleteWorkspace(workspaceID string) error {
+	b.forget(workspaceID)
+	_, err := b.org(http.MethodDelete, "/v1/workspaces/"+url.PathEscape(workspaceID), nil)
+	if err == nil {
+		b.refreshMe()
+	}
+	return err
 }
