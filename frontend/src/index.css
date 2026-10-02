@@ -2004,3 +2004,108 @@ button:focus-visible {
     gap: 32px;
   }
 }
+
+/* Project switcher at the top of the sidebar (fase 10). */
+.project-switcher {
+  position: relative;
+  padding: 10px 8px 0;
+}
+.project-switcher-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.project-switcher-btn b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-switcher-btn svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 1.6;
+}
+.project-menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  left: 8px;
+  right: 8px;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  background: var(--bg-2);
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+}
+.project-menu button {
+  padding: 6px 8px;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-menu button:hover,
+.project-menu button:focus-visible {
+  background: var(--bg-3);
+}
+.project-menu hr {
+  width: 100%;
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+/* Settings (fase 10). */
+.settings {
+  max-width: 720px;
+  padding: 24px 32px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.settings h1 {
+  margin: 0;
+  font-size: 22px;
+}
+.settings h2 {
+  margin: 0 0 10px;
+  font-size: 15px;
+}
+.settings-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.settings-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.settings-list li > :first-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

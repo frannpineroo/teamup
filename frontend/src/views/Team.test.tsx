@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bootWorkspace, freshClient } from '../test/boot'
 import { agent, user } from '../test/builders'
@@ -15,26 +15,11 @@ describe('Team', () => {
     vi.restoreAllMocks()
   })
 
-  it('owners see the invite form and no create-agent form', async () => {
+  it('owners see no invite form (it lives in Settings) and no create-agent form', async () => {
     await bootWorkspace({}, team, { role: 'owner' })
-    expect(screen.getByRole('button', { name: 'Create invitation' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Create invitation' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Create agent' })).toBeNull()
     expect(screen.queryByLabelText('Agent name')).toBeNull()
-  })
-
-  it('members do not see the invite form', async () => {
-    await bootWorkspace({}, team, { role: 'member' })
-    expect(screen.queryByRole('button', { name: 'Create invitation' })).toBeNull()
-  })
-
-  it('creating an invitation shows the token once', async () => {
-    const { client } = await bootWorkspace({}, team, { role: 'owner' })
-    const invite = vi.spyOn(client, 'createInvitation')
-    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'a@example.test' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Create invitation' }))
-    await waitFor(() => expect(invite).toHaveBeenCalledWith('ws-1', 'a@example.test', 'member'))
-    expect(await screen.findByText('token-a@example.test')).toBeTruthy()
-    expect(screen.getByText('Share this token; it is shown only once.')).toBeTruthy()
   })
 
   it('agents show no pause, stop or resume controls', async () => {

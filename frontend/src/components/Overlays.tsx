@@ -100,7 +100,7 @@ export function Overlays() {
       {prompt === 'switch-project' && (
         <Picker
           title="Switch project"
-          items={[{ id: workspace.id, label: workspace.name, hint: 'this workspace' }]}
+          items={[{ id: workspace.id, label: workspace.name, hint: 'this project' }]}
           onPick={() => toast(`Already in ${workspace.name}`)}
           onClose={() => dispatch({ type: 'set-prompt', prompt: null })}
         />

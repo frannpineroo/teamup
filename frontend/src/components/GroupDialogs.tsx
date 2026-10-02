@@ -36,7 +36,7 @@ export function NewGroupDialog({ onClose }: { onClose: () => void }) {
               {displayName(m)}
             </label>
           ))}
-          {people.length === 0 && <div className="empty">Nobody else in this workspace yet.</div>}
+          {people.length === 0 && <div className="empty">Nobody else in this project yet.</div>}
         </fieldset>
         <div className="composer-row">
           <span />

@@ -1,4 +1,4 @@
-export type View = 'overview' | 'tasks' | 'project' | 'team' | 'activity'
+export type View = 'overview' | 'tasks' | 'project' | 'team' | 'activity' | 'settings'
 
 export type MemberKind = 'human' | 'agent'
 

@@ -35,7 +35,7 @@ describe('Project link screen', () => {
 
   it('shows the link screen and loads no tree when no folder is linked', async () => {
     const { client } = await bootWith((c) => c.git.folder.mockResolvedValue(unlinked))
-    expect(await screen.findByText('Link this workspace to your local repository')).toBeTruthy()
+    expect(await screen.findByText('Link this project to your local repository')).toBeTruthy()
     expect(client.git.tree).not.toHaveBeenCalled()
   })
 
@@ -47,7 +47,7 @@ describe('Project link screen', () => {
     await act(async () => fireEvent.click(await screen.findByRole('button', { name: 'Use an existing folder' })))
     expect(client.git.link).toHaveBeenCalledWith('/code/app')
     await waitFor(() => expect(client.git.tree).toHaveBeenCalled())
-    expect(screen.queryByText('Link this workspace to your local repository')).toBeNull()
+    expect(screen.queryByText('Link this project to your local repository')).toBeNull()
   })
 
   it('does nothing when the dialog is cancelled', async () => {
@@ -176,7 +176,7 @@ describe('Project with a linked folder', () => {
   it('Change folder returns to the link screen, and Cancel comes back', async () => {
     await bootWith(linked)
     await act(async () => fireEvent.click(await screen.findByRole('button', { name: 'Change folder' })))
-    expect(screen.getByText('Link this workspace to your local repository')).toBeTruthy()
+    expect(screen.getByText('Link this project to your local repository')).toBeTruthy()
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' })))
     expect(await screen.findByText('feature-x')).toBeTruthy()
   })

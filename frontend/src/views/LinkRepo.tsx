@@ -46,7 +46,7 @@ export function LinkRepo({ missing, onCancel }: { missing: boolean; onCancel?: (
 
   return (
     <div className="link-repo">
-      <h1>Link this workspace to your local repository</h1>
+      <h1>Link this project to your local repository</h1>
       {missing && <p className="mute">The linked folder is missing.</p>}
       <section>
         <h2>Clone a repository</h2>
