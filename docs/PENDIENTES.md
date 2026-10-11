@@ -162,6 +162,17 @@ de terminal, que no abría el menú); lo demás queda para fases siguientes:
       opencode); idioma, notificaciones, abrir al iniciar el sistema y buscar actualizaciones
       (de `settings.jpg`).
 - [ ] **Terminal en split:** dos terminales lado a lado.
+- [ ] **Menores de la revisión final del R1:** en Home sin proyecto, Ctrl+` es la única forma
+      de volver a Inicio con terminales abiertas y nada en pantalla lo indica; el input de
+      renombrar va dentro de un `<button>` (HTML inválido) y al hacer click afuera descarta el
+      nombre en vez de guardarlo; Settings sin íconos en secciones y bloques (el spec los pide)
+      y Members / Invitations sin `h1` de sección; el menú `+` se ubica una sola vez (no sigue
+      scroll/resize ni se acomoda abajo); el cierre pregunta al bridge si la terminal corre y
+      Log out usa `tabs.length`; `.cli-tag` de 9px en `--text-3`, `.tok-cmt` ~4:1 sobre `--bg`
+      y solo pesos 400/500/600 cargados; el menú `•••` de fila hace scroll en la última fila
+      del sidebar; el spec enlaza imágenes de `ejemplos/` (gitignored); faltan tests de punta
+      a punta de "completar una tarea no cierra su terminal" y "el modo se refleja en el
+      sidebar".
 
 ## 4. Limpieza local (resuelta 2026-09-14)
 

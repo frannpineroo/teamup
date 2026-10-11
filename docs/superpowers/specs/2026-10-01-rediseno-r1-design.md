@@ -158,7 +158,8 @@ cuando no hay preferencia guardada.
   this", Retry del error y elegir una terminal en el sidebar. El store de terminal avisa
   ("reveal") y el shell cambia la vista; el store no importa el workspace.
 - Ctrl+`: desde otra vista va a `terminal`; desde `terminal` vuelve a la vista anterior (si no
-  hay, a Overview). Sin proyecto no hace nada.
+  hay, a Overview). Sin proyecto, con terminales abiertas, alterna entre Inicio y las
+  terminales (es la forma de volver a Recent / Open folder sin cerrarlas).
 - El error de apertura (`error` del store) se muestra arriba de la terminal con Retry y
   cerrar, como hoy.
 
