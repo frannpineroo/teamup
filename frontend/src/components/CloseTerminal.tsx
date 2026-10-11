@@ -16,7 +16,7 @@ export function useCloseTerminal() {
   const dialog = confirm ? (
     <Dialog label="Close terminal" onClose={() => setConfirm(null)}>
       <div className="modal-body">
-        <p>{confirm.title} is still running. Close it anyway?</p>
+        <p>{confirm.name} is still running. Close it anyway?</p>
         <div className="composer-row">
           <button className="btn" type="button" onClick={() => setConfirm(null)}>
             Cancel

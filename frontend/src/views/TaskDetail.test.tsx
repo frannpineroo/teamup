@@ -37,7 +37,7 @@ describe('TaskDetail working', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Claude Code' }))
     await vi.waitFor(() => expect(client.terminal.open).toHaveBeenLastCalledWith('claude', 80, 24, expect.objectContaining({ id: 'task-12', seq: 12 })))
     const { terminal } = await import('../store/terminal')
-    await vi.waitFor(() => expect(terminal.getState().tabs.at(-1)?.title).toBe('Login'))
+    await vi.waitFor(() => expect(terminal.getState().tabs.at(-1)?.name).toBe('Login'))
   })
 
   it('with a live tab it focuses it instead of opening another', async () => {

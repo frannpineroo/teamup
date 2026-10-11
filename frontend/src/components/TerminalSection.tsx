@@ -48,7 +48,7 @@ export function TerminalSection() {
           <button
             type="button"
             className="side-row-more"
-            aria-label={`${tab.title} actions`}
+            aria-label={`${tab.name} actions`}
             aria-haspopup="menu"
             aria-expanded={menu === tab.id}
             onClick={() => setMenu(menu === tab.id ? null : tab.id)}

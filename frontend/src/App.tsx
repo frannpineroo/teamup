@@ -53,7 +53,7 @@ export default function App() {
   const collapseSidebar = useCallback(() => setSidebar(false), [setSidebar])
   const layout = useTerminal((s) => s.layout)
   const reveal = useTerminal((s) => s.reveal)
-  const activeTitle = useTerminal((s) => s.tabs.find((t) => t.id === s.activeId)?.title ?? null)
+  const activeTitle = useTerminal((s) => s.tabs.find((t) => t.id === s.activeId)?.name ?? null)
   const viewRef = useRef(view)
   viewRef.current = view
   const previous = useRef<View>('overview')

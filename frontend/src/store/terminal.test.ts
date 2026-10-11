@@ -32,16 +32,16 @@ describe('terminal store', () => {
 
   it('names a task tab after the task', async () => {
     await mod.terminal.openTab('claude', 80, 24, { id: 'task-12', seq: 12 }, 'Fix login')
-    expect(mod.terminal.getState().tabs.at(-1)).toMatchObject({ taskId: 'task-12', title: 'Fix login' })
+    expect(mod.terminal.getState().tabs.at(-1)).toMatchObject({ taskId: 'task-12', name: 'Fix login' })
   })
 
   it('renames, ignoring blank names', async () => {
     await mod.terminal.openTab('')
     const id = mod.terminal.getState().tabs[0].id
     mod.terminal.rename(id, '  api server ')
-    expect(mod.terminal.getState().tabs[0].title).toBe('api server')
+    expect(mod.terminal.getState().tabs[0].name).toBe('api server')
     mod.terminal.rename(id, '   ')
-    expect(mod.terminal.getState().tabs[0].title).toBe('api server')
+    expect(mod.terminal.getState().tabs[0].name).toBe('api server')
   })
 
   it('drops a tab whose program exited and activates the previous one', async () => {
@@ -82,7 +82,7 @@ describe('terminal store', () => {
     expect(mod.terminal.getState().reveal).toBe(reveal + 1)
     await mod.terminal.retry()
     expect(client.terminal.open).toHaveBeenLastCalledWith('claude', 80, 24, { id: 'task-12', seq: 12 })
-    expect(mod.terminal.getState().tabs.at(-1)?.title).toBe('Fix login')
+    expect(mod.terminal.getState().tabs.at(-1)?.name).toBe('Fix login')
   })
 
   it('keeps the layout preference, and falls back to sidebar when storage throws', () => {

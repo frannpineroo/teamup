@@ -3,17 +3,17 @@ import { terminal, type TerminalTab } from '../store/terminal'
 
 /** A terminal's name, or an input while renaming: Enter keeps it, Escape or blank drops it. */
 export function TerminalName({ tab, editing, onDone }: { tab: TerminalTab; editing: boolean; onDone(): void }) {
-  const [draft, setDraft] = useState(tab.title)
+  const [draft, setDraft] = useState(tab.name)
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
     if (!editing) return
-    setDraft(tab.title)
+    setDraft(tab.name)
     input.current?.select()
-  }, [editing, tab.title])
+  }, [editing, tab.name])
   if (!editing) {
     return (
-      <span className="terminal-name" title={tab.title}>
-        {tab.title}
+      <span className="terminal-name" title={tab.name}>
+        {tab.name}
       </span>
     )
   }

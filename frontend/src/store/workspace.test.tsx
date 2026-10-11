@@ -613,6 +613,14 @@ describe('working presence', () => {
     expect(client.presence.at(-1)).toMatchObject({ state: 'active' })
   })
 
+  it('naming or renaming a task tab stays local: presence keeps the bridge title', async () => {
+    const { client } = await bootWorkspace({ tasks: [task('task-12', { seq: 12 })] })
+    const { terminal } = await import('./terminal')
+    await act(() => terminal.openTab('claude', 80, 24, { id: 'task-12', seq: 12 }, 'Fix login'))
+    act(() => terminal.rename(terminal.getState().tabs.at(-1)!.id, 'my secret name'))
+    expect(client.presence.at(-1)).toMatchObject({ currentTaskId: 'task-12', activity: 'Working on #12 with Claude Code' })
+  })
+
   it('the newest live task tab wins; a shell tab names no CLI', async () => {
     const { client } = await bootWorkspace({ tasks: [task('task-1', { seq: 1 }), task('task-2', { seq: 2 })] })
     const { terminal } = await import('./terminal')

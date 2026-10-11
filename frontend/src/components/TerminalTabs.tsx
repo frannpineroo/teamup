@@ -24,7 +24,7 @@ export function TerminalTabs({ onClose }: { onClose(tab: TerminalTab): void }) {
               <CliTag cli={tab.cli} />
               <TerminalName tab={tab} editing={editing === tab.id} onDone={() => setEditing(null)} />
             </button>
-            <button type="button" className="tabs-close" aria-label={`Close ${tab.title}`} onClick={() => onClose(tab)}>
+            <button type="button" className="tabs-close" aria-label={`Close ${tab.name}`} onClick={() => onClose(tab)}>
               ×
             </button>
           </div>

@@ -9,7 +9,9 @@ import { client } from '../client'
 import type { TerminalInfo, TerminalTask } from '../client/types'
 import { loadTerminalLayout, saveTerminalLayout, type TerminalLayout } from '../lib/terminalLayout'
 
-export type TerminalTab = TerminalInfo
+/** `title` is the bridge's ("#12 · Claude Code"), which presence reads; `name` is what the
+ * UI shows and renaming changes. Renaming is local, so it never reaches presence. */
+export type TerminalTab = TerminalInfo & { name: string }
 export type TerminalState = {
   tabs: TerminalTab[]
   activeId: string | null
@@ -73,7 +75,7 @@ export const terminal = {
   async openTab(cli: string, cols = 80, rows = 24, task?: TerminalTask, name?: string) {
     try {
       const info = await client.terminal.open(cli, cols, rows, task)
-      const tab = name?.trim() ? { ...info, title: name.trim() } : info
+      const tab = { ...info, name: name?.trim() || info.title }
       set({ tabs: [...state.tabs, tab], activeId: tab.id, error: null, reveal: state.reveal + 1 })
     } catch (err) {
       set({ error: { message: messageOf(err), cli, task, name }, reveal: state.reveal + 1 })
@@ -100,7 +102,7 @@ export const terminal = {
   rename(id: string, title: string) {
     const next = title.trim()
     if (!next) return
-    set({ tabs: state.tabs.map((t) => (t.id === id ? { ...t, title: next } : t)) })
+    set({ tabs: state.tabs.map((t) => (t.id === id ? { ...t, name: next } : t)) })
   },
 
   /** The program in the tab ended: the tab goes away, like a closed browser tab. */
