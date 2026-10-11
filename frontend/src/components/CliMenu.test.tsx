@@ -47,10 +47,15 @@ describe('CliMenu', () => {
     await waitFor(() => expect(client.terminal.clis).toHaveBeenLastCalledWith(true))
   })
 
-  it('closes on Escape', async () => {
+  it('closes on Escape wherever focus is, and keeps it from the terminal', async () => {
     const { onClose } = await renderMenu()
-    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    const xterm = document.createElement('textarea')
+    document.body.appendChild(xterm)
+    const reachedTerminal = vi.fn()
+    xterm.addEventListener('keydown', reachedTerminal)
+    fireEvent.keyDown(xterm, { key: 'Escape' })
     expect(onClose).toHaveBeenCalled()
+    expect(reachedTerminal).not.toHaveBeenCalled()
   })
 
   it('renders on <body> and closes on a click outside, but not on its anchor', async () => {
