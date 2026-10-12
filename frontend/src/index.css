@@ -264,6 +264,10 @@ button:focus-visible {
 .side-row-main b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-row-more { visibility: hidden; padding: 0 6px; color: var(--text-3); letter-spacing: -0.1em; }
 .side-row:hover .side-row-more, .side-row-more[aria-expanded='true'] { visibility: visible; }
+.connected-row { align-items: flex-start; gap: 8px; height: auto; padding: 4px 6px; }
+.connected-row .dot { margin-top: 6px; flex: none; }
+.connected-text { display: flex; flex-direction: column; min-width: 0; }
+.connected-text .mute { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-empty { margin: 4px 6px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .row-menu {

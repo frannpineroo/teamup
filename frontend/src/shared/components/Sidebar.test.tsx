@@ -33,10 +33,16 @@ describe('Sidebar (R1)', () => {
     expect(screen.getByRole('button', { name: 'Backlog · 0' }).getAttribute('aria-expanded')).toBe('false')
   })
 
-  it('has no Repository or Connected section', async () => {
+  it('has no Repository section', async () => {
     await bootSidebar()
     expect(screen.queryByText('Repository')).toBeNull()
-    expect(screen.queryByText('Connected')).toBeNull()
+  })
+
+  it('Desk shows Connected; the other views do not', async () => {
+    const ctx = await bootSidebar()
+    expect(screen.getByRole('region', { name: 'Connected · 0' })).toBeTruthy()
+    act(() => ctx.store.openView('tasks'))
+    expect(screen.queryByRole('region', { name: /^Connected/ })).toBeNull()
   })
 
   it('collapses the whole sidebar', async () => {

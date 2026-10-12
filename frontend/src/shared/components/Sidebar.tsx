@@ -1,4 +1,5 @@
 import { useDomain } from '../../store/workspace'
+import { ConnectedList } from './ConnectedList'
 import { ProjectSwitcher } from './ProjectSwitcher'
 import { SettingsNav } from './SettingsNav'
 import { TaskList } from './TaskList'
@@ -24,6 +25,7 @@ export function Sidebar({ onCollapse }: { onCollapse(): void }) {
         <span className="kbd">⌘K</span>
       </button>
 
+      {view === 'terminal' && <ConnectedList />}
       {view === 'tasks' && <TaskList />}
       {view === 'team' && <TeamList />}
       {view === 'settings' && <SettingsNav />}
