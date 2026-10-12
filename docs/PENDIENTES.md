@@ -184,6 +184,15 @@ de terminal, que no abría el menú); lo demás queda para fases siguientes:
       panel derecho se oculta antes que el sidebar en ventanas angostas y nada lo oculta;
       `views/Team.tsx` re-exporta `composerRenderCount` (sonda de test); el guard de
       `views.test.ts` no detecta componentes flecha.
+- [ ] **Menores de la revisión final del R2:** `task.create` acepta `dueDate: ""` como sin
+      fecha (api.md solo lo nombra para `task.update`); `PutTaskLabel` del memstore no
+      chequea que la tarea exista (pgstore sí; las ops ya lo cubren); en Settings → Labels el
+      input de renombrar sigue mostrando un nombre rechazado después del resync
+      (`key={l.name}`) y los invitados ven "New label" aunque no pueden escribir; el `•••` de
+      las tarjetas, el picker de etiquetas y el filtro Label no se cierran con Escape ni con
+      click afuera, los menús no tienen flechas, y el `aria-label` de las filas y tarjetas
+      tapa prioridad, etiquetas, fecha y estado para lectores de pantalla; el comentario de
+      `outbox.go` dice que el frontend ya aplicó las ops (no es optimista).
 
 ## 4. Limpieza local (resuelta 2026-09-14)
 
