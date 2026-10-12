@@ -1221,12 +1221,6 @@ button:focus-visible {
   color: var(--text);
 }
 
-.group-label {
-  padding: 8px 8px 4px;
-  color: var(--text-3);
-  font-size: 11px;
-}
-
 .modal {
   padding: 0 0 12px;
 }
@@ -2116,4 +2110,40 @@ button:focus-visible {
 }
 .danger-zone h2 {
   color: var(--danger);
+}
+
+/* Create task (shell único): the full form from ⌘K. */
+.create-task {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.create-task textarea {
+  min-height: 72px;
+  resize: vertical;
+}
+
+.create-task fieldset {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 10px 10px;
+  margin: 0;
+}
+
+.create-task legend {
+  padding: 0 4px;
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.field-row,
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.check-row {
+  min-height: 26px;
 }

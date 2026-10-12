@@ -68,7 +68,7 @@ type Action =
   | { type: 'focus-composer' }
   | { type: 'toast'; text: string }
   | { type: 'dismiss-toast'; id: string }
-  | { type: 'create-task'; title: string }
+  | { type: 'create-task'; title: string; description?: string; status?: TaskStatus; assigneeIds?: string[]; checklist?: string[] }
   | { type: 'update-task'; taskId: string; patch: { title?: string; description?: string; branch?: string | null } }
   | { type: 'assign'; taskId: string; memberId: string }
   | { type: 'unassign'; taskId: string; memberId: string }
@@ -762,8 +762,19 @@ export function WorkspaceProvider({
         const title = action.title.trim()
         if (!title) return
         const id = localId('task')
-        mutate([makeOp(author(), 'task.create', id, { title, status: 'backlog' })])
-        setUi((prev) => ({ ...prev, view: 'tasks', taskId: id, focus: { type: 'task', id }, prompt: null, paletteOpen: false }))
+        const description = action.description?.trim()
+        const ops: AnyOp[] = [
+          makeOp(author(), 'task.create', id, {
+            title,
+            ...(description ? { description } : {}),
+            status: action.status ?? 'backlog',
+            ...(action.assigneeIds?.length ? { assigneeIds: action.assigneeIds } : {}),
+          }),
+        ]
+        const items = (action.checklist ?? []).map((t) => t.trim()).filter(Boolean)
+        items.forEach((text, position) => ops.push(makeOp(author(), 'checklist.add', localId('item'), { taskId: id, text, position })))
+        mutate(ops)
+        setUi((prev) => ({ ...prev, view: 'tasks', taskId: id, filePath: null, focus: { type: 'task', id }, prompt: null, paletteOpen: false }))
         return
       }
       case 'update-task': {

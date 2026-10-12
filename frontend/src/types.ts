@@ -18,14 +18,7 @@ export type TaskStatus = 'backlog' | 'in_progress' | 'review' | 'completed'
 
 export type TestStatus = 'pass' | 'fail' | 'running' | 'queued'
 
-export type PromptKind =
-  | 'create-task'
-  | 'assign-person'
-  | 'assign-agent'
-  | 'start-agent'
-  | 'message'
-  | 'switch-project'
-  | 'new-group'
+export type PromptKind = 'create-task' | 'assign-person' | 'assign-agent' | 'send-message' | 'new-group'
 
 export type Focus =
   | { type: 'project' }

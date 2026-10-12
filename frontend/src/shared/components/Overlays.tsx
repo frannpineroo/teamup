@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { displayName } from '../../lib/names'
 import { useWorkspace } from '../../store/workspace'
+import { CreateTaskDialog } from './CreateTaskDialog'
 import { Dialog } from './Dialog'
 import { NewGroupDialog } from './GroupDialogs'
 import { Palette } from './Palette'
@@ -14,9 +15,9 @@ export function Overlays() {
     workspace,
     taskId,
     openMember,
-    toast,
+    openChannel,
+    channels,
   } = store
-  const [title, setTitle] = useState('')
 
   const currentTask = workspace.tasks.find((t) => t.id === taskId) ?? workspace.tasks[0]
   const people = workspace.members.filter((m) => m.kind === 'human')
@@ -28,33 +29,7 @@ export function Overlays() {
 
       {prompt === 'new-group' && <NewGroupDialog onClose={() => dispatch({ type: 'set-prompt', prompt: null })} />}
 
-      {prompt === 'create-task' && (
-        <Modal label="Create task" onClose={() => dispatch({ type: 'set-prompt', prompt: null })}>
-          <form
-            className="modal-body"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (!title.trim()) return
-              dispatch({ type: 'create-task', title: title.trim() })
-              setTitle('')
-            }}
-          >
-            <input
-              autoFocus
-              placeholder="Task title"
-              aria-label="Task title"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-            />
-            <div className="composer-row">
-              <span className="mute">Starts in Backlog</span>
-              <button className="btn primary" type="submit">
-                Create
-              </button>
-            </div>
-          </form>
-        </Modal>
-      )}
+      {prompt === 'create-task' && <CreateTaskDialog onClose={() => dispatch({ type: 'set-prompt', prompt: null })} />}
 
       {prompt === 'assign-person' && currentTask && (
         <Picker
@@ -74,34 +49,21 @@ export function Overlays() {
         />
       )}
 
-      {prompt === 'start-agent' && (
+      {prompt === 'send-message' && (
         <Picker
-          title="Start agent"
-          items={agents.map((m) => ({ id: m.id, label: displayName(m), hint: m.state }))}
-          onPick={(id) => dispatch({ type: 'start-agent', agentId: id, taskId: currentTask?.id })}
-          onClose={() => dispatch({ type: 'set-prompt', prompt: null })}
-        />
-      )}
-
-      {prompt === 'message' && (
-        <Picker
-          title="Message teammate"
-          items={people
-            .filter((m) => m.id !== store.currentUser.id)
-            .map((m) => ({ id: m.id, label: displayName(m), hint: m.activity }))}
+          title="Send message"
+          items={[
+            ...channels.map((c) => ({ id: `channel:${c.id}`, label: c.title, hint: c.kind === 'general' ? 'channel' : 'group' })),
+            ...people
+              .filter((m) => m.id !== store.currentUser.id)
+              .map((m) => ({ id: `member:${m.id}`, label: displayName(m), hint: m.activity })),
+          ]}
           onPick={(id) => {
-            openMember(id)
+            const [kind, target] = id.split(':')
+            if (kind === 'channel') openChannel(target)
+            else openMember(target)
             dispatch({ type: 'focus-composer' })
           }}
-          onClose={() => dispatch({ type: 'set-prompt', prompt: null })}
-        />
-      )}
-
-      {prompt === 'switch-project' && (
-        <Picker
-          title="Switch project"
-          items={[{ id: workspace.id, label: workspace.name, hint: 'this project' }]}
-          onPick={() => toast(`Already in ${workspace.name}`)}
           onClose={() => dispatch({ type: 'set-prompt', prompt: null })}
         />
       )}
