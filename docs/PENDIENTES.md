@@ -154,15 +154,20 @@ de terminal, que no abría el menú); lo demás queda para fases siguientes:
       (explorer con guías y M/A/D) y Git (branch, Pull/Push, Changes, PRs); Project ya no
       existe. Quedan el `•••` por fila del explorer y acciones nuevas de git (crear PR,
       stash, discard).
-- [ ] **R4 · Team, Overview, Home:** pasar esas vistas al estilo nuevo (Activity ya no
-      existe: lo que hace el equipo llega como notificaciones). El chat del equipo tiene un
-      diseño propio, no toma el de `agent-chat.jpg`.
+- [x] **R4 · Team, Overview, Home:** hecho
+      (`docs/superpowers/specs/2026-10-12-r4-desk-overview-team-design.md`): sidebar de Desk
+      con Connected y Branches, terminales solo como tabs (sin Personalization), Overview con
+      My tasks / Due soon / In motion, Team como chat con barra de una línea y tab Start en
+      Home.
+- [ ] **Worktrees al estilo Orca:** listar, crear y abrir terminales en worktrees propios de
+      cada usuario (fase propia).
+- [ ] **Branches en Desk:** `•••` por rama, borrar ramas y crear una rama desde la sección.
+- [ ] **Aviso cuando alguien se conecta** (Connected no notifica).
 - [ ] **Personalization, más adelante:** elegir colores de acento (el R1 usa gris, como
       opencode); idioma, notificaciones, abrir al iniciar el sistema y buscar actualizaciones
       (de `settings.jpg`).
 - [ ] **Terminal en split:** dos terminales lado a lado.
-- [ ] **Menores de la revisión final del R1:** en Home sin proyecto, Ctrl+` es la única forma
-      de volver a Inicio con terminales abiertas y nada en pantalla lo indica; el input de
+- [ ] **Menores de la revisión final del R1:** el input de
       renombrar va dentro de un `<button>` (HTML inválido) y al hacer click afuera descarta el
       nombre en vez de guardarlo; Settings sin íconos en secciones y bloques (el spec los pide)
       y Members / Invitations sin `h1` de sección; el menú `+` se ubica una sola vez (no sigue
