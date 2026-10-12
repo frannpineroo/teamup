@@ -1,4 +1,5 @@
 import { Dialog } from '../Dialog'
+import { Button } from '../Button'
 
 export function ConfirmDialog({
   label,
@@ -19,12 +20,12 @@ export function ConfirmDialog({
         <h2>{label}</h2>
         <p>{text}</p>
         <div className="composer-row">
-          <button className="btn" type="button" onClick={onCancel}>
+          <Button type="button" onClick={onCancel}>
             Cancel
-          </button>
-          <button className="btn danger" type="button" onClick={onConfirm}>
+          </Button>
+          <Button variant="danger" type="button" onClick={onConfirm}>
             {confirm}
-          </button>
+          </Button>
         </div>
       </div>
     </Dialog>

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { client } from '../../client'
 import { terminal, type TerminalTab } from '../../store/terminal'
 import { Dialog } from './Dialog'
+import { Button } from './Button'
 
 /** Close a terminal; ask first when its program is still doing something. */
 export function useCloseTerminal() {
@@ -18,12 +19,11 @@ export function useCloseTerminal() {
       <div className="modal-body">
         <p>{confirm.name} is still running. Close it anyway?</p>
         <div className="composer-row">
-          <button className="btn" type="button" onClick={() => setConfirm(null)}>
+          <Button type="button" onClick={() => setConfirm(null)}>
             Cancel
-          </button>
-          <button
-            type="button"
-            className="btn danger"
+          </Button>
+          <Button
+            type="button" variant="danger"
             onClick={() => {
               const id = confirm.id
               setConfirm(null)
@@ -31,7 +31,7 @@ export function useCloseTerminal() {
             }}
           >
             Close
-          </button>
+          </Button>
         </div>
       </div>
     </Dialog>

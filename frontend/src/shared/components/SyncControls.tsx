@@ -1,5 +1,6 @@
 import type { GitSync } from '../../client/types'
 import type { GitBusy } from '../../store/gitActions'
+import { Button } from './Button'
 
 /** Ahead/behind indicator plus Pull and Push (Publish without an upstream). Disabled
  * buttons say why in their title. */
@@ -35,11 +36,10 @@ export function SyncControls({ sync, busy, onPull, onPush }: { sync: GitSync | n
       <span className="sync-state" title={upstream || undefined}>
         {label}
       </span>
-      <button className="btn" type="button" aria-label="Pull" disabled={Boolean(pullWhy)} title={pullWhy || `Pull from ${upstream}`} onClick={onPull}>
+      <Button type="button" aria-label="Pull" disabled={Boolean(pullWhy)} title={pullWhy || `Pull from ${upstream}`} onClick={onPull}>
         {busy === 'pull' ? 'Pulling…' : 'Pull'}
-      </button>
-      <button
-        className="btn"
+      </Button>
+      <Button
         type="button"
         aria-label={upstream ? 'Push' : 'Publish'}
         disabled={Boolean(pushWhy)}
@@ -47,7 +47,7 @@ export function SyncControls({ sync, busy, onPull, onPush }: { sync: GitSync | n
         onClick={onPush}
       >
         {busy === 'push' ? (upstream ? 'Pushing…' : 'Publishing…') : upstream ? 'Push' : 'Publish'}
-      </button>
+      </Button>
     </div>
   )
 }

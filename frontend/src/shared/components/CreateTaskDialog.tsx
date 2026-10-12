@@ -5,6 +5,7 @@ import { useDomain } from '../../store/workspace'
 import type { TaskPriority, TaskStatus } from '../../types'
 import { Dialog } from './Dialog'
 import { LabelPicker } from './LabelPicker'
+import { Button } from './Button'
 
 const STATUSES: { id: TaskStatus; label: string }[] = [
   { id: 'backlog', label: 'Backlog' },
@@ -102,9 +103,15 @@ export function CreateTaskDialog({ onClose, initialStatus = 'backlog' }: { onClo
           {items.map((t, i) => (
             <div key={`${t}-${i}`} className="check-row">
               <span>{t}</span>
-              <button type="button" className="icon-btn" aria-label={`Remove ${t}`} onClick={() => setItems((prev) => prev.filter((_, j) => j !== i))}>
-                ×
-              </button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                iconOnly
+                aria-label={`Remove ${t}`}
+                onClick={() => setItems((prev) => prev.filter((_, j) => j !== i))}
+                icon="×"
+              />
             </div>
           ))}
           <div className="composer-row">
@@ -119,16 +126,16 @@ export function CreateTaskDialog({ onClose, initialStatus = 'backlog' }: { onClo
                 add()
               }}
             />
-            <button type="button" className="btn" onClick={add}>
+            <Button type="button" onClick={add}>
               Add item
-            </button>
+            </Button>
           </div>
         </fieldset>
         <div className="composer-row">
           <span />
-          <button className="btn primary" type="submit">
+          <Button variant="primary" type="submit">
             Create
-          </button>
+          </Button>
         </div>
       </form>
     </Dialog>

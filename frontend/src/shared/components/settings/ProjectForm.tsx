@@ -3,6 +3,7 @@ import { client } from '../../../client'
 import { useSession } from '../../../store/session'
 import { useDomain } from '../../../store/workspace'
 import { message } from './message'
+import { Button } from '../Button'
 
 export function ProjectForm({ canAdmin }: { canAdmin: boolean }) {
   const { workspace } = useDomain()
@@ -57,9 +58,9 @@ export function ProjectForm({ canAdmin }: { canAdmin: boolean }) {
       )}
       {saved && <p className="mute">Saved</p>}
       {canAdmin && (
-        <button className="btn primary" type="submit" disabled={busy || !name.trim()}>
+        <Button variant="primary" type="submit" disabled={busy || !name.trim()}>
           Save
-        </button>
+        </Button>
       )}
     </form>
   )

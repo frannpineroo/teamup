@@ -2,6 +2,7 @@ import { displayName } from '../../lib/names'
 import { useDomain } from '../../store/workspace'
 import type { Channel, Member } from '../../types'
 import { Presence } from './ui'
+import { Button } from './Button'
 
 type Props = { member: Member } | { channel: Channel; onMembers?: () => void }
 
@@ -16,9 +17,9 @@ export function TeamHeader(props: Props) {
         <b># {channel.title}</b>{' '}
         <span className="mute">· {n === 1 ? '1 member' : `${n} members`}</span>
         {onMembers && (
-          <button className="btn" type="button" onClick={onMembers}>
+          <Button type="button" onClick={onMembers}>
             Members
-          </button>
+          </Button>
         )}
       </header>
     )

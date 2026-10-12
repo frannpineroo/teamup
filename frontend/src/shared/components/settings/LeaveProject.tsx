@@ -4,6 +4,7 @@ import { errorCode } from '../../../client/types'
 import { useSession } from '../../../store/session'
 import { message } from './message'
 import { ConfirmDialog } from './ConfirmDialog'
+import { Button } from '../Button'
 
 export function LeaveProject({ workspaceId, myId }: { workspaceId: string; myId: string }) {
   const { refresh, closeProject } = useSession()
@@ -28,9 +29,9 @@ export function LeaveProject({ workspaceId, myId }: { workspaceId: string; myId:
 
   return (
     <div className="settings-block">
-      <button className="btn" type="button" onClick={() => setAsking(true)}>
+      <Button type="button" onClick={() => setAsking(true)}>
         Leave project…
-      </button>
+      </Button>
       {error && (
         <p className="form-error" role="alert">
           {error}

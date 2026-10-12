@@ -1,4 +1,5 @@
 import type { LoadState } from '../../store/status'
+import { Button } from './Button'
 
 type BootScreenState = Exclude<LoadState, { status: 'ready' }> | { status: 'signed-out' }
 
@@ -23,9 +24,9 @@ export function BootScreen({
     return (
       <div className="boot-screen" role="status">
         <h1>Signed out</h1>
-        <button className="btn primary" type="button" onClick={onRetry}>
+        <Button variant="primary" type="button" onClick={onRetry}>
           Sign in
-        </button>
+        </Button>
       </div>
     )
   }
@@ -34,9 +35,9 @@ export function BootScreen({
     <div className="boot-screen" role="alert">
       <h1>Could not load project</h1>
       <p>{state.message}</p>
-      <button className="btn primary" type="button" onClick={onRetry}>
+      <Button variant="primary" type="button" onClick={onRetry}>
         Retry
-      </button>
+      </Button>
     </div>
   )
 }

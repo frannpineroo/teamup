@@ -7,6 +7,7 @@ import { useWorkspace } from '../../store/workspace'
 import type { Task } from '../../types'
 import { CliMenu } from './CliMenu'
 import { Avatar } from './ui'
+import { Button } from './Button'
 
 /** Opens a terminal tab for this task with the picked CLI, or brings up the one that is
  * already open. Its owner shows as working on the task while that tab lives. */
@@ -28,10 +29,9 @@ export function WorkOnThis({ task }: { task: Task }) {
   if (!supported) return null
   return (
     <span className="work-on-this">
-      <button
+      <Button
         ref={button}
-        className="pill"
-        type="button"
+        size="sm"
         aria-haspopup="menu"
         aria-expanded={menu}
         disabled={work.busy}
@@ -40,7 +40,7 @@ export function WorkOnThis({ task }: { task: Task }) {
         }}
       >
         {work.busy ? 'Preparing…' : 'Work on this'}
-      </button>
+      </Button>
       {menu && button.current && (
         <CliMenu
           anchor={button.current}
@@ -54,12 +54,12 @@ export function WorkOnThis({ task }: { task: Task }) {
       {work.error && (
         <span className="work-error" role="alert">
           <span>{work.error.message}</span>
-          <button className="btn" type="button" onClick={() => void work.openAnyway()}>
+          <Button type="button" onClick={() => void work.openAnyway()}>
             Open anyway
-          </button>
-          <button className="btn" type="button" onClick={work.dismiss}>
+          </Button>
+          <Button type="button" onClick={work.dismiss}>
             Cancel
-          </button>
+          </Button>
         </span>
       )}
     </span>

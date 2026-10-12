@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { errorCode } from '../../client/types'
 import { useDomain } from '../../store/workspace'
+import { Button } from './Button'
 
 const COPY: Record<string, string> = {
   not_a_repo: 'That folder is not a git repository.',
@@ -56,20 +57,19 @@ export function LinkRepo({ missing, onCancel }: { missing: boolean; onCancel?: (
           onChange={(e) => setUrl(e.target.value)}
           disabled={busy !== null}
         />
-        <button
-          className="btn primary"
+        <Button variant="primary"
           type="button"
           disabled={!url.trim() || busy !== null}
           onClick={() => void run('clone')}
         >
           {busy === 'clone' ? 'Cloning…' : 'Choose where to clone…'}
-        </button>
+        </Button>
       </section>
       <section>
         <h2>Already cloned it?</h2>
-        <button className="btn" type="button" disabled={busy !== null} onClick={() => void run('link')}>
+        <Button type="button" disabled={busy !== null} onClick={() => void run('link')}>
           Use an existing folder
-        </button>
+        </Button>
       </section>
       {error && (
         <p className="link-error" role="alert">
@@ -77,9 +77,9 @@ export function LinkRepo({ missing, onCancel }: { missing: boolean; onCancel?: (
         </p>
       )}
       {onCancel && (
-        <button className="btn" type="button" onClick={onCancel}>
+        <Button type="button" onClick={onCancel}>
           Cancel
-        </button>
+        </Button>
       )}
     </div>
   )

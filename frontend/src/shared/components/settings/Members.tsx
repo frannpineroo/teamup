@@ -5,6 +5,7 @@ import type { OrgRole } from '../../../domain/types'
 import { useDomain } from '../../../store/workspace'
 import { message } from './message'
 import { ConfirmDialog } from './ConfirmDialog'
+import { Button } from '../Button'
 
 const ROLES: OrgRole[] = ['owner', 'admin', 'member', 'guest']
 
@@ -65,9 +66,9 @@ export function Members({ workspaceId, myRole, myId }: { workspaceId: string; my
                     </option>
                   ))}
                 </select>
-                <button className="btn" type="button" aria-label={`Remove ${nameOf(m)}`} onClick={() => setRemoving(m)}>
+                <Button type="button" aria-label={`Remove ${nameOf(m)}`} onClick={() => setRemoving(m)}>
                   Remove
-                </button>
+                </Button>
               </>
             ) : (
               <span className="mute">{m.role}</span>

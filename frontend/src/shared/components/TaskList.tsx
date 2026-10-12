@@ -4,6 +4,7 @@ import { useDomain, useUi } from '../../store/workspace'
 import type { TaskStatus } from '../../types'
 import { PriorityDot } from './PriorityPill'
 import { SideSection } from './SideSection'
+import { Button } from './Button'
 
 const GROUPS: { status: TaskStatus; label: string }[] = [
   { status: 'backlog', label: 'Backlog' },
@@ -29,14 +30,15 @@ export function TaskList() {
             title={`${g.label} · ${rows.length}`}
             defaultOpen={g.status !== 'completed'}
             action={
-              <button
+              <Button
                 type="button"
-                className="icon-btn"
+                variant="ghost"
+                size="sm"
+                iconOnly
                 aria-label={`New task in ${g.label}`}
                 onClick={() => dispatch({ type: 'set-prompt', prompt: 'create-task', status: g.status })}
-              >
-                +
-              </button>
+                icon="+"
+              />
             }
           >
             {rows.length === 0 && <p className="side-empty">None</p>}

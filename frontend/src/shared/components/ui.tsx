@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Member, TaskStatus, Unread } from '../../types'
 import { displayName, statusLabel } from '../../lib/names'
+import { Button } from './Button'
 
 export function Avatar({ member, large }: { member: Member; large?: boolean }) {
   return (
@@ -42,10 +43,9 @@ export function MemberChip({
   onClick?: () => void
 }) {
   return (
-    <button className="chip" onClick={onClick} type="button">
-      <Avatar member={member} />
+    <Button size="sm" icon={<Avatar member={member} />} onClick={onClick}>
       {displayName(member)}
-    </button>
+    </Button>
   )
 }
 

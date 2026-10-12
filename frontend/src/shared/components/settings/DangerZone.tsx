@@ -3,6 +3,7 @@ import { client } from '../../../client'
 import { Dialog } from '../Dialog'
 import { useSession } from '../../../store/session'
 import { message } from './message'
+import { Button } from '../Button'
 
 export function DangerZone({ workspaceId, name }: { workspaceId: string; name: string }) {
   const { refresh, closeProject } = useSession()
@@ -28,9 +29,9 @@ export function DangerZone({ workspaceId, name }: { workspaceId: string; name: s
   return (
     <div className="settings-block danger-zone">
       <h2>Danger zone</h2>
-      <button className="btn danger" type="button" onClick={() => setOpen(true)}>
+      <Button variant="danger" type="button" onClick={() => setOpen(true)}>
         Delete project…
-      </button>
+      </Button>
       {open && (
         <Dialog label="Delete project" onClose={() => setOpen(false)}>
           <div className="modal-body admin-form">
@@ -46,12 +47,12 @@ export function DangerZone({ workspaceId, name }: { workspaceId: string; name: s
               </p>
             )}
             <div className="composer-row">
-              <button className="btn" type="button" onClick={() => setOpen(false)}>
+              <Button type="button" onClick={() => setOpen(false)}>
                 Cancel
-              </button>
-              <button className="btn danger" type="button" disabled={typed !== name} onClick={() => void remove()}>
+              </Button>
+              <Button variant="danger" type="button" disabled={typed !== name} onClick={() => void remove()}>
                 Delete
-              </button>
+              </Button>
             </div>
           </div>
         </Dialog>

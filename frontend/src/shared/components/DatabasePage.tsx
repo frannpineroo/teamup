@@ -6,6 +6,7 @@ import { useDomain } from '../../store/workspace'
 import { LinkRepo } from './LinkRepo'
 import { SchemaBar } from './SchemaBar'
 import { SchemaDiagram, fitViewport, zoomAt, type Viewport } from './SchemaDiagram'
+import { Button } from './Button'
 
 /** The Database view: reads the schema while open and draws it, or says why it cannot. */
 export function DatabasePage() {
@@ -60,9 +61,9 @@ export function DatabasePage() {
     return (
       <div className="tree-state" role="alert">
         <p>{gitFolder.message}</p>
-        <button className="btn primary" type="button" onClick={reloadGit}>
+        <Button variant="primary" type="button" onClick={reloadGit}>
           Retry
-        </button>
+        </Button>
       </div>
     )
   if (!linked) return <LinkRepo missing={gitFolder.folder.state === 'missing'} />
@@ -73,9 +74,9 @@ export function DatabasePage() {
       return (
         <div className="tree-state" role="alert">
           <p>Could not read the schema.</p>
-          <button className="btn primary" type="button" onClick={retry}>
+          <Button variant="primary" type="button" onClick={retry}>
             Retry
-          </button>
+          </Button>
         </div>
       )
     return (

@@ -5,6 +5,7 @@ import { TaskLabels } from '../shared/components/TaskLabels'
 import { useWorkspace } from '../store/workspace'
 import { Bar, MemberChip, StatusBadge, TestMark } from '../shared/components/ui'
 import type { Task, TaskStatus } from '../types'
+import { Button } from '../shared/components/Button'
 
 const NEXT: TaskStatus[] = ['backlog', 'in_progress', 'review', 'completed']
 
@@ -32,14 +33,14 @@ export function TaskDetail({ task }: { task: Task }) {
           />
           <div className="pills">
             {NEXT.map((status) => (
-              <button
+              <Button
                 key={status}
-                className={`pill${task.status === status ? ' on' : ''}`}
-                type="button"
+                size="sm"
+                className={task.status === status ? 'on' : undefined}
                 onClick={() => dispatch({ type: 'set-status', taskId: task.id, status })}
               >
                 <StatusBadge status={status} />
-              </button>
+              </Button>
             ))}
             <input
               key={task.branch ?? ''}
@@ -58,9 +59,9 @@ export function TaskDetail({ task }: { task: Task }) {
             <DuePill task={task} onChange={(dueDate) => dispatch({ type: 'set-due', taskId: task.id, dueDate })} />
             <WorkOnThis key={task.id} task={task} />
             {task.pr && (
-              <button className="pill" type="button" onClick={() => openPr(task.pr!.number)}>
+              <Button size="sm" onClick={() => openPr(task.pr!.number)}>
                 PR #{task.pr.number}
-              </button>
+              </Button>
             )}
           </div>
           <TaskLabels task={task} />
@@ -100,23 +101,24 @@ export function TaskDetail({ task }: { task: Task }) {
             return (
               <span key={id} className="assignee">
                 <MemberChip member={member} onClick={() => openMember(member.id)} />
-                <button
-                  className="chip"
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  iconOnly
                   type="button"
                   aria-label={`Unassign ${member.name}`}
                   onClick={() => dispatch({ type: 'unassign', taskId: task.id, memberId: id })}
-                >
-                  ×
-                </button>
+                  icon="×"
+                />
               </span>
             )
           })}
-          <button className="chip" type="button" onClick={() => dispatch({ type: 'set-prompt', prompt: 'assign-person' })}>
+          <Button size="sm" type="button" onClick={() => dispatch({ type: 'set-prompt', prompt: 'assign-person' })}>
             Assign person
-          </button>
-          <button className="chip" type="button" onClick={() => dispatch({ type: 'set-prompt', prompt: 'assign-agent' })}>
+          </Button>
+          <Button size="sm" type="button" onClick={() => dispatch({ type: 'set-prompt', prompt: 'assign-agent' })}>
             Assign agent
-          </button>
+          </Button>
         </div>
       </section>
 
@@ -141,32 +143,35 @@ export function TaskDetail({ task }: { task: Task }) {
                   }
                 }}
               />
-              <button
-                className="chip"
+              <Button
+                variant="ghost"
+                size="sm"
+                iconOnly
                 type="button"
                 aria-label={`Move up: ${item.text}`}
                 disabled={index === 0}
                 onClick={() => dispatch({ type: 'move-checklist-item', taskId: task.id, itemId: item.id, toIndex: index - 1 })}
-              >
-                ↑
-              </button>
-              <button
-                className="chip"
+                icon="↑"
+              />
+              <Button
+                variant="ghost"
+                size="sm"
+                iconOnly
                 type="button"
                 aria-label={`Move down: ${item.text}`}
                 disabled={index === task.checklist.length - 1}
                 onClick={() => dispatch({ type: 'move-checklist-item', taskId: task.id, itemId: item.id, toIndex: index + 1 })}
-              >
-                ↓
-              </button>
-              <button
-                className="chip"
+                icon="↓"
+              />
+              <Button
+                variant="ghost"
+                size="sm"
+                iconOnly
                 type="button"
                 aria-label={`Remove: ${item.text}`}
                 onClick={() => dispatch({ type: 'remove-checklist-item', itemId: item.id })}
-              >
-                ×
-              </button>
+                icon="×"
+              />
             </li>
           ))}
         </ul>

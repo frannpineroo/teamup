@@ -4,6 +4,7 @@ import { TaskFilters } from '../shared/components/TaskFilters'
 import { TaskRow } from '../shared/components/TaskRow'
 import { useDomain, useUi } from '../store/workspace'
 import { TaskDetail } from './TaskDetail'
+import { Button } from '../shared/components/Button'
 
 export function Tasks() {
   const { workspace, index, currentUserId, openTask } = useDomain()
@@ -39,17 +40,17 @@ export function Tasks() {
       {workspace.tasks.length === 0 && (
         <div className="empty">
           No tasks yet.{' '}
-          <button className="btn" type="button" onClick={() => dispatch({ type: 'set-prompt', prompt: 'create-task' })}>
+          <Button type="button" onClick={() => dispatch({ type: 'set-prompt', prompt: 'create-task' })}>
             New task
-          </button>
+          </Button>
         </div>
       )}
       {workspace.tasks.length > 0 && rows.length === 0 && isFiltered(taskQuery) && (
         <div className="empty">
           No tasks match these filters.{' '}
-          <button className="btn" type="button" onClick={() => dispatch({ type: 'set-task-query', patch: clearedQuery(taskQuery) })}>
+          <Button type="button" onClick={() => dispatch({ type: 'set-task-query', patch: clearedQuery(taskQuery) })}>
             Clear filters
-          </button>
+          </Button>
         </div>
       )}
       {taskQuery.layout === 'board' && workspace.tasks.length > 0 && <TaskBoard tasks={rows} status={taskQuery.status} />}

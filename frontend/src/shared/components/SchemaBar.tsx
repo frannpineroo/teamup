@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { DbWarning } from '../../client/types'
+import { Button } from './Button'
 
 /** Database top bar: summary, zoom, and the statements that could not be read. */
 export function SchemaBar({
@@ -33,26 +34,26 @@ export function SchemaBar({
       {stale && (
         <span className="mute">
           Could not read the schema.{' '}
-          <button className="btn" type="button" onClick={onRetry}>
+          <Button type="button" onClick={onRetry}>
             Retry
-          </button>
+          </Button>
         </span>
       )}
       {warnings.length > 0 && (
-        <button className="btn" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
           {warnings.length} not understood
-        </button>
+        </Button>
       )}
       <span className="schema-zoom">
-        <button className="btn" type="button" onClick={onFit}>
+        <Button type="button" onClick={onFit}>
           Fit
-        </button>
-        <button className="btn" type="button" aria-label="Zoom out" onClick={() => onZoom(1 / 1.25)}>
+        </Button>
+        <Button type="button" aria-label="Zoom out" onClick={() => onZoom(1 / 1.25)}>
           −
-        </button>
-        <button className="btn" type="button" aria-label="Zoom in" onClick={() => onZoom(1.25)}>
+        </Button>
+        <Button type="button" aria-label="Zoom in" onClick={() => onZoom(1.25)}>
           +
-        </button>
+        </Button>
       </span>
       {open && (
         <ul className="schema-warnings">

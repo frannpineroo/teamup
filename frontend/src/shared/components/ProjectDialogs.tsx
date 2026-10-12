@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { client } from '../../client'
 import type { SessionWorkspace } from '../../client/types'
 import { Dialog } from './Dialog'
+import { Button } from './Button'
 
 const message = (err: unknown) => (err instanceof Error && err.message ? err.message : 'That did not go through')
 
@@ -65,12 +66,12 @@ export function NewProjectDialog({
           </p>
         )}
         <div className="composer-row">
-          <button className="btn" type="button" onClick={onClose}>
+          <Button type="button" onClick={onClose}>
             Cancel
-          </button>
-          <button className="btn primary" type="submit" disabled={busy || !name.trim()}>
+          </Button>
+          <Button variant="primary" type="submit" disabled={busy || !name.trim()}>
             Create
-          </button>
+          </Button>
         </div>
       </form>
     </Dialog>

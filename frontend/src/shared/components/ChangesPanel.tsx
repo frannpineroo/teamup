@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GitChange } from '../../client/types'
 import type { GitBusy } from '../../store/gitActions'
+import { Button } from './Button'
 
 const MARK: Record<GitChange['kind'], string> = { modified: 'M', added: 'A', deleted: 'D' }
 
@@ -56,12 +57,12 @@ export function ChangesPanel({
       {open && (
         <>
           <div className="changes-select">
-            <button type="button" className="link-btn" onClick={() => setUnchecked(new Set())}>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setUnchecked(new Set())}>
               Select all
-            </button>
-            <button type="button" className="link-btn" onClick={() => setUnchecked(new Set(changes.map((c) => c.path)))}>
+            </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setUnchecked(new Set(changes.map((c) => c.path)))}>
               Select none
-            </button>
+            </Button>
           </div>
           <ul className="changes-list">
             {changes.map((c) => (
@@ -86,9 +87,9 @@ export function ChangesPanel({
               }
             }}
           />
-          <button className="btn primary" type="button" disabled={!canCommit} onClick={() => void commit()}>
+          <Button variant="primary" type="button" disabled={!canCommit} onClick={() => void commit()}>
             {label}
-          </button>
+          </Button>
         </>
       )}
     </section>

@@ -4,6 +4,7 @@ import { useDomain, useUi } from '../../store/workspace'
 import { FileTree } from './FileTree'
 import { GitPanel } from './GitPanel'
 import { LinkRepo } from './LinkRepo'
+import { Button } from './Button'
 
 /** Right-hand panel: the project's files and its git state, in two tabs. With no linked
  * folder both tabs offer to link one. */
@@ -29,9 +30,9 @@ export function RightPanel() {
     body = (
       <div className="tree-state" role="alert">
         <p>{gitFolder.message}</p>
-        <button className="btn primary" type="button" onClick={reloadGit}>
+        <Button variant="primary" type="button" onClick={reloadGit}>
           Retry
-        </button>
+        </Button>
       </div>
     )
   } else if (relinking || gitFolder.folder.state !== 'linked') {
@@ -42,12 +43,12 @@ export function RightPanel() {
     body = (
       <>
         <div className="files-head">
-          <button className="btn" type="button" onClick={reloadGit}>
+          <Button type="button" onClick={reloadGit}>
             Refresh
-          </button>
-          <button className="btn" type="button" onClick={() => setRelinking(true)}>
+          </Button>
+          <Button type="button" onClick={() => setRelinking(true)}>
             Relink folder
-          </button>
+          </Button>
         </div>
         {gitTree.status === 'loading' && (
           <div className="tree-state" role="status">
@@ -64,9 +65,9 @@ export function RightPanel() {
           <div className="tree-state" role="alert">
             <p>Could not load files</p>
             <p>{gitTree.message}</p>
-            <button className="btn primary" type="button" onClick={reloadGitTree}>
+            <Button variant="primary" type="button" onClick={reloadGitTree}>
               Retry
-            </button>
+            </Button>
           </div>
         )}
         {gitTree.status === 'ready' && <FileTree root={workspace.files} selected={filePath} kinds={kinds} onOpen={openFile} />}

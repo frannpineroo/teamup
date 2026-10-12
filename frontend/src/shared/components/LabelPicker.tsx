@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useDomain } from '../../store/workspace'
+import { Button } from './Button'
 
 /** The server's limit for a label name. */
 const MAX_NAME = 40
@@ -53,9 +54,9 @@ export function LabelPicker({
           </label>
         ))}
         {creatable && (
-          <button type="button" className="btn" onClick={create}>
+          <Button type="button" onClick={create}>
             Create “{query.trim()}”
-          </button>
+          </Button>
         )}
       </div>
     </div>

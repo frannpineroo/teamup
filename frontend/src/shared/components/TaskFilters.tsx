@@ -3,6 +3,7 @@ import { displayName } from '../../lib/names'
 import type { TaskQuery, TaskSort } from '../../lib/taskQuery'
 import { useDomain, useUi } from '../../store/workspace'
 import type { TaskStatus } from '../../types'
+import { Button } from './Button'
 
 const STATUS: { id: TaskStatus | 'all'; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -37,9 +38,9 @@ export function TaskFilters() {
         ))}
       </select>
       <span style={{ position: 'relative' }}>
-        <button type="button" className="btn" aria-label="Label" aria-expanded={labelsOpen} onClick={() => setLabelsOpen(!labelsOpen)}>
+        <Button type="button" aria-label="Label" aria-expanded={labelsOpen} onClick={() => setLabelsOpen(!labelsOpen)}>
           Label{chosen ? ` · ${chosen}` : ''}
-        </button>
+        </Button>
         {labelsOpen && (
           <div className="menu-pop">
             {workspace.labels.length === 0 && <span className="mute">No labels yet.</span>}
@@ -69,9 +70,9 @@ export function TaskFilters() {
           </option>
         ))}
       </select>
-      <button className="btn primary" type="button" onClick={() => dispatch({ type: 'set-prompt', prompt: 'create-task' })}>
+      <Button variant="primary" type="button" onClick={() => dispatch({ type: 'set-prompt', prompt: 'create-task' })}>
         New task
-      </button>
+      </Button>
     </div>
   )
 }

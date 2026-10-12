@@ -6,6 +6,7 @@ import type { Task, TaskStatus } from '../../types'
 import { LabelChip } from './LabelChip'
 import { PriorityDot } from './PriorityPill'
 import { Avatar } from './ui'
+import { Button } from './Button'
 
 const MOVE: { id: TaskStatus; label: string }[] = [
   { id: 'backlog', label: 'Backlog' },
@@ -40,9 +41,16 @@ export const TaskCard = memo(function TaskCard({
           </span>
         )}
         <span style={{ position: 'relative', marginLeft: 'auto' }}>
-          <button type="button" className="icon-btn" aria-label={`Actions for #${task.seq}`} aria-expanded={menu} onClick={() => setMenu(!menu)}>
-            •••
-          </button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            iconOnly
+            aria-label={`Actions for #${task.seq}`}
+            aria-expanded={menu}
+            onClick={() => setMenu(!menu)}
+            icon="•••"
+          />
           {menu && (
             <div className="menu-pop" role="menu">
               {MOVE.filter((s) => s.id !== task.status).map((s) => (

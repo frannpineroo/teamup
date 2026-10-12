@@ -2,6 +2,7 @@ import { displayName } from '../../lib/names'
 import { useActivityNotifications } from '../../store/notifications'
 import { useDomain } from '../../store/workspace'
 import { Presence } from './ui'
+import { Button } from './Button'
 
 /** Teammates' work as toasts at the bottom right; they go away on their own. */
 export function Notifications() {
@@ -27,9 +28,15 @@ export function Notifications() {
                 <b>{name}</b> {e.text}
               </span>
             </button>
-            <button type="button" className="icon-btn" aria-label="Dismiss" onClick={() => dismiss(e.id)}>
-              ×
-            </button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              iconOnly
+              aria-label="Dismiss"
+              onClick={() => dismiss(e.id)}
+              icon="×"
+            />
           </div>
         )
       })}

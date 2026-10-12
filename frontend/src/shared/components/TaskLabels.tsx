@@ -3,6 +3,7 @@ import { useDomain } from '../../store/workspace'
 import type { Task } from '../../types'
 import { LabelChip } from './LabelChip'
 import { LabelPicker } from './LabelPicker'
+import { Button } from './Button'
 
 /** A task's labels as chips, with + to pick or create more. */
 export function TaskLabels({ task }: { task: Task }) {
@@ -20,9 +21,16 @@ export function TaskLabels({ task }: { task: Task }) {
         ))}
       </ul>
       <span style={{ position: 'relative' }}>
-        <button type="button" className="chip" aria-label="Add label" aria-expanded={picking} onClick={() => setPicking(!picking)}>
-          +
-        </button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          iconOnly
+          aria-label="Add label"
+          aria-expanded={picking}
+          onClick={() => setPicking(!picking)}
+          icon="+"
+        />
         {picking && (
           <div className="menu-pop">
             <LabelPicker

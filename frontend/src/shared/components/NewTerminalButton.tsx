@@ -1,24 +1,26 @@
 import { useRef, useState } from 'react'
 import { terminal } from '../../store/terminal'
 import { CliMenu } from './CliMenu'
+import { Button } from './Button'
 
 /** "+": the CLI menu, then a new terminal. */
-export function NewTerminalButton({ className = 'icon-btn' }: { className?: string }) {
+export function NewTerminalButton({ className }: { className?: string }) {
   const ref = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button
+      <Button
         ref={ref}
-        type="button"
+        variant="ghost"
+        size="sm"
+        iconOnly
         className={className}
         aria-label="New terminal"
         aria-haspopup="menu"
         aria-expanded={open}
+        icon="+"
         onClick={() => setOpen(!open)}
-      >
-        +
-      </button>
+      />
       {open && ref.current && (
         <CliMenu
           anchor={ref.current}

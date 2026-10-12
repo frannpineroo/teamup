@@ -3,6 +3,7 @@ import { client } from '../../../client'
 import { type PendingInvitation } from '../../../client/types'
 import type { OrgRole } from '../../../domain/types'
 import { message } from './message'
+import { Button } from '../Button'
 
 export function Invitations({ workspaceId, canInviteOwners }: { workspaceId: string; canInviteOwners: boolean }) {
   const [pending, setPending] = useState<PendingInvitation[]>([])
@@ -63,16 +64,16 @@ export function Invitations({ workspaceId, canInviteOwners }: { workspaceId: str
             {canInviteOwners && <option value="owner">owner</option>}
           </select>
         </label>
-        <button className="btn" type="submit" disabled={busy || !email.trim()}>
+        <Button type="submit" disabled={busy || !email.trim()}>
           Create invitation
-        </button>
+        </Button>
       </form>
       {token && (
         <div className="invite-token">
           <code>{token}</code>
-          <button className="btn" type="button" onClick={() => void navigator.clipboard?.writeText(token)}>
+          <Button type="button" onClick={() => void navigator.clipboard?.writeText(token)}>
             Copy
-          </button>
+          </Button>
           <p className="mute">Share this token; it is shown only once.</p>
         </div>
       )}
@@ -87,9 +88,9 @@ export function Invitations({ workspaceId, canInviteOwners }: { workspaceId: str
             <span>{inv.email}</span>
             <span className="mute">{inv.role}</span>
             <span className="mute">{inv.expired ? 'Expired' : `Expires ${new Date(inv.expiresAt).toLocaleDateString()}`}</span>
-            <button className="btn" type="button" onClick={() => void revoke(inv.id)}>
+            <Button type="button" onClick={() => void revoke(inv.id)}>
               Revoke
-            </button>
+            </Button>
           </li>
         ))}
       </ul>

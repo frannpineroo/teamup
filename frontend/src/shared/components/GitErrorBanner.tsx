@@ -1,5 +1,6 @@
 import { terminal } from '../../store/terminal'
 import type { GitActionError } from '../../store/gitActions'
+import { Button } from './Button'
 
 const HELP: Record<string, string> = {
   diverged: 'Your branch and its upstream have diverged. Resolve it in the terminal.',
@@ -21,18 +22,16 @@ export function GitErrorBanner({ error, onDismiss, onPull }: { error: GitActionE
         <p className="mute">{error.message}</p>
       </div>
       {wantsTerminal && (
-        <button className="btn" type="button" onClick={openTerminal}>
+        <Button type="button" onClick={openTerminal}>
           Open terminal
-        </button>
+        </Button>
       )}
       {error.code === 'push_rejected' && (
-        <button className="btn" type="button" onClick={onPull}>
+        <Button type="button" onClick={onPull}>
           Pull
-        </button>
+        </Button>
       )}
-      <button className="icon-btn" type="button" aria-label="Dismiss" onClick={onDismiss}>
-        ×
-      </button>
+      <Button variant="ghost" size="sm" iconOnly type="button" aria-label="Dismiss" onClick={onDismiss} icon="×" />
     </div>
   )
 }

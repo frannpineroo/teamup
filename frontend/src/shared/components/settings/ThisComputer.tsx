@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { type FolderState } from '../../../store/workspace'
 import { LinkRepo } from '../LinkRepo'
+import { Button } from '../Button'
 
 export function ThisComputer({ folder }: { folder: FolderState }) {
   const [relinking, setRelinking] = useState(false)
@@ -16,9 +17,9 @@ export function ThisComputer({ folder }: { folder: FolderState }) {
             {path ? <code>{path}</code> : <span className="mute">Not linked</span>}
             {folder.status === 'ready' && folder.folder.state === 'missing' && <span className="mute"> (folder not found)</span>}
           </p>
-          <button className="btn" type="button" onClick={() => setRelinking(true)}>
+          <Button type="button" onClick={() => setRelinking(true)}>
             Change folder…
-          </button>
+          </Button>
         </>
       )}
     </div>

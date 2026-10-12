@@ -5,6 +5,7 @@ import { useSession } from '../../store/session'
 import { terminal } from '../../store/terminal'
 import { explain } from './LinkRepo'
 import { ChooseProjectDialog, NewProjectDialog } from './ProjectDialogs'
+import { Button } from './Button'
 
 type Action = 'open' | 'clone' | 'join'
 type Dialogs =
@@ -123,9 +124,9 @@ export function Start() {
       {notice && (
         <div className="start-notice" role="status">
           {notice}
-          <button className="btn" type="button" onClick={clearNotice}>
+          <Button type="button" onClick={clearNotice}>
             Dismiss
-          </button>
+          </Button>
         </div>
       )}
       <div className="start-cols">
@@ -173,9 +174,9 @@ export function Start() {
                 Git URL
                 <input value={cloneUrl} onChange={(e) => setCloneUrl(e.target.value)} />
               </label>
-              <button className="btn" type="submit" disabled={busy !== null || !cloneUrl.trim()}>
+              <Button type="submit" disabled={busy !== null || !cloneUrl.trim()}>
                 {busy === 'clone' ? 'Cloning…' : 'Clone'}
-              </button>
+              </Button>
             </form>
           )}
           {errors.clone && <p className="form-error" role="alert">{errors.clone}</p>}
@@ -188,9 +189,9 @@ export function Start() {
                 Invitation token
                 <input value={token} onChange={(e) => setToken(e.target.value)} />
               </label>
-              <button className="btn" type="submit" disabled={busy !== null || !token.trim()}>
+              <Button type="submit" disabled={busy !== null || !token.trim()}>
                 Join
-              </button>
+              </Button>
             </form>
           )}
           {errors.join && <p className="form-error" role="alert">{errors.join}</p>}

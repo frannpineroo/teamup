@@ -4,6 +4,7 @@ import { useDomain } from '../../../store/workspace'
 import type { Label } from '../../../types'
 import { LABEL_VAR } from '../LabelChip'
 import { ConfirmDialog } from './ConfirmDialog'
+import { Button } from '../Button'
 
 /** The project's label catalog. Everyone sees it and can add labels; project admins rename,
  * recolor and delete them. */
@@ -31,9 +32,9 @@ export function Labels({ canAdmin }: { canAdmin: boolean }) {
             if (e.key === 'Enter') add()
           }}
         />
-        <button type="button" className="btn" onClick={add}>
+        <Button type="button" onClick={add}>
           Add
-        </button>
+        </Button>
       </div>
       {workspace.labels.length === 0 && <div className="empty">No labels yet.</div>}
       <ul aria-label="Labels" className="settings-list">
@@ -69,9 +70,9 @@ export function Labels({ canAdmin }: { canAdmin: boolean }) {
             )}
             <span className="mute">{plural(count(l.id))}</span>
             {canAdmin && (
-              <button type="button" className="btn" aria-label={`Delete ${l.name}`} onClick={() => setDeleting(l)}>
+              <Button type="button" aria-label={`Delete ${l.name}`} onClick={() => setDeleting(l)}>
                 Delete
-              </button>
+              </Button>
             )}
           </li>
         ))}

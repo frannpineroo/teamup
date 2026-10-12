@@ -8,6 +8,7 @@ import { useDomain, useUi } from '../../store/workspace'
 import { Avatar } from './ui'
 import { VirtualList } from './VirtualList'
 import type { Member, Message } from '../../types'
+import { Button } from './Button'
 
 const MESSAGE_ESTIMATE = 72
 
@@ -102,9 +103,9 @@ export function Conversation({ threadIds, messages, draftKey, label, emptyText, 
       {/* One sticky footer, so the jump button floats above the composer, not under it. */}
       <div className="chat-foot">
         {pending && (
-          <button className="btn new-messages" type="button" onClick={jump}>
+          <Button className="new-messages" type="button" onClick={jump}>
             New messages ↓
-          </button>
+          </Button>
         )}
         <TypingLine threadIds={threadIds} />
         <Composer
@@ -148,12 +149,12 @@ function ChatMessage({ message, author, mine, first }: { message: Message; autho
           >
             <textarea autoFocus aria-label="Edit message" value={body} onChange={(e) => setBody(e.target.value)} />
             <div className="composer-row">
-              <button className="btn" type="button" onClick={() => setEditing(false)}>
+              <Button type="button" onClick={() => setEditing(false)}>
                 Cancel
-              </button>
-              <button className="btn primary" type="submit">
+              </Button>
+              <Button variant="primary" type="submit">
                 Save
-              </button>
+              </Button>
             </div>
           </form>
         ) : (
@@ -328,9 +329,9 @@ const Composer = memo(function Composer({
       />
       <div className="composer-row">
         <span />
-        <button className="btn primary" type="submit">
+        <Button variant="primary" type="submit">
           Send
-        </button>
+        </Button>
       </div>
     </form>
   )

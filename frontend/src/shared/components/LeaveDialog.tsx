@@ -1,4 +1,5 @@
 import { Dialog } from './Dialog'
+import { Button } from './Button'
 
 /** Confirms leaving a project while terminals still run. */
 export function LeaveDialog({ count, onCancel, onConfirm }: { count: number; onCancel: () => void; onConfirm: () => void }) {
@@ -8,12 +9,12 @@ export function LeaveDialog({ count, onCancel, onConfirm }: { count: number; onC
         <h2>Close terminals?</h2>
         <p>{count === 1 ? '1 terminal is open and will be closed.' : `${count} terminals are open and will be closed.`}</p>
         <div className="composer-row">
-          <button className="btn" type="button" onClick={onCancel}>
+          <Button type="button" onClick={onCancel}>
             Cancel
-          </button>
-          <button className="btn primary" type="button" onClick={onConfirm}>
+          </Button>
+          <Button variant="primary" type="button" onClick={onConfirm}>
             Close terminals
-          </button>
+          </Button>
         </div>
       </div>
     </Dialog>

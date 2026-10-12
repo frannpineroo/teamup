@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useDomain } from '../../store/workspace'
 import type { Task, TaskStatus } from '../../types'
 import { TaskCard } from './TaskCard'
+import { Button } from './Button'
 
 const COLUMNS: { id: TaskStatus; label: string }[] = [
   { id: 'backlog', label: 'Backlog' },
@@ -45,14 +46,15 @@ export function TaskBoard({ tasks, status }: { tasks: Task[]; status: TaskStatus
             <header className="task-column-head">
               <b>{c.label}</b>
               <span className="mute">{cards.length}</span>
-              <button
+              <Button
                 type="button"
-                className="icon-btn"
+                variant="ghost"
+                size="sm"
+                iconOnly
                 aria-label={`New task in ${c.label}`}
                 onClick={() => dispatch({ type: 'set-prompt', prompt: 'create-task', status: c.id })}
-              >
-                +
-              </button>
+                icon="+"
+              />
             </header>
             {cards.map((t) => (
               <TaskCard

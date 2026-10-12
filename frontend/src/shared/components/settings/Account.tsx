@@ -3,6 +3,7 @@ import { useSession } from '../../../store/session'
 import { liveTabCount, terminal } from '../../../store/terminal'
 import { message } from './message'
 import { ConfirmDialog } from './ConfirmDialog'
+import { Button } from '../Button'
 
 export function Account() {
   const { session, signOut } = useSession()
@@ -30,9 +31,9 @@ export function Account() {
         <p className="mute">{session.user.email}</p>
       </div>
       <div className="settings-block">
-        <button className="btn" type="button" onClick={() => (liveTabCount(terminal.getState()) > 0 ? setAsking(true) : void go())}>
+        <Button type="button" onClick={() => (liveTabCount(terminal.getState()) > 0 ? setAsking(true) : void go())}>
           Log out
-        </button>
+        </Button>
         {error && (
           <p className="form-error" role="alert">
             {error}

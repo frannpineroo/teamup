@@ -2,6 +2,7 @@ import { highlightLine } from '../lib/highlight'
 import { AgentNote } from '../shared/components/AgentNote'
 import { CodeLines } from '../shared/components/CodeLines'
 import { useDomain, useUi } from '../store/workspace'
+import { Button } from '../shared/components/Button'
 
 /** A file opened from the right panel, in the center over the current view. Read-only:
  * its content, its current change and an agent's note on it. */
@@ -19,9 +20,16 @@ export function FileView() {
           <span className="mute">{filePath}</span>
         </div>
         {file?.pr ? <span className="pr-state">PR #{file.pr}</span> : null}
-        <button className="icon-btn" type="button" aria-label="Close file" title="Close file" onClick={closeFile}>
-          ×
-        </button>
+        <Button
+          variant="ghost"
+          size="sm"
+          iconOnly
+          type="button"
+          aria-label="Close file"
+          title="Close file"
+          onClick={closeFile}
+          icon="×"
+        />
       </header>
       {(!entry || entry.status === 'loading') && (
         <div className="code-state" role="status">
@@ -39,9 +47,9 @@ export function FileView() {
         <div className="code-state" role="alert">
           <p>Could not load file</p>
           <p>{entry.message}</p>
-          <button className="btn primary" type="button" onClick={() => reloadGitFile(filePath)}>
+          <Button variant="primary" type="button" onClick={() => reloadGitFile(filePath)}>
             Retry
-          </button>
+          </Button>
         </div>
       )}
       {file && (

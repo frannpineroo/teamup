@@ -3,6 +3,7 @@ import { Start } from '../shared/components/Start'
 import { TerminalTabs, type StartTab } from '../shared/components/TerminalTabs'
 import { TerminalView } from '../shared/components/TerminalView'
 import { terminal, useTerminal } from '../store/terminal'
+import { Button } from '../shared/components/Button'
 
 /** Desk: where the user works. Full-size terminals, or Start when none is open. Stays
  * mounted while another view is up so every xterm keeps its session and scrollback. `start`
@@ -20,9 +21,15 @@ export function Desk({ visible, start }: { visible: boolean; start?: StartTab })
           <button type="button" onClick={() => void terminal.retry()}>
             Retry
           </button>
-          <button type="button" className="icon-btn" aria-label="Dismiss" onClick={() => terminal.dismissError()}>
-            ×
-          </button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            iconOnly
+            aria-label="Dismiss"
+            onClick={() => terminal.dismissError()}
+            icon="×"
+          />
         </div>
       )}
       {tabs.length === 0 ? (

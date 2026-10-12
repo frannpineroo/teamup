@@ -6,6 +6,7 @@ import { displayName } from '../../lib/names'
 import { isOnline } from '../../lib/privacy'
 import { useDomain, useUi } from '../../store/workspace'
 import { Presence, UnreadBadge } from './ui'
+import { Button } from './Button'
 
 /** Team in the sidebar: groups (General first), people with their presence, and agents. */
 export function TeamList() {
@@ -32,9 +33,17 @@ export function TeamList() {
     <nav className="team-side" aria-label="Conversations">
       <h2 className="channels-head">
         Groups
-        <button className="icon-btn side-add" type="button" aria-label="New group" title="New group" onClick={() => dispatch({ type: 'set-prompt', prompt: 'new-group' })}>
-          +
-        </button>
+        <Button
+          variant="ghost"
+          size="sm"
+          iconOnly
+          className="side-add"
+          type="button"
+          aria-label="New group"
+          title="New group"
+          onClick={() => dispatch({ type: 'set-prompt', prompt: 'new-group' })}
+          icon="+"
+        />
       </h2>
       {channels.map((c) => (
         <button key={c.id} type="button" className={`person-row channel-row${channelId === c.id ? ' on' : ''}`} onClick={() => openChannel(c.id)}>

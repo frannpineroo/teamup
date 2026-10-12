@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { PRIORITIES } from '../../lib/priority'
 import type { TaskPriority } from '../../types'
+import { Button } from './Button'
 
 const DOT: Record<TaskPriority, string> = {
   urgent: 'var(--danger)',
@@ -36,9 +37,9 @@ export function PriorityPill({ priority, onChange }: { priority: TaskPriority; o
   const current = PRIORITIES.find((p) => p.id === priority)!
   return (
     <span ref={ref} style={{ position: 'relative' }}>
-      <button
-        type="button"
-        className={`pill${priority === 'none' ? ' mute' : ''}`}
+      <Button
+        size="sm"
+        className={priority === 'none' ? 'mute' : undefined}
         aria-label="Priority"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -46,7 +47,7 @@ export function PriorityPill({ priority, onChange }: { priority: TaskPriority; o
       >
         <PriorityDot priority={priority} />
         {priority === 'none' ? 'Priority' : current.label}
-      </button>
+      </Button>
       {open && (
         <div className="menu-pop" role="menu">
           {PRIORITIES.map((p) => (

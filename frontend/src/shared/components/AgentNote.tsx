@@ -1,5 +1,6 @@
 import { useDomain } from '../../store/workspace'
 import type { ProjectFile } from '../../types'
+import { Button } from './Button'
 
 /** An agent's note on a changed file, with the ways to answer it. */
 export function AgentNote({ file }: { file: ProjectFile }) {
@@ -15,8 +16,7 @@ export function AgentNote({ file }: { file: ProjectFile }) {
       </b>
       <p>{note.text}</p>
       <div className="actions">
-        <button
-          className="btn"
+        <Button
           type="button"
           onClick={() => {
             dispatch({ type: 'open-member', id: agent.id })
@@ -24,16 +24,16 @@ export function AgentNote({ file }: { file: ProjectFile }) {
           }}
         >
           Ask agent
-        </button>
-        <button className="btn" type="button" onClick={() => toast('Reviewing this change in place')}>
+        </Button>
+        <Button type="button" onClick={() => toast('Reviewing this change in place')}>
           Review changes
-        </button>
-        <button className="btn primary" type="button" onClick={() => dispatch({ type: 'accept-file', path: file.path })}>
+        </Button>
+        <Button variant="primary" type="button" onClick={() => dispatch({ type: 'accept-file', path: file.path })}>
           Accept
-        </button>
-        <button className="btn danger" type="button" onClick={() => dispatch({ type: 'reject-file', path: file.path })}>
+        </Button>
+        <Button variant="danger" type="button" onClick={() => dispatch({ type: 'reject-file', path: file.path })}>
           Reject
-        </button>
+        </Button>
       </div>
     </div>
   )

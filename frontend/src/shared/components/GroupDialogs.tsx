@@ -3,6 +3,7 @@ import { displayName } from '../../lib/names'
 import { useWorkspace } from '../../store/workspace'
 import type { Channel } from '../../types'
 import { Dialog } from './Dialog'
+import { Button } from './Button'
 
 export function NewGroupDialog({ onClose }: { onClose: () => void }) {
   const { workspace, currentUserId, dispatch } = useWorkspace()
@@ -40,9 +41,9 @@ export function NewGroupDialog({ onClose }: { onClose: () => void }) {
         </fieldset>
         <div className="composer-row">
           <span />
-          <button className="btn primary" type="submit" disabled={!title.trim()}>
+          <Button variant="primary" type="submit" disabled={!title.trim()}>
             Create group
-          </button>
+          </Button>
         </div>
       </form>
     </Dialog>
@@ -68,9 +69,9 @@ export function GroupMembersDialog({ channel, onClose }: { channel: Channel; onC
           }}
         >
           <input aria-label="Group name" value={title} onChange={(e) => setTitle(e.target.value)} />
-          <button className="btn" type="submit" disabled={!title.trim()}>
+          <Button type="submit" disabled={!title.trim()}>
             Rename
-          </button>
+          </Button>
         </form>
         <h2>In this group</h2>
         {channel.participantIds.map((id) => {
@@ -83,9 +84,9 @@ export function GroupMembersDialog({ channel, onClose }: { channel: Channel; onC
                 {channel.ownerIds.includes(id) && <span className="mute"> · owner</span>}
               </span>
               {isOwner && id !== currentUserId && (
-                <button className="btn" type="button" aria-label={`Remove ${name}`} onClick={() => dispatch({ type: 'remove-group-member', threadId: channel.id, memberId: id })}>
+                <Button type="button" aria-label={`Remove ${name}`} onClick={() => dispatch({ type: 'remove-group-member', threadId: channel.id, memberId: id })}>
                   Remove
-                </button>
+                </Button>
               )}
             </div>
           )
@@ -94,9 +95,9 @@ export function GroupMembersDialog({ channel, onClose }: { channel: Channel; onC
         {others.map((m) => (
           <div key={m.id} className="row-btn">
             <span>{displayName(m)}</span>
-            <button className="btn" type="button" aria-label={`Add ${displayName(m)}`} onClick={() => dispatch({ type: 'add-group-member', threadId: channel.id, memberId: m.id })}>
+            <Button type="button" aria-label={`Add ${displayName(m)}`} onClick={() => dispatch({ type: 'add-group-member', threadId: channel.id, memberId: m.id })}>
               Add
-            </button>
+            </Button>
           </div>
         ))}
         {isOwner && channel.participantIds.length > 1 && (
@@ -116,14 +117,13 @@ export function GroupMembersDialog({ channel, onClose }: { channel: Channel; onC
                   })}
               </select>
             </label>
-            <button
-              className="btn"
+            <Button
               type="button"
               disabled={!heir}
               onClick={() => dispatch({ type: 'transfer-group', threadId: channel.id, memberId: heir })}
             >
               Transfer
-            </button>
+            </Button>
           </div>
         )}
         {isOwner && (
@@ -131,8 +131,7 @@ export function GroupMembersDialog({ channel, onClose }: { channel: Channel; onC
             {confirmDelete ? (
               <>
                 <p>Delete {channel.title} and its messages?</p>
-                <button
-                  className="btn danger"
+                <Button variant="danger"
                   type="button"
                   onClick={() => {
                     dispatch({ type: 'delete-group', threadId: channel.id })
@@ -140,22 +139,21 @@ export function GroupMembersDialog({ channel, onClose }: { channel: Channel; onC
                   }}
                 >
                   Delete group
-                </button>
+                </Button>
               </>
             ) : (
               <>
                 <span />
-                <button className="btn" type="button" onClick={() => setConfirmDelete(true)}>
+                <Button type="button" onClick={() => setConfirmDelete(true)}>
                   Delete group…
-                </button>
+                </Button>
               </>
             )}
           </div>
         )}
         <div className="composer-row">
           <span />
-          <button
-            className="btn danger"
+          <Button variant="danger"
             type="button"
             onClick={() => {
               dispatch({ type: 'remove-group-member', threadId: channel.id, memberId: currentUserId })
@@ -163,7 +161,7 @@ export function GroupMembersDialog({ channel, onClose }: { channel: Channel; onC
             }}
           >
             Leave group
-          </button>
+          </Button>
         </div>
       </div>
     </Dialog>
