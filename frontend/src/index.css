@@ -2178,3 +2178,83 @@ button:focus-visible {
 .task-card-desc { color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .task-card-foot { display: flex; align-items: center; gap: 8px; }
 .side-row-meta { margin-left: auto; padding-left: 6px; font-size: 11px; flex: none; }
+
+/* Database view: entity-relationship diagram (fase 9). Added/changed use the same tones as
+   the git marks of the file explorer. */
+.schema-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.schema-svg:active {
+  cursor: grabbing;
+}
+
+.schema-box {
+  fill: var(--bg-2);
+  stroke: var(--line-2);
+}
+
+.schema-head rect {
+  fill: var(--bg-3);
+}
+
+.schema-head {
+  cursor: move;
+}
+
+.schema-table text {
+  fill: var(--text-2);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.schema-head text {
+  fill: var(--text);
+  font-weight: 600;
+}
+
+.schema-table .schema-type,
+.schema-table .schema-key {
+  fill: var(--text-3);
+}
+
+.schema-table.added .schema-box {
+  stroke: #3a9d5d;
+}
+
+.schema-table.changed .schema-box {
+  stroke: var(--accent);
+}
+
+.schema-col.added text:first-child {
+  fill: #3a9d5d;
+}
+
+.schema-col.changed text:first-child {
+  fill: var(--accent);
+}
+
+.schema-table.on .schema-box {
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+
+.schema-edge {
+  fill: none;
+  stroke: var(--text-3);
+  stroke-width: 1.2;
+}
+
+.schema-edge.on {
+  stroke: var(--text);
+  stroke-width: 1.8;
+}
+
+.schema-svg.has-selection .schema-table:not(.on) {
+  opacity: 0.55;
+}
