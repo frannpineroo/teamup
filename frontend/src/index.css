@@ -334,6 +334,10 @@ button:focus-visible {
   padding: 0 4px 0 8px;
 }
 
+.tabs-item.start > button[role='tab'] {
+  padding: 0 10px;
+}
+
 .tabs-item:hover,
 .tabs-item.on {
   color: var(--text);

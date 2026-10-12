@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Start } from '../shared/components/Start'
 import { useTerminal } from '../store/terminal'
 import { Desk } from './Desk'
 
-/** Home: Start with no project. Its terminals take the whole window, listed as tabs;
- * closing the last one shows Start again. Ctrl+` switches between Start and them. */
+/** Home: Start with no project. Its terminals take the whole window as tabs; closing the
+ * last one shows Start again. A fixed Start tab (or Ctrl+`) shows Start without closing
+ * them, and picking or opening a terminal shows it again. */
 export function Home() {
   const count = useTerminal((s) => s.tabs.length)
   const reveal = useTerminal((s) => s.reveal)
@@ -19,12 +19,10 @@ export function Home() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
-  const startOverTerminals = count > 0 && showStart
   return (
     <div className="home">
       {/* With no terminals Desk shows Start itself. */}
-      <Desk visible={!startOverTerminals} />
-      {startOverTerminals && <Start />}
+      <Desk visible start={{ on: count > 0 && showStart, onSelect: () => setShowStart(true) }} />
     </div>
   )
 }

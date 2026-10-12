@@ -4,31 +4,43 @@ import { CliTag } from './CliTag'
 import { NewTerminalButton } from './NewTerminalButton'
 import { TerminalName } from './TerminalName'
 
-/** The tab bar above the terminal (Desk and Home). */
-export function TerminalTabs({ onClose }: { onClose(tab: TerminalTab): void }) {
+export type StartTab = { on: boolean; onSelect(): void }
+
+/** The tab bar above the terminal (Desk and Home). Home passes `start` for a fixed Start tab. */
+export function TerminalTabs({ onClose, start }: { onClose(tab: TerminalTab): void; start?: StartTab }) {
   const tabs = useTerminal((s) => s.tabs)
   const activeId = useTerminal((s) => s.activeId)
   const [editing, setEditing] = useState<string | null>(null)
   return (
     <div className="tabs-bar">
       <div className="tabs-list" role="tablist">
-        {tabs.map((tab) => (
-          <div key={tab.id} className={tab.id === activeId ? 'tabs-item on' : 'tabs-item'}>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab.id === activeId}
-              onClick={() => terminal.select(tab.id)}
-              onDoubleClick={() => setEditing(tab.id)}
-            >
-              <CliTag cli={tab.cli} />
-              <TerminalName tab={tab} editing={editing === tab.id} onDone={() => setEditing(null)} />
-            </button>
-            <button type="button" className="tabs-close" aria-label={`Close ${tab.name}`} onClick={() => onClose(tab)}>
-              ×
+        {start && (
+          <div className={start.on ? 'tabs-item start on' : 'tabs-item start'}>
+            <button type="button" role="tab" aria-selected={start.on} onClick={start.onSelect}>
+              Start
             </button>
           </div>
-        ))}
+        )}
+        {tabs.map((tab) => {
+          const on = !start?.on && tab.id === activeId
+          return (
+            <div key={tab.id} className={on ? 'tabs-item on' : 'tabs-item'}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={on}
+                onClick={() => terminal.select(tab.id)}
+                onDoubleClick={() => setEditing(tab.id)}
+              >
+                <CliTag cli={tab.cli} />
+                <TerminalName tab={tab} editing={editing === tab.id} onDone={() => setEditing(null)} />
+              </button>
+              <button type="button" className="tabs-close" aria-label={`Close ${tab.name}`} onClick={() => onClose(tab)}>
+                ×
+              </button>
+            </div>
+          )
+        })}
       </div>
       <NewTerminalButton />
     </div>

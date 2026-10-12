@@ -1,12 +1,13 @@
 import { useCloseTerminal } from '../shared/components/CloseTerminal'
 import { Start } from '../shared/components/Start'
-import { TerminalTabs } from '../shared/components/TerminalTabs'
+import { TerminalTabs, type StartTab } from '../shared/components/TerminalTabs'
 import { TerminalView } from '../shared/components/TerminalView'
 import { terminal, useTerminal } from '../store/terminal'
 
 /** Desk: where the user works. Full-size terminals, or Start when none is open. Stays
- * mounted while another view is up so every xterm keeps its session and scrollback. */
-export function Desk({ visible }: { visible: boolean }) {
+ * mounted while another view is up so every xterm keeps its session and scrollback. `start`
+ * adds Home's fixed Start tab; while it is on, Start shows under the tabs. */
+export function Desk({ visible, start }: { visible: boolean; start?: StartTab }) {
   const tabs = useTerminal((s) => s.tabs)
   const activeId = useTerminal((s) => s.activeId)
   const error = useTerminal((s) => s.error)
@@ -28,10 +29,11 @@ export function Desk({ visible }: { visible: boolean }) {
         <Start />
       ) : (
         <>
-          <TerminalTabs onClose={close.request} />
-          <div className="terminal-body">
+          <TerminalTabs onClose={close.request} start={start} />
+          {start?.on && <Start />}
+          <div className="terminal-body" hidden={start?.on}>
             {tabs.map((tab) => (
-              <TerminalView key={tab.id} tab={tab} visible={visible && tab.id === activeId} />
+              <TerminalView key={tab.id} tab={tab} visible={visible && !start?.on && tab.id === activeId} />
             ))}
           </div>
         </>
