@@ -1,17 +1,32 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError } from '../client/types'
-import { bootWorkspace, freshClient } from '../test/boot'
-import type { FakeClient } from '../test/fakeClient'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError } from '../../client/types'
+import { bootWorkspace, freshClient } from '../../test/boot'
+import type { FakeClient } from '../../test/fakeClient'
 
-vi.mock('../client', async () => (await import('../test/fakeClient')).clientMockFactory())
+vi.mock('../../client', async () => (await import('../../test/fakeClient')).clientMockFactory())
+
+beforeEach(() => localStorage.clear())
 
 async function project() {
-  const { Project } = await import('./Project')
-  return <Project />
+  const [{ RightPanel }, { FileView }] = await Promise.all([import('./RightPanel'), import('../../views/FileView')])
+  return (
+    <>
+      <RightPanel />
+      <FileView />
+    </>
+  )
 }
 
-/** A file button in the tree or its Deleted list; the Changes panel repeats the paths. */
+const openTab = (name: 'Files' | 'Git') => fireEvent.click(screen.getByRole('tab', { name }))
+
+/** Opens a closed folder in the tree. */
+async function expand(name: RegExp) {
+  const dir = await screen.findByRole('button', { name })
+  if (dir.getAttribute('aria-expanded') === 'false') fireEvent.click(dir)
+}
+
+/** A file button in the tree; the Changes panel repeats the paths. */
 async function findTreeButton(name: RegExp) {
   await screen.findAllByRole('button', { name })
   const found = screen.getAllByRole('button', { name }).find((b) => !b.closest('.changes-panel'))
@@ -28,7 +43,7 @@ async function bootWith(prepare: (client: FakeClient) => void) {
 
 const unlinked = { path: '', state: 'none' as const, branch: '' }
 
-describe('Project link screen', () => {
+describe('Right panel link screen', () => {
   afterEach(() => {
     vi.restoreAllMocks()
   })
@@ -119,7 +134,7 @@ const tree = {
   ],
 }
 
-describe('Project with a linked folder', () => {
+describe('Right panel with a linked folder', () => {
   afterEach(() => {
     vi.restoreAllMocks()
   })
@@ -139,14 +154,24 @@ describe('Project with a linked folder', () => {
     })
   }
 
-  it('marks changed files and lists deleted ones', async () => {
+  it('marks changed files, dots folders with changes and strikes deleted ones in the tree', async () => {
     await bootWith(linked)
+    await waitFor(() => expect(document.querySelector('.tree-dot')).not.toBeNull())
+    await expand(/^src/)
     const a = await findTreeButton(/a\.ts/)
     await waitFor(() => expect(a.textContent).toContain('M'))
     expect((await findTreeButton(/b\.ts/)).textContent).toContain('A')
     expect(screen.getByRole('button', { name: /c\.ts/ }).textContent).toBe('c.ts')
-    expect(screen.getByText('Deleted')).toBeTruthy()
-    expect((await findTreeButton(/old\.ts/)).textContent).toContain('D')
+    const old = await findTreeButton(/old\.ts/)
+    expect(old.textContent).toContain('D')
+    expect(old.className).toContain('deleted')
+  })
+
+  it('folders start closed, except the root', async () => {
+    await bootWith(linked)
+    const src = await screen.findByRole('button', { name: /^src/ })
+    expect(src.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByRole('button', { name: /a\.ts/ })).toBeNull()
   })
 
   it('opens a deleted file with its diff only', async () => {
@@ -163,7 +188,10 @@ describe('Project with a linked folder', () => {
 
   it('shows the branch and reloads on Refresh and on window focus', async () => {
     const { client } = await bootWith(linked)
+    await screen.findByRole('button', { name: 'Refresh' })
+    openTab('Git')
     expect(await screen.findByText('feature-x')).toBeTruthy()
+    openTab('Files')
     const folders = client.git.folder.mock.calls.length
     const statuses = client.git.status.mock.calls.length
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Refresh' })))
@@ -173,16 +201,17 @@ describe('Project with a linked folder', () => {
     await waitFor(() => expect(client.git.status.mock.calls.length).toBe(statuses + 2))
   })
 
-  it('Change folder returns to the link screen, and Cancel comes back', async () => {
+  it('Relink folder returns to the link screen, and Cancel comes back', async () => {
     await bootWith(linked)
-    await act(async () => fireEvent.click(await screen.findByRole('button', { name: 'Change folder' })))
+    await act(async () => fireEvent.click(await screen.findByRole('button', { name: 'Relink folder' })))
     expect(screen.getByText('Link this project to your local repository')).toBeTruthy()
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' })))
-    expect(await screen.findByText('feature-x')).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Relink folder' })).toBeTruthy()
   })
 
   it('a focus reload keeps the tree and the open file on screen while it refreshes', async () => {
     const { client } = await bootWith(linked)
+    await expand(/^src/)
     await act(async () => fireEvent.click(await screen.findByRole('button', { name: /c\.ts/ })))
     await waitFor(() => expect(screen.queryAllByRole('status')).toHaveLength(0))
     // The next reads never answer: whatever is on screen must stay.
@@ -193,11 +222,12 @@ describe('Project with a linked folder', () => {
     await waitFor(() => expect(client.git.tree.mock.calls.length).toBeGreaterThan(1))
     expect(screen.queryAllByRole('status')).toHaveLength(0)
     expect(screen.getByRole('button', { name: /c\.ts/ })).toBeTruthy()
-    expect(document.querySelector('.code-view header strong')?.textContent).toBe('src/c.ts')
+    expect(document.querySelector('.file-head .mute')?.textContent).toBe('src/c.ts')
   })
 
   it('an open file deleted outside teamup shows as deleted after the focus reload', async () => {
     const { client } = await bootWith(linked)
+    await expand(/^src/)
     await act(async () => fireEvent.click(await screen.findByRole('button', { name: /c\.ts/ })))
     await waitFor(() => expect(client.git.file).toHaveBeenCalledWith('src/c.ts'))
     client.git.status.mockResolvedValue({
@@ -222,7 +252,7 @@ describe('Project with a linked folder', () => {
   })
 })
 
-describe('Project tree virtualization (7.12)', () => {
+describe('Files tree virtualization (7.12)', () => {
   const big = {
     name: '',
     path: '',
@@ -242,6 +272,7 @@ describe('Project tree virtualization (7.12)', () => {
       c.git.folder.mockResolvedValue({ path: '/code/app', state: 'linked', branch: 'main' })
       c.git.tree.mockResolvedValue(big)
     })
+    await expand(/^src/)
     await screen.findByText('f0.ts')
     const rendered = document.querySelectorAll('.tree-row').length
     expect(rendered).toBeGreaterThan(0)
@@ -255,16 +286,15 @@ describe('Project tree virtualization (7.12)', () => {
       c.git.tree.mockResolvedValue(tree)
     })
     const src = await screen.findByRole('button', { name: /src/ })
-    expect(src.getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByText('a.ts')).toBeTruthy()
+    expect(src.getAttribute('aria-expanded')).toBe('false')
     fireEvent.click(src)
-    expect(screen.queryByText('a.ts')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: /src/ }))
     expect(screen.getByText('a.ts')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /src/ }))
+    expect(screen.queryByText('a.ts')).toBeNull()
   })
 })
 
-describe('Project git actions (6b)', () => {
+describe('Git tab actions (6b)', () => {
   it('commits the picked changes from the Changes panel', async () => {
     const ctx = await bootWith((c) => {
       c.git.status.mockResolvedValue({ staged: [], unstaged: [], untracked: [], changes: [
@@ -272,6 +302,8 @@ describe('Project git actions (6b)', () => {
         { path: 'src/b.ts', kind: 'modified' },
       ] })
     })
+    await screen.findByRole('tab', { name: 'Git' })
+    openTab('Git')
     await screen.findByText('Changes (2)')
     fireEvent.click(screen.getByRole('checkbox', { name: 'src/b.ts' }))
     fireEvent.change(screen.getByPlaceholderText('Commit message'), { target: { value: 'Fix a' } })
@@ -285,21 +317,50 @@ describe('Project git actions (6b)', () => {
       c.git.sync.mockResolvedValue({ upstream: 'origin/main', ahead: 1, behind: 1, detached: false, hasRemote: true })
       c.git.pull.mockRejectedValue(new ApiError('diverged', 'Not possible to fast-forward, aborting.'))
     })
+    await screen.findByRole('tab', { name: 'Git' })
+    openTab('Git')
     await screen.findByText('↑1 ↓1')
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Pull' })))
     expect(await screen.findByText('Your branch and its upstream have diverged. Resolve it in the terminal.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Open terminal' }))
-    const { terminal } = await import('../store/terminal')
+    const { terminal } = await import('../../store/terminal')
     await waitFor(() => expect(terminal.getState().tabs).toHaveLength(1))
     expect(ctx.client.terminal.open).toHaveBeenCalledWith('', 80, 24, undefined)
   })
 
   it('switches branch from the picker', async () => {
     const ctx = await bootWith(() => {})
+    await screen.findByRole('tab', { name: 'Git' })
+    openTab('Git')
     fireEvent.click(await screen.findByRole('button', { name: 'main' }))
     const develop = await screen.findByRole('menuitem', { name: /develop/ })
     await act(async () => fireEvent.click(develop))
     expect(ctx.client.git.checkout).toHaveBeenCalledWith('develop')
     await waitFor(() => expect(ctx.store.toasts.map((x) => x.text)).toContain('Switched to develop'))
+  })
+})
+
+describe('Right panel tabs', () => {
+  it('has Files and Git tabs, Files first, and remembers the last one', async () => {
+    await bootWith(() => {})
+    const files = await screen.findByRole('tab', { name: 'Files' })
+    expect(screen.getByRole('tablist', { name: 'Right panel' })).toBeTruthy()
+    expect(files.getAttribute('aria-selected')).toBe('true')
+    openTab('Git')
+    expect(screen.getByRole('tab', { name: 'Git' }).getAttribute('aria-selected')).toBe('true')
+    expect(localStorage.getItem('teamup.rightTab')).toBe('git')
+  })
+
+  it('opens on the tab picked last time', async () => {
+    localStorage.setItem('teamup.rightTab', 'git')
+    await bootWith(() => {})
+    expect((await screen.findByRole('tab', { name: 'Git' })).getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('shows the link screen in the Git tab too', async () => {
+    await bootWith((c) => c.git.folder.mockResolvedValue(unlinked))
+    await screen.findByText('Link this project to your local repository')
+    openTab('Git')
+    expect(screen.getByText('Link this project to your local repository')).toBeTruthy()
   })
 })

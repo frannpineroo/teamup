@@ -823,19 +823,45 @@ button:focus-visible {
   align-self: center;
 }
 
-.tree-wrap {
-  display: grid;
-  grid-template-columns: 240px 1fr;
-  height: 100%;
-  min-height: 0;
+/* Right panel (shell único): Files and Git tabs. */
+.right-tabs {
+  display: flex;
+  gap: 14px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+  flex: 0 0 auto;
 }
 
-.tree {
-  border-right: 1px solid var(--line);
-  padding: 14px 10px;
-  background: var(--bg);
-  overflow: auto;
+.right-tabs button {
+  height: 34px;
+  color: var(--text-2);
+  border-bottom: 1px solid transparent;
+  margin-bottom: -1px;
+}
+
+.right-tabs button[aria-selected='true'] {
+  color: var(--text);
+  border-bottom-color: var(--text);
+}
+
+.right-body {
+  flex: 1 1 auto;
   min-height: 0;
+  overflow: auto;
+  padding: 10px 8px 20px;
+}
+
+.files-head,
+.git-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.git-prs {
+  margin-top: 14px;
 }
 
 .tree-list {
@@ -848,7 +874,8 @@ button:focus-visible {
   right: 0;
 }
 
-.tree button {
+.right-panel .tree-row button {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -859,16 +886,42 @@ button:focus-visible {
   color: var(--text-2);
 }
 
-.tree button.on {
+.right-panel .tree-row button.on {
   background: var(--bg-2);
   color: var(--text);
 }
 
-.tree button:hover { color: var(--text); }
+.right-panel .tree-row button:hover { color: var(--text); }
 
-.tree .pad-1 { padding-left: 16px; }
-.tree .pad-2 { padding-left: 28px; }
-.tree .pad-3 { padding-left: 40px; }
+.right-panel .tree-row button.deleted .tree-name {
+  text-decoration: line-through;
+  color: var(--text-3);
+}
+
+.tree-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.tree-guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--line);
+}
+
+.tree-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--text-2);
+  flex: 0 0 auto;
+}
 
 .tree-state {
   display: grid;
@@ -931,24 +984,28 @@ button:focus-visible {
 .code-skeleton i:nth-child(4) { width: 61%; }
 .code-skeleton i:nth-child(5) { width: 80%; }
 
-.code-view {
+.file-view {
   padding: 16px 18px 28px;
   min-width: 0;
   min-height: 0;
   overflow: auto;
 }
 
-.code-view header {
+.file-head {
   display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  margin-bottom: 10px;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 12px;
 }
 
-.code-view header strong {
-  font-family: var(--mono);
-  font-size: 12px;
-  font-weight: 500;
+.file-head > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.file-head h1 {
+  font-size: 15px;
+  margin: 0 0 2px;
 }
 
 .code {
@@ -1439,20 +1496,7 @@ button:focus-visible {
   color: var(--danger, #c0392b);
 }
 
-/* Project header, change marks and deleted files (fase 3b). */
-.tree-head {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.tree-head .branch {
-  font-family: var(--mono);
-  font-size: 12px;
-  color: var(--text-2);
-}
-
+/* Git change marks and branch picker (fase 3b). */
 .branch-picker {
   position: relative;
 }
@@ -1631,9 +1675,6 @@ button:focus-visible {
   color: var(--danger, #c0392b);
 }
 
-.deleted-files {
-  margin-top: 14px;
-}
 
 
 /* Task status (7.11): icon + label carry the meaning; the tone only reinforces it. */

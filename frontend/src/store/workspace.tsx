@@ -158,6 +158,7 @@ type Store = {
   openView: (view: View) => void
   openTask: (id: string) => void
   openFile: (path: string) => void
+  closeFile: () => void
   openMember: (id: string) => void
   openPr: (n: number) => void
   toast: (text: string) => void
@@ -212,6 +213,7 @@ type Domain = Pick<
   | 'openView'
   | 'openTask'
   | 'openFile'
+  | 'closeFile'
   | 'openMember'
   | 'openPr'
   | 'toast'
@@ -621,10 +623,10 @@ export function WorkspaceProvider({
       if (view === 'team') {
         focus = onChannel ? { type: 'channel', id: prev.channelId! } : { type: 'member', id: memberId ?? currentUserId ?? '' }
       }
-      if (view === 'project' && prev.filePath) focus = { type: 'file', path: prev.filePath }
       return {
         ...prev,
         view,
+        filePath: null,
         taskId: view === 'tasks' ? null : prev.taskId,
         memberId,
         focus,
@@ -635,26 +637,31 @@ export function WorkspaceProvider({
   })
 
   const openTask = useStableCallback((id: string) => {
-    setUi((prev) => ({ ...prev, view: 'tasks', taskId: id, focus: { type: 'task', id }, paletteOpen: false, prompt: null }))
+    setUi((prev) => ({ ...prev, view: 'tasks', taskId: id, filePath: null, focus: { type: 'task', id }, paletteOpen: false, prompt: null }))
   })
 
   const openFile = useStableCallback((path: string) => {
-    setUi((prev) => ({ ...prev, view: 'project', filePath: path, focus: { type: 'file', path }, paletteOpen: false, prompt: null }))
+    setUi((prev) => ({ ...prev, filePath: path, focus: { type: 'file', path }, paletteOpen: false, prompt: null }))
     if (!gitFiles[path] && !inflightFiles.current.has(path)) reloadGitFile(path)
   })
 
+  /** Closes the file shown in the center; the view underneath comes back. */
+  const closeFile = useStableCallback(() => {
+    setUi((prev) => ({ ...prev, filePath: null, focus: focusUnder(prev) }))
+  })
+
   const openMember = useStableCallback((id: string) => {
-    setUi((prev) => ({ ...prev, view: 'team', memberId: id, channelId: null, focus: { type: 'member', id }, paletteOpen: false, prompt: null }))
+    setUi((prev) => ({ ...prev, view: 'team', memberId: id, channelId: null, filePath: null, focus: { type: 'member', id }, paletteOpen: false, prompt: null }))
   })
 
   const openChannel = useStableCallback((id: string) => {
-    setUi((prev) => ({ ...prev, view: 'team', channelId: id, memberId: null, focus: { type: 'channel', id }, paletteOpen: false, prompt: null }))
+    setUi((prev) => ({ ...prev, view: 'team', channelId: id, memberId: null, filePath: null, focus: { type: 'channel', id }, paletteOpen: false, prompt: null }))
   })
 
   const openPr = useStableCallback((number: number) => {
     const pr = Object.values(entities.pullRequests).find((p) => p.number === number)
     if (pr?.taskId) {
-      setUi((prev) => ({ ...prev, view: 'tasks', taskId: pr.taskId!, focus: { type: 'pr', number }, paletteOpen: false, prompt: null }))
+      setUi((prev) => ({ ...prev, view: 'tasks', taskId: pr.taskId!, filePath: null, focus: { type: 'pr', number }, paletteOpen: false, prompt: null }))
       return
     }
     setUi((prev) => ({ ...prev, focus: { type: 'pr', number }, paletteOpen: false }))
@@ -949,6 +956,7 @@ export function WorkspaceProvider({
       openView,
       openTask,
       openFile,
+      closeFile,
       openMember,
       openPr,
       toast,
@@ -995,6 +1003,7 @@ export function WorkspaceProvider({
     openView,
     openTask,
     openFile,
+    closeFile,
     openMember,
     openPr,
     toast,
@@ -1041,6 +1050,14 @@ export function WorkspaceProvider({
       </UiCtx.Provider>
     </DomainCtx.Provider>
   )
+}
+
+/** The focus of the view under a closing file. */
+function focusUnder(ui: UiState): Focus {
+  if (ui.view === 'tasks' && ui.taskId) return { type: 'task', id: ui.taskId }
+  if (ui.view === 'team' && ui.channelId) return { type: 'channel', id: ui.channelId }
+  if (ui.view === 'team' && ui.memberId) return { type: 'member', id: ui.memberId }
+  return { type: 'project' }
 }
 
 function activityLabel(focus: Focus): string {

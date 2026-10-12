@@ -30,10 +30,10 @@ export function Sidebar({ onCollapse }: { onCollapse(): void }) {
       <SideSection id="repository" title="Repository">
         <p className="side-empty">{workspace.repo.replace('github.com/', '')}</p>
         <div className="side-row">
-          <button className="side-row-main" type="button" onClick={() => openView('project')}>
+          <span className="side-row-main">
             <b>{workspace.branch}</b>
             <span className="mute">repo</span>
-          </button>
+          </span>
         </div>
         {workspace.pullRequests
           .filter((pr) => pr.state !== 'merged')
@@ -54,8 +54,7 @@ export function Sidebar({ onCollapse }: { onCollapse(): void }) {
             className="side-row-main"
             type="button"
             onClick={() => {
-              if (item.id === 'github') openView('project')
-              else if (item.id === 'linear') openView('tasks')
+              if (item.id === 'linear') openView('tasks')
               else if (item.id === 'slack') {
                 dispatch({ type: 'set-view', view: 'overview' })
                 dispatch({ type: 'focus-composer' })

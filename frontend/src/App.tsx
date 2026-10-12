@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import type { ConnectionStatus } from './client/types'
-import { ContextPanel } from './shared/components/ContextPanel'
+import { RightPanel } from './shared/components/RightPanel'
 import { Overlays } from './shared/components/Overlays'
 import { Rail } from './shared/components/Rail'
 import { Sidebar } from './shared/components/Sidebar'
@@ -12,8 +12,8 @@ import type { View } from './types'
 import { useDomain, useUi } from './store/workspace'
 import { Activity } from './views/Activity'
 import { Desk } from './views/Desk'
+import { FileView } from './views/FileView'
 import { Overview } from './views/Overview'
-import { Project } from './views/Project'
 import { Settings } from './views/Settings'
 import { Tasks } from './views/Tasks'
 import { Team } from './views/Team'
@@ -31,9 +31,8 @@ const CONNECTION_LABEL: Record<ConnectionStatus, string> = {
 // element identities.
 const MemoSidebar = memo(Sidebar)
 const MemoOverview = memo(Overview)
-const MemoContextPanel = memo(ContextPanel)
+const MemoRightPanel = memo(RightPanel)
 const MemoTasks = memo(Tasks)
-const MemoProject = memo(Project)
 const MemoTeam = memo(Team)
 const MemoActivity = memo(Activity)
 const MemoSettings = memo(Settings)
@@ -159,15 +158,20 @@ export default function App() {
         <MemoRail />
         {sidebarOpen && <MemoSidebar onCollapse={collapseSidebar} />}
         <main className="main" data-scroll-root>
-            <MemoDesk visible={view === 'terminal'} layout={layout} />
-            {view === 'overview' && <MemoOverview />}
-            {view === 'tasks' && <MemoTasks />}
-            {view === 'project' && <MemoProject />}
-            {view === 'team' && <MemoTeam />}
-            {view === 'activity' && <MemoActivity />}
-            {view === 'settings' && <MemoSettings />}
+            <MemoDesk visible={view === 'terminal' && !filePath} layout={layout} />
+            {filePath ? (
+              <FileView />
+            ) : (
+              <>
+                {view === 'overview' && <MemoOverview />}
+                {view === 'tasks' && <MemoTasks />}
+                {view === 'team' && <MemoTeam />}
+                {view === 'activity' && <MemoActivity />}
+                {view === 'settings' && <MemoSettings />}
+              </>
+            )}
         </main>
-        {panelOpen && <MemoContextPanel />}
+        {panelOpen && <MemoRightPanel />}
       </div>
       <MemoOverlays />
     </div>
@@ -177,7 +181,6 @@ export default function App() {
 function label(view: string) {
   if (view === 'terminal') return 'Desk'
   if (view === 'tasks') return 'Tasks'
-  if (view === 'project') return 'Project'
   if (view === 'team') return 'Team'
   if (view === 'activity') return 'Activity'
   if (view === 'settings') return 'Settings'

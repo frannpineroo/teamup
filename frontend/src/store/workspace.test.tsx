@@ -101,7 +101,13 @@ describe('WorkspaceProvider', () => {
     )
     const { WorkspaceProvider, useWorkspace } = await import('./workspace')
     const { TestSession } = await import('../test/testSession')
-    const { Project } = await import('../views/Project')
+    const [{ RightPanel }, { FileView }] = await Promise.all([import('../shared/components/RightPanel'), import('../views/FileView')])
+    const Project = () => (
+      <>
+        <RightPanel />
+        <FileView />
+      </>
+    )
     let latest: Store | null = null
     render(
       <TestSession>
@@ -133,7 +139,13 @@ describe('WorkspaceProvider', () => {
     vi.spyOn(client.git, 'tree').mockRejectedValueOnce(new Error('tree unavailable'))
     const { WorkspaceProvider, useWorkspace } = await import('./workspace')
     const { TestSession } = await import('../test/testSession')
-    const { Project } = await import('../views/Project')
+    const [{ RightPanel }, { FileView }] = await Promise.all([import('../shared/components/RightPanel'), import('../views/FileView')])
+    const Project = () => (
+      <>
+        <RightPanel />
+        <FileView />
+      </>
+    )
     let latest: Store | null = null
     render(
       <TestSession>
@@ -165,7 +177,13 @@ describe('WorkspaceProvider', () => {
     vi.spyOn(client.git, 'diff').mockImplementation(() => new Promise(() => {}))
     const { WorkspaceProvider, useWorkspace } = await import('./workspace')
     const { TestSession } = await import('../test/testSession')
-    const { Project } = await import('../views/Project')
+    const [{ RightPanel }, { FileView }] = await Promise.all([import('../shared/components/RightPanel'), import('../views/FileView')])
+    const Project = () => (
+      <>
+        <RightPanel />
+        <FileView />
+      </>
+    )
     let latest: Store | null = null
     render(
       <TestSession>
@@ -178,7 +196,6 @@ describe('WorkspaceProvider', () => {
 
     await waitFor(() => expect(latest).not.toBeNull())
     await waitFor(() => expect(latest!.gitTree.status).toBe('ready'))
-    expect(screen.getByText('Select a file to inspect it in context. This is not an editor.')).toBeTruthy()
 
     const path = 'src/payments/payment.service.ts'
     await act(async () => {
@@ -187,7 +204,6 @@ describe('WorkspaceProvider', () => {
     await waitFor(() => expect(latest!.gitFiles[path]?.status).toBe('loading'))
     expect(latest!.workspace.fileContents[path]).toBeUndefined()
     expect((await screen.findByRole('status')).textContent).toContain('Loading file…')
-    expect(screen.queryByText('Select a file to inspect it in context. This is not an editor.')).toBeNull()
   })
 
   it('retries git.file without clobbering other cached paths', async () => {
@@ -197,7 +213,13 @@ describe('WorkspaceProvider', () => {
     fileSpy.mockRejectedValueOnce(new Error('file unavailable'))
     const { WorkspaceProvider, useWorkspace } = await import('./workspace')
     const { TestSession } = await import('../test/testSession')
-    const { Project } = await import('../views/Project')
+    const [{ RightPanel }, { FileView }] = await Promise.all([import('../shared/components/RightPanel'), import('../views/FileView')])
+    const Project = () => (
+      <>
+        <RightPanel />
+        <FileView />
+      </>
+    )
     let latest: Store | null = null
     render(
       <TestSession>

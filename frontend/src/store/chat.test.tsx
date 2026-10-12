@@ -141,19 +141,11 @@ describe('chat between teammates, inside Team', () => {
     unmount()
   })
 
-  it('the right column is empty and the sidebar has no Chat view', async () => {
+  it('the sidebar has no Chat view', async () => {
     await bootWorkspace({ users: people }, async () => {
-      const { ContextPanel } = await import('../shared/components/ContextPanel')
       const { Sidebar } = await import('../shared/components/Sidebar')
-      return (
-        <>
-          <Sidebar onCollapse={() => {}} />
-          <ContextPanel />
-        </>
-      )
+      return <Sidebar onCollapse={() => {}} />
     })
-    expect(document.querySelector('aside.panel')).toBeTruthy()
-    expect(document.querySelector('aside.panel')!.childElementCount).toBe(0)
     expect(screen.queryByRole('button', { name: 'Ask agent' })).toBeNull()
     expect(screen.queryByText('New Chat')).toBeNull()
   })

@@ -7,7 +7,6 @@ const VIEWS: { id: Exclude<View, 'settings'>; label: string; icon: keyof typeof 
   { id: 'terminal', label: 'Desk', icon: 'desk' },
   { id: 'overview', label: 'Overview', icon: 'overview' },
   { id: 'tasks', label: 'Tasks', icon: 'tasks' },
-  { id: 'project', label: 'Project', icon: 'project' },
   { id: 'team', label: 'Team', icon: 'team' },
   { id: 'activity', label: 'Activity', icon: 'activity' },
 ]
