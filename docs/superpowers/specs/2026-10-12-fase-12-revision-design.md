@@ -30,8 +30,16 @@ Toca server (migración, ops, eventos), [`shared/api.md`](../../../shared/api.md
 - **`messages`** no tiene payload: `thread_id`, `author_id`, `author_kind`, `body`,
   `created_at`, `edited_at`. El hilo de una tarea es el `thread` de `kind = task` y
   `subject_id` = id de la tarea.
-- **Números por workspace.** `task.create` recibe el `seq` del server (`NextTaskSeq`) dentro
-  de la transacción del op; el número de la PR sigue el mismo camino.
+- **Números por workspace.** `task.create` no lleva el `seq` en el payload: el server
+  (`NextTaskSeq`) y el `apply` del frontend calculan cada uno máximo + 1, y como los ops se
+  aplican en orden de `seq` los dos coinciden. El número de la PR sigue el mismo camino.
+- **Hilo de la tarea.** Su id es `thread-task-<taskId>` (`taskThreadId` en
+  `store/selectors.ts`), pero hoy nadie lo crea y el detalle de la tarea no muestra
+  conversación: el prompt de Work on this siempre sale sin mensajes. Esta fase lo crea con el
+  primer mensaje y le da un bloque en la tarea.
+- **Lotes atómicos.** Un `POST mutations` se aplica en una sola transacción (con
+  `select … for update` del workspace en Postgres) y un op con un `id` ya aplicado devuelve
+  el original sin aplicarse de nuevo, aunque lo mande otra persona.
 - **`git.push`** (6c) llega del desktop por cada push leído del reflog, con `branch` y
   `headSha`; deriva `git.pushed` ligado a la tarea con esa rama.
 - **Git en el desktop.** `gitsvc.Service` ya tiene `Diff(ctx, path, from, to)` (diff propio
@@ -138,7 +146,7 @@ filas nuevas siempre llevan `pr_id` y nunca `file_path`.
 (`old | new`) y `anchor_sha text`, todos nulos; check: los cuatro juntos o ninguno. En el wire
 viajan como `anchor?: { filePath, line, side, commitSha }`.
 
-La SQLite del desktop (espejo del snapshot) suma las mismas columnas.
+La SQLite del desktop guarda el snapshot y los ops como JSON: no cambia.
 
 ### Ops (`shared/api.md`)
 
@@ -154,13 +162,15 @@ Reglas:
 - **`pr.create`:** actor `user` con escritura en el workspace; la tarea existe y no tiene PR
   `open`/`draft`; `title` 1-200 caracteres tras trim; `branch` y `base` no vacíos y
   distintos; `headSha` hex minúscula de 40. Otro caso: `invalid` (`forbidden` si falta el
-  permiso). El server asigna `number` = máximo del workspace + 1 dentro de la transacción y
-  lo agrega al payload; `state` = `draft` si `draft`, si no `open`; `author_id` = actor.
+  permiso). `number` = máximo del workspace + 1, calculado por el server y por el `apply`
+  del frontend como el `seq` de las tareas (no viaja en el payload); `state` = `draft` si
+  `draft`, si no `open`; `author_id` = actor.
 - **`pr.update`:** `title` y el paso `open ↔ draft` y `→ closed` los puede hacer el autor o
   un admin del proyecto (`forbidden` si no). `→ merged` lo puede mandar cualquier miembro con
   escritura (es lo que manda la detección). Desde `merged` o `closed` no hay transición:
-  `invalid`, salvo `merged → merged`, que se aplica sin cambios (dos desktops detectan a la
-  vez).
+  `invalid`. Dos desktops que detectan el mismo merge no chocan porque la detección usa ids
+  de op fijos (`pr-merged-<prId>` y `pr-merged-<prId>-task`): el segundo lote es una
+  repetición y el server devuelve el primero.
 - **`review.decide`:** la PR existe y está `open`; el actor no es el autor (`forbidden`);
   `commitSha` hex de 40; `note` obligatoria si `decision = rejected`. Cuenta la última
   decisión de cada revisor.
@@ -177,6 +187,9 @@ el **mismo** `POST mutations`, como ops comunes:
 - `pr.update { state: 'merged' }` va con `task.update { status: 'completed' }`.
 - `review.decide` va con un `message.create` en el hilo de la tarea: "Approved" o
   "Requested changes: <note>".
+- El primer `message.create` en el hilo de una tarea va precedido de
+  `thread.create { kind: 'task', subjectId: <taskId>, visibility: 'team' }` con
+  `entityId` = `thread-task-<taskId>`.
 
 Eventos derivados (Activity, Overview): `pr.opened` ("opened PR #N “título”"), `pr.merged`,
 `pr.closed` y `pr.reviewed` ("approved PR #N" / "requested changes on PR #N"), todos con
@@ -235,7 +248,7 @@ esta vista con la PR):
   **Convert to draft**, **Mark merged** y **Close** (estos dos piden confirmación).
 - **Cuerpo:** al abrir la PR corre `fetch` y `compare(base, branch)`. Lista de archivos con
   `+N −N` (clic lleva al archivo); debajo, el diff unificado de cada archivo (colapsable,
-  dibujado con `CodeLines`). Clic en el número de una línea abre una caja de comentario
+  con el marcado `diff-line` que ya usa `FileView`, más los números de línea). Clic en el número de una línea abre una caja de comentario
   debajo; enviar manda `message.create` con `anchor` (`side = new` para líneas `add`/`ctx`,
   `old` para `del`; `commitSha` = `headSha` actual). Los comentarios anclados al `headSha`
   actual se dibujan bajo su línea con autor, hora y texto.
@@ -246,9 +259,10 @@ esta vista con la PR):
   origin" con Push si soy el autor; `unknown_ref` → "Base branch not on origin"; si el
   `headSha` de `compare` difiere del de la PR → "New commits on origin" (solo informa: el
   diff mostrado es el de origin y los comentarios nuevos se anclan a ese sha); otro error →
-  `GitErrorBanner`. PR huérfana (tarea borrada) → solo lectura.
+  el mensaje de git con **Retry**. PR huérfana (tarea borrada) → solo lectura.
 
-**Tarea.** El detalle muestra una tarjeta de su PR (`#N`, estado, chips de revisores) que
+**Tarea.** El detalle suma un bloque **Conversation** con los mensajes del hilo de la tarea
+(autor, hora, texto) y una caja para escribir (⌘↩ envía). El detalle muestra una tarjeta de su PR (`#N`, estado, chips de revisores) que
 abre Reviews, o el botón **Open PR** si la tarea tiene `branch` y no tiene PR abierta. Los
 mensajes anclados del hilo muestran un chip `path:line` que abre Reviews en esa línea.
 
@@ -309,7 +323,7 @@ y los mensajes anclados de la conversación llevan su `path:line` delante del te
 4. Ops, validaciones y eventos en el server; `shared/api.md`.
 5. `gitsvc` (`compare`, `defaultBase`, `isMerged`) y bridge.
 6. Frontend: tipos, `apply`, selectores; borrar `review-file`.
-7. Diálogo Open PR y tarjeta de PR en la tarea.
+7. Hilo de la tarea (Conversation), diálogo Open PR y tarjeta de PR en la tarea.
 8. Vista Reviews (sidebar, cabecera, diff, comentarios, Outdated, avisos).
 9. Detección de merge.
 10. Work on this con bloque Review.
