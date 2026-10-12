@@ -204,9 +204,11 @@ La 11 va primero porque junta todo lo de la fase 6 mientras está fresco.
 
 ### Fase 9 — Vista en vivo del modelo de datos
 Una vista nueva que muestra las entidades y cómo se crean y editan en tiempo real, para que el
-equipo vea crecer el modelo. **Decisión abierta:** si muestra el modelo de teamup (tareas,
-hilos, mensajes, sobre el oplog y el WebSocket de fase 4) o el esquema de la base de datos
-del proyecto clonado (leyendo migraciones del repo o conectándose a una DB del usuario).
+equipo vea crecer el modelo. Se eligió el esquema de la base de datos del proyecto clonado,
+leído de los archivos del repo (no el modelo de teamup ni una conexión a una DB).
+✅ Hecha. DER del esquema del proyecto leído de las migraciones SQL y `schema.prisma` del
+repo, con lo nuevo o cambiado respecto de `HEAD` resaltado y actualizado cada 3 s mientras
+la vista está abierta.
 
 ### Fase 10 — Configuración
 Pantalla de configuración de la app. Absorbe pendientes de `docs/PENDIENTES.md`: crear

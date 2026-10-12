@@ -206,6 +206,17 @@ de terminal, que no abría el menú); lo demás queda para fases siguientes:
       tapa prioridad, etiquetas, fecha y estado para lectores de pantalla; el comentario de
       `outbox.go` dice que el frontend ya aplicó las ops (no es optimista).
 
+Anotados al cerrar la fase 9 (`docs/superpowers/specs/2026-10-12-fase-9-der-design.md`):
+
+- [ ] **Conexión a una base de datos real:** el DER lee solo archivos del repo; mostrar el
+      esquema vivo de una DB del usuario.
+- [ ] **ORMs de código:** Django, Rails (`schema.rb`), Drizzle, TypeORM, SQLAlchemy.
+- [ ] **Línea de tiempo del esquema por commits:** hoy solo se compara el disco con `HEAD`.
+- [ ] **Posiciones compartidas del diagrama:** hoy viven en `localStorage` de cada dispositivo.
+- [ ] **Exportar a imagen y minimapa** del diagrama.
+- [ ] **Índices, vistas, enums y `UNIQUE`/`CHECK`:** el parser los ignora y el diagrama no los
+      muestra.
+
 ## 4. Limpieza local (resuelta 2026-09-14)
 
 Se hizo la limpieza que este archivo pedía antes de hacer checkout de la rama:
