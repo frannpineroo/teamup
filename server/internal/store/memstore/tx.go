@@ -309,7 +309,9 @@ func (t *memTx) CountLabels(_ context.Context) (int, error) {
 }
 
 func (t *memTx) PutLabel(_ context.Context, l *domain.Label) error {
-	t.d.labels[l.ID] = clone(l)
+	c := clone(l)
+	c.WorkspaceID = t.workspaceID
+	t.d.labels[l.ID] = c
 	return nil
 }
 
@@ -335,6 +337,9 @@ func (t *memTx) GetTaskLabel(_ context.Context, taskID, labelID string) (*domain
 }
 
 func (t *memTx) PutTaskLabel(_ context.Context, tl *domain.TaskLabel) error {
+	if _, ok := t.d.labels[tl.LabelID]; !ok {
+		return fmt.Errorf("label %q: %w", tl.LabelID, store.ErrNotFound)
+	}
 	inner, ok := t.d.taskLabels[tl.TaskID]
 	if !ok {
 		inner = map[string]*domain.TaskLabel{}

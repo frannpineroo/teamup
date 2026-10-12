@@ -356,7 +356,7 @@ func (t *pgTx) PutLabel(ctx context.Context, l *domain.Label) error {
 	return t.exec(ctx, "put label %q", l.ID, `insert into labels (`+labelCols+`) values ($1, $2, $3, $4, $5, $6)
 		on conflict (id) do update set name = excluded.name, color = excluded.color
 		where labels.workspace_id = excluded.workspace_id`,
-		l.ID, l.WorkspaceID, l.Name, l.Color, l.CreatedBy, l.CreatedAt)
+		l.ID, t.workspaceID, l.Name, l.Color, l.CreatedBy, l.CreatedAt)
 }
 
 func (t *pgTx) DeleteLabel(ctx context.Context, id string) error {
@@ -377,6 +377,10 @@ func (t *pgTx) GetTaskLabel(ctx context.Context, taskID, labelID string) (*domai
 
 func (t *pgTx) PutTaskLabel(ctx context.Context, tl *domain.TaskLabel) error {
 	if err := t.requireTask(ctx, tl.TaskID); err != nil {
+		return err
+	}
+	// A task may only carry a label of its own workspace.
+	if _, err := t.GetLabel(ctx, tl.LabelID); err != nil {
 		return err
 	}
 	_, err := t.write(ctx, `insert into task_labels (task_id, label_id, created_at) values ($1, $2, $3)

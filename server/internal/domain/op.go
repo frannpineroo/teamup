@@ -17,6 +17,13 @@ const (
 	OpTaskFileAdd    OpKind = "task.file.add"
 	OpTaskFileRemove OpKind = "task.file.remove"
 
+	OpTaskLabelAdd    OpKind = "task.label.add"
+	OpTaskLabelRemove OpKind = "task.label.remove"
+
+	OpLabelCreate OpKind = "label.create"
+	OpLabelUpdate OpKind = "label.update"
+	OpLabelDelete OpKind = "label.delete"
+
 	OpChecklistAdd    OpKind = "checklist.add"
 	OpChecklistUpdate OpKind = "checklist.update"
 	OpChecklistRemove OpKind = "checklist.remove"
@@ -47,7 +54,9 @@ const (
 // every op is implemented.
 var AllOpKinds = []OpKind{
 	OpTaskCreate, OpTaskUpdate, OpTaskAssign, OpTaskUnassign, OpTaskFileAdd, OpTaskFileRemove,
+	OpTaskLabelAdd, OpTaskLabelRemove,
 	OpChecklistAdd, OpChecklistUpdate, OpChecklistRemove,
+	OpLabelCreate, OpLabelUpdate, OpLabelDelete,
 	OpThreadCreate, OpThreadUpdate, OpThreadParticipantAdd, OpThreadParticipantRemove,
 	OpThreadContextAdd, OpThreadContextRemove, OpThreadConfigUpdate, OpThreadRead,
 	OpThreadTransfer, OpThreadDelete,
@@ -70,8 +79,11 @@ func (k OpKind) Valid() bool {
 // client cannot mislabel a mutation.
 func (k OpKind) EntityType() string {
 	switch k {
-	case OpTaskCreate, OpTaskUpdate, OpTaskAssign, OpTaskUnassign, OpTaskFileAdd, OpTaskFileRemove:
+	case OpTaskCreate, OpTaskUpdate, OpTaskAssign, OpTaskUnassign, OpTaskFileAdd, OpTaskFileRemove,
+		OpTaskLabelAdd, OpTaskLabelRemove:
 		return "task"
+	case OpLabelCreate, OpLabelUpdate, OpLabelDelete:
+		return "label"
 	case OpChecklistAdd, OpChecklistUpdate, OpChecklistRemove:
 		return "checklistItem"
 	case OpThreadCreate, OpThreadUpdate, OpThreadParticipantAdd, OpThreadParticipantRemove,

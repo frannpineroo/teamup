@@ -26,6 +26,16 @@ func applyOp(ctx context.Context, tx store.Tx, op *domain.Op, now time.Time) err
 		return applyTaskFileAdd(ctx, tx, op, now)
 	case domain.OpTaskFileRemove:
 		return applyTaskFileRemove(ctx, tx, op)
+	case domain.OpTaskLabelAdd:
+		return applyTaskLabelAdd(ctx, tx, op, now)
+	case domain.OpTaskLabelRemove:
+		return applyTaskLabelRemove(ctx, tx, op)
+	case domain.OpLabelCreate:
+		return applyLabelCreate(ctx, tx, op, now)
+	case domain.OpLabelUpdate:
+		return applyLabelUpdate(ctx, tx, op)
+	case domain.OpLabelDelete:
+		return applyLabelDelete(ctx, tx, op)
 	case domain.OpChecklistAdd:
 		return applyChecklistAdd(ctx, tx, op, now)
 	case domain.OpChecklistUpdate:

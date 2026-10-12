@@ -221,7 +221,8 @@ The full readable state for a workspace, filtered by the thread visibility rule 
 { "seq": 1042,
   "workspace": {...}, "org": {...},
   "users": [...], "agents": [...],
-  "tasks": [...], "taskAssignees": [...], "checklistItems": [...], "taskFiles": [...],
+  "tasks": [...], "taskAssignees": [...], "labels": [...], "taskLabels": [...],
+  "checklistItems": [...], "taskFiles": [...],
   "taskChanges": [...], "taskTests": [...], "pullRequests": [...],
   "threads": [...], "threadParticipants": [...], "threadContexts": [...],
   "chatConfigs": [...], "messages": [...], "threadReads": [...],
@@ -274,14 +275,18 @@ Op {
 
 | Op | Entity | Payload |
 | --- | --- | --- |
-| `task.create` | task | `title`, `description?`, `status?`, `branch?`, `assigneeIds?` |
-| `task.update` | task | any of `title`, `description`, `status`, `progress`, `branch` |
+| `task.create` | task | `title`, `description?`, `status?`, `branch?`, `assigneeIds?`, `priority?`, `dueDate?`, `labelIds?` |
+| `task.update` | task | any of `title`, `description`, `status`, `progress`, `branch`, `priority`, `dueDate` (`""` clears it) |
 | `task.assign` | task | `actorId`, `actorKind` |
 | `task.unassign` | task | `actorId` |
 | `task.file.add` / `task.file.remove` | task | `filePath` |
+| `task.label.add` / `task.label.remove` | task | `labelId` |
 | `checklist.add` | checklistItem | `taskId`, `text`, `position?` |
 | `checklist.update` | checklistItem | `text?`, `done?`, `position?` |
 | `checklist.remove` | checklistItem | none |
+| `label.create` | label | `name`, `color?` (defaults to the next `LabelColor`) |
+| `label.update` | label | `name?`, `color?` (project admin only) |
+| `label.delete` | label | none (project admin only; removes it from every task) |
 | `thread.create` | thread | `kind`, `subjectId?`, `title?`, `visibility`, `participantIds?`, `agentId?`, `model?`, `branch?` (the last three create the chat config of a `chat` thread) |
 | `thread.update` | thread | `title?`, `visibility?` |
 | `thread.participant.add` | thread | `actorId`, `actorKind` |
@@ -305,6 +310,19 @@ derived by the server from ops; clients never write events directly.
 `git.push` requires `actorKind: user`, `branch` equal to `entityId`, a 40-character
 lowercase hex `headSha` and `commits >= 0`; otherwise `invalid`. It changes no entity; it
 only derives a `git.pushed` event, linked to a task when exactly one task has that `branch`.
+
+Task and label rules (R2):
+
+- `priority` is a `TaskPriority` (defaults to `none`); `dueDate` is `YYYY-MM-DD`, and `""`
+  in `task.update` clears it. Anything else is `invalid`. Neither derives an event.
+- Label names are trimmed, 1-40 characters and unique per project ignoring case; a new
+  label without `color` takes the next `LabelColor` by how many labels the project has.
+  A taken name, a bad color or an `entityId` already in use is `invalid`.
+- `label.update` and `label.delete` need a project admin (`forbidden` otherwise).
+  `label.delete` removes the label from every task.
+- `task.label.add` needs a label of this project the task does not have yet, and
+  `task.label.remove` one it has (`invalid` otherwise); `task.create` `labelIds` follow the
+  same rule.
 
 Thread membership rules (fase 5):
 

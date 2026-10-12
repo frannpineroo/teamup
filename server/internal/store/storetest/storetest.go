@@ -802,6 +802,24 @@ func testLabels(t *testing.T, s store.Store) {
 	}
 
 	must(t, s.Apply(ctx, "w2", func(ctx context.Context, tx store.Tx) error {
+		// The store pins labels to its own workspace and refuses another workspace's label.
+		if err := tx.PutLabel(ctx, &domain.Label{ID: "l3", WorkspaceID: "w1", Name: "Mine", Color: domain.LabelRed, CreatedBy: "u1", CreatedAt: n}); err != nil {
+			return err
+		}
+		if l, err := tx.GetLabel(ctx, "l3"); err != nil || l.WorkspaceID != "w2" {
+			t.Fatalf("label written from w2 = %+v, %v", l, err)
+		}
+		seq, err := tx.NextTaskSeq(ctx)
+		if err != nil {
+			return err
+		}
+		if err := tx.PutTask(ctx, &domain.Task{ID: "tw2", WorkspaceID: "w2", Seq: seq, Title: "Other", Status: domain.TaskBacklog,
+			CreatedBy: "u1", CreatedAt: n, UpdatedAt: n}); err != nil {
+			return err
+		}
+		if err := tx.PutTaskLabel(ctx, &domain.TaskLabel{TaskID: "tw2", LabelID: "l1", CreatedAt: n}); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("w2 task took w1's label: %v", err)
+		}
 		if _, err := tx.GetLabel(ctx, "l1"); !errors.Is(err, store.ErrNotFound) {
 			t.Fatalf("w2 sees w1's label: %v", err)
 		}
