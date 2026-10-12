@@ -146,12 +146,32 @@ Anotados al diseñar el rediseño de vistas (2026-10-01, referencias en `ejemplo
 (`docs/superpowers/specs/2026-10-01-rediseno-r1-design.md`; también arregló el `+` del panel
 de terminal, que no abría el menú); lo demás queda para fases siguientes:
 
-- [ ] **R2 · Tasks:** el panel del sidebar muestra las tareas como árbol (estilo
-      `explorer-sidebar.jpg`); al elegir una se abre la vista de Tasks a pantalla completa con
-      todas las tareas para navegar. Encabezado grande con tabs List / Board (sin Timeline ni
-      Files), filtros Status y Sort, board kanban por estado con drag & drop para cambiar el
-      estado, tarjetas como `tasks.jpg`. Agregar prioridad, etiquetas y fecha límite a las
-      tareas (`shared/entities.md`, migración, store, ops) y mostrarlas en las tarjetas.
+- [ ] **R2 · Tasks:** revisado después del shell único (2026-10-11). Ya está hecho: el
+      sidebar de Tasks (`TaskList`) agrupa las tareas por estado con conteo, y click abre
+      `TaskDetail` en el centro con la tarea marcada; ⌘K → Create task (`CreateTaskDialog`)
+      crea con descripción, estado, asignados y checklist; Activity ya no existe. Falta:
+      - **Sidebar como árbol** (estilo `explorer-sidebar.jpg`, mismo lenguaje visual que
+        `FileTree`): grupos por estado desplegables con guías de indentación, `#seq` +
+        título, a la derecha prioridad o progreso del checklist, `+` en el grupo para crear
+        con ese estado.
+      - **Centro sin tarea abierta:** encabezado grande "Tasks" con tabs List / Board (sin
+        Overview, Timeline ni Files), Search de tareas, filtro Status y Sort (actualizado,
+        prioridad, fecha límite, número). Reemplaza los tabs de filtro y el botón "New task"
+        de hoy; la vista elegida se recuerda en este equipo.
+      - **Board:** columnas Backlog / In progress / Review / Completed con conteo y `+` (abre
+        `CreateTaskDialog` con ese estado); drag & drop entre columnas emite `task.update`
+        `status` (op existente). Tarjetas como `tasks.jpg`: prioridad, etiquetas, título,
+        descripción recortada, asignados, fecha límite y checklist hecho/total. Sin contador
+        de comentarios ni adjuntos (no existen).
+      - **List:** filas `TaskRow` con las mismas piezas en una línea.
+      - **Prioridad, etiquetas y fecha límite** (única parte que toca `shared/`):
+        `shared/entities.md`, migración nueva, `memstore` + `pgstore` + `storetest`,
+        `task.create` / `task.update` en `shared/api.md`, snapshot SQLite del desktop,
+        `domain/apply.ts` y eventos. Editables en `TaskDetail` y en `CreateTaskDialog`.
+      - **Etiquetas (decidido 2026-10-11):** catálogo por proyecto (`labels`: nombre y
+        color; `task_labels`), con ops para crear, renombrar, recolorear y borrar etiquetas
+        y para ponerlas y sacarlas de una tarea. Escribir una etiqueta nueva en la tarea la
+        crea en el catálogo en el momento; se administran en Settings → proyecto.
 - [x] **R3 · Project y explorer:** hecho por el shell único
       (`docs/superpowers/specs/2026-10-11-shell-unico-design.md`): panel derecho con Files
       (explorer con guías y M/A/D) y Git (branch, Pull/Push, Changes, PRs); Project ya no
