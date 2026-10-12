@@ -113,8 +113,9 @@ Clone), como hoy en Project. Relink lo vuelve a mostrar con Cancel.
 - Arriba: Refresh y Relink folder.
 - `FileTree`: el árbol del repo (`git.tree`), virtualizado como hoy. Carpetas desplegables
   (cerradas por defecto salvo la raíz), guías de indentación por nivel y, a la derecha de
-  cada archivo, la letra de estado de git: `M` modificado, `A` agregado, `D` borrado, `U` sin
-  trackear, cada una con su color de token. Una carpeta con cambios adentro muestra un punto.
+  cada archivo, la letra de estado de git: `M` modificado, `A` agregado (incluye los sin
+  trackear, que `GitChange` ya reporta como `added`), `D` borrado, cada una con su color de
+  token. Una carpeta con cambios adentro muestra un punto.
 - Los archivos borrados en la copia de trabajo aparecen en el árbol, tachados, con `D` (hoy
   van en una lista "Deleted" aparte).
 - Click en un archivo lo abre en el centro.
