@@ -212,6 +212,9 @@ type PullRequest struct {
 	State       PrState   `json:"state"`
 	AuthorID    string    `json:"authorId"`
 	TaskID      *string   `json:"taskId"`
+	Branch      string    `json:"branch"`
+	Base        string    `json:"base"`
+	HeadSha     string    `json:"headSha"`
 	CreatedAt   time.Time `json:"createdAt"`
 	UpdatedAt   time.Time `json:"updatedAt"`
 }
@@ -261,14 +264,24 @@ type ThreadRead struct {
 	LastReadAt time.Time `json:"lastReadAt"`
 }
 
+// MessageAnchor pins a message to one line of a pull request's diff. Side "new" counts
+// lines of the head version, "old" of the merge base.
+type MessageAnchor struct {
+	FilePath  string `json:"filePath"`
+	Line      int    `json:"line"`
+	Side      string `json:"side"`
+	CommitSha string `json:"commitSha"`
+}
+
 type Message struct {
-	ID         string     `json:"id"`
-	ThreadID   string     `json:"threadId"`
-	AuthorID   string     `json:"authorId"`
-	AuthorKind ActorKind  `json:"authorKind"`
-	Body       string     `json:"body"`
-	CreatedAt  time.Time  `json:"createdAt"`
-	EditedAt   *time.Time `json:"editedAt"`
+	ID         string         `json:"id"`
+	ThreadID   string         `json:"threadId"`
+	AuthorID   string         `json:"authorId"`
+	AuthorKind ActorKind      `json:"authorKind"`
+	Body       string         `json:"body"`
+	Anchor     *MessageAnchor `json:"anchor"`
+	CreatedAt  time.Time      `json:"createdAt"`
+	EditedAt   *time.Time     `json:"editedAt"`
 }
 
 // Event is the human-readable narration feed. Events are derived by the server from ops;
@@ -289,7 +302,8 @@ type Event struct {
 type ReviewDecision struct {
 	ID          string             `json:"id"`
 	WorkspaceID string             `json:"workspaceId"`
-	FilePath    string             `json:"filePath"`
+	PrID        *string            `json:"prId"`
+	FilePath    *string            `json:"filePath"`
 	CommitSha   string             `json:"commitSha"`
 	Decision    ReviewDecisionKind `json:"decision"`
 	ActorID     string             `json:"actorId"`

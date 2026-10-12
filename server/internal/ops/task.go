@@ -347,7 +347,7 @@ func applyReviewDecide(ctx context.Context, tx store.Tx, op *domain.Op, now time
 	return tx.PutReviewDecision(ctx, &domain.ReviewDecision{
 		ID:          op.EntityID,
 		WorkspaceID: ws.ID,
-		FilePath:    p.FilePath,
+		FilePath:    domain.Ptr(p.FilePath),
 		CommitSha:   p.CommitSha,
 		Decision:    p.Decision,
 		ActorID:     op.ActorID,

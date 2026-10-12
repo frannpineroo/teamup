@@ -34,6 +34,9 @@ type pgTx struct {
 
 	taskSeq       int
 	taskSeqLoaded bool
+
+	prNumber       int
+	prNumberLoaded bool
 }
 
 var _ store.Tx = (*pgTx)(nil)
@@ -577,11 +580,16 @@ func (t *pgTx) PutThreadRead(ctx context.Context, r *domain.ThreadRead) error {
 
 // --- messages ----------------------------------------------------------------------------
 
-const messageCols = `id, thread_id, author_id, author_kind, body, created_at, edited_at`
+const messageCols = `id, thread_id, author_id, author_kind, body, created_at, edited_at, anchor_file, anchor_line, anchor_side, anchor_sha`
 
 func scanMessage(r scanner) (*domain.Message, error) {
 	var m domain.Message
-	err := r.Scan(&m.ID, &m.ThreadID, &m.AuthorID, &m.AuthorKind, &m.Body, &m.CreatedAt, &m.EditedAt)
+	var file, side, sha *string
+	var line *int
+	err := r.Scan(&m.ID, &m.ThreadID, &m.AuthorID, &m.AuthorKind, &m.Body, &m.CreatedAt, &m.EditedAt, &file, &line, &side, &sha)
+	if err == nil && file != nil && line != nil && side != nil && sha != nil {
+		m.Anchor = &domain.MessageAnchor{FilePath: *file, Line: *line, Side: *side, CommitSha: *sha}
+	}
 	return &m, err
 }
 
@@ -598,11 +606,16 @@ func (t *pgTx) PutMessage(ctx context.Context, m *domain.Message) error {
 	if err := t.requireThread(ctx, m.ThreadID); err != nil {
 		return err
 	}
+	var file, side, sha *string
+	var line *int
+	if a := m.Anchor; a != nil {
+		file, line, side, sha = &a.FilePath, &a.Line, &a.Side, &a.CommitSha
+	}
 	return t.exec(ctx, "put message %q", m.ID, `insert into messages (`+messageCols+`)
-		values ($1, $2, $3, $4, $5, $6, $7)
+		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 		on conflict (id) do update set body = excluded.body, edited_at = excluded.edited_at
 		where messages.thread_id = excluded.thread_id`,
-		m.ID, m.ThreadID, m.AuthorID, m.AuthorKind, m.Body, m.CreatedAt, m.EditedAt)
+		m.ID, m.ThreadID, m.AuthorID, m.AuthorKind, m.Body, m.CreatedAt, m.EditedAt, file, line, side, sha)
 }
 
 // --- review decisions ----------------------------------------------------------------------
@@ -610,11 +623,11 @@ func (t *pgTx) PutMessage(ctx context.Context, m *domain.Message) error {
 func (t *pgTx) PutReviewDecision(ctx context.Context, d *domain.ReviewDecision) error {
 	d.WorkspaceID = t.workspaceID
 	return t.exec(ctx, "put review decision %q", d.ID, `insert into review_decisions
-			(id, workspace_id, file_path, commit_sha, decision, actor_id, note, created_at)
-		values ($1, $2, $3, $4, $5, $6, $7, $8)
+			(id, workspace_id, pr_id, file_path, commit_sha, decision, actor_id, note, created_at)
+		values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		on conflict (id) do update set decision = excluded.decision, note = excluded.note
 		where review_decisions.workspace_id = excluded.workspace_id`,
-		d.ID, d.WorkspaceID, d.FilePath, d.CommitSha, d.Decision, d.ActorID, d.Note, d.CreatedAt)
+		d.ID, d.WorkspaceID, d.PrID, d.FilePath, d.CommitSha, d.Decision, d.ActorID, d.Note, d.CreatedAt)
 }
 
 // --- agent runs -----------------------------------------------------------------------------
@@ -645,18 +658,61 @@ func (t *pgTx) PutAgentRun(ctx context.Context, r *domain.AgentRun) error {
 		r.StartedAt, r.FinishedAt, r.CreatedAt, r.UpdatedAt)
 }
 
-// --- derived summaries -------------------------------------------------------------------------
+// --- pull requests -------------------------------------------------------------------------
+
+const prCols = `id, workspace_id, number, title, state, author_id, task_id, branch, base, head_sha, created_at, updated_at`
+
+func scanPullRequest(r scanner) (*domain.PullRequest, error) {
+	var pr domain.PullRequest
+	err := r.Scan(&pr.ID, &pr.WorkspaceID, &pr.Number, &pr.Title, &pr.State, &pr.AuthorID, &pr.TaskID,
+		&pr.Branch, &pr.Base, &pr.HeadSha, &pr.CreatedAt, &pr.UpdatedAt)
+	return &pr, err
+}
+
+func (t *pgTx) GetPullRequest(ctx context.Context, id string) (*domain.PullRequest, error) {
+	pr, err := scanPullRequest(t.tx.QueryRow(ctx, `select `+prCols+` from pull_requests where id = $1 and workspace_id = $2`, id, t.workspaceID))
+	if err != nil {
+		return nil, wrap(err, "pull request %q", id)
+	}
+	return pr, nil
+}
+
+func (t *pgTx) PullRequestsByTask(ctx context.Context, taskID string) ([]domain.PullRequest, error) {
+	return t.listPullRequests(ctx, `where workspace_id = $1 and task_id = $2 order by number desc`, taskID)
+}
+
+func (t *pgTx) OpenPullRequestsByBranch(ctx context.Context, branch string) ([]domain.PullRequest, error) {
+	return t.listPullRequests(ctx, `where workspace_id = $1 and branch = $2 and state in ('open', 'draft') order by number`, branch)
+}
+
+func (t *pgTx) listPullRequests(ctx context.Context, where, arg string) ([]domain.PullRequest, error) {
+	out, err := list(ctx, t.tx, scanPullRequest, `select `+prCols+` from pull_requests `+where, t.workspaceID, arg)
+	return out, wrap(err, "list pull requests")
+}
+
+func (t *pgTx) NextPullRequestNumber(ctx context.Context) (int, error) {
+	if !t.prNumberLoaded {
+		if err := t.tx.QueryRow(ctx, `select coalesce(max(number), 0) from pull_requests where workspace_id = $1`, t.workspaceID).Scan(&t.prNumber); err != nil {
+			return 0, wrap(err, "next pull request number")
+		}
+		t.prNumberLoaded = true
+	}
+	t.prNumber++
+	return t.prNumber, nil
+}
 
 func (t *pgTx) PutPullRequest(ctx context.Context, pr *domain.PullRequest) error {
 	pr.WorkspaceID = t.workspaceID
-	return t.exec(ctx, "put pull request %q", pr.ID, `insert into pull_requests
-			(id, workspace_id, number, title, state, author_id, task_id, created_at, updated_at)
-		values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+	return t.exec(ctx, "put pull request %q", pr.ID, `insert into pull_requests (`+prCols+`)
+		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 		on conflict (id) do update set number = excluded.number, title = excluded.title, state = excluded.state,
-			author_id = excluded.author_id, task_id = excluded.task_id, updated_at = excluded.updated_at
+			author_id = excluded.author_id, task_id = excluded.task_id, branch = excluded.branch, base = excluded.base,
+			head_sha = excluded.head_sha, updated_at = excluded.updated_at
 		where pull_requests.workspace_id = excluded.workspace_id`,
-		pr.ID, pr.WorkspaceID, pr.Number, pr.Title, pr.State, pr.AuthorID, pr.TaskID, pr.CreatedAt, pr.UpdatedAt)
+		pr.ID, pr.WorkspaceID, pr.Number, pr.Title, pr.State, pr.AuthorID, pr.TaskID, pr.Branch, pr.Base, pr.HeadSha, pr.CreatedAt, pr.UpdatedAt)
 }
+
+// --- derived summaries -------------------------------------------------------------------------
 
 func (t *pgTx) PutTaskChange(ctx context.Context, c *domain.TaskChange) error {
 	if err := t.requireTask(ctx, c.TaskID); err != nil {

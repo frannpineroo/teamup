@@ -42,10 +42,11 @@ type workspaceData struct {
 	reviewDecisions map[string]*domain.ReviewDecision
 	agentRuns       map[string]*domain.AgentRun
 
-	oplog   []domain.Op
-	opsByID map[string]int // op id -> index into oplog
-	seq     int64
-	taskSeq int
+	oplog    []domain.Op
+	opsByID  map[string]int // op id -> index into oplog
+	seq      int64
+	taskSeq  int
+	prNumber int
 }
 
 func newWorkspaceData() *workspaceData {

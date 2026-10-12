@@ -144,10 +144,7 @@ func (s *Store) fillSnapshot(ctx context.Context, tx pgx.Tx, snap *domain.Snapsh
 		return
 	})
 	step("pull requests", func() (e error) {
-		snap.PullRequests, e = list(ctx, tx, func(r scanner) (*domain.PullRequest, error) {
-			var pr domain.PullRequest
-			return &pr, r.Scan(&pr.ID, &pr.WorkspaceID, &pr.Number, &pr.Title, &pr.State, &pr.AuthorID, &pr.TaskID, &pr.CreatedAt, &pr.UpdatedAt)
-		}, `select id, workspace_id, number, title, state, author_id, task_id, created_at, updated_at
+		snap.PullRequests, e = list(ctx, tx, scanPullRequest, `select `+prCols+`
 			from pull_requests where workspace_id = $1 order by number`, wsID)
 		return
 	})
@@ -237,8 +234,8 @@ func (s *Store) fillSnapshot(ctx context.Context, tx pgx.Tx, snap *domain.Snapsh
 	step("review decisions", func() (e error) {
 		snap.ReviewDecisions, e = list(ctx, tx, func(r scanner) (*domain.ReviewDecision, error) {
 			var d domain.ReviewDecision
-			return &d, r.Scan(&d.ID, &d.WorkspaceID, &d.FilePath, &d.CommitSha, &d.Decision, &d.ActorID, &d.Note, &d.CreatedAt)
-		}, `select id, workspace_id, file_path, commit_sha, decision, actor_id, note, created_at
+			return &d, r.Scan(&d.ID, &d.WorkspaceID, &d.PrID, &d.FilePath, &d.CommitSha, &d.Decision, &d.ActorID, &d.Note, &d.CreatedAt)
+		}, `select id, workspace_id, pr_id, file_path, commit_sha, decision, actor_id, note, created_at
 			from review_decisions where workspace_id = $1 order by id`, wsID)
 		return
 	})

@@ -240,10 +240,20 @@ type Tx interface {
 	// --- review decisions ---
 	PutReviewDecision(ctx context.Context, d *domain.ReviewDecision) error
 
+	// --- pull requests ---
+	GetPullRequest(ctx context.Context, id string) (*domain.PullRequest, error)
+	// PullRequestsByTask returns the task's pull requests, highest number first.
+	PullRequestsByTask(ctx context.Context, taskID string) ([]domain.PullRequest, error)
+	// OpenPullRequestsByBranch returns this workspace's open or draft pull requests on branch.
+	OpenPullRequestsByBranch(ctx context.Context, branch string) ([]domain.PullRequest, error)
+	// NextPullRequestNumber is the workspace's highest number + 1, counting the ones this
+	// transaction already handed out.
+	NextPullRequestNumber(ctx context.Context) (int, error)
+	PutPullRequest(ctx context.Context, pr *domain.PullRequest) error
+
 	// --- derived summaries ---
 	// These are not written by the op vocabulary: a future git indexer and the seeder
 	// own them. They live on Tx so the seeder stays storage-agnostic.
-	PutPullRequest(ctx context.Context, pr *domain.PullRequest) error
 	PutTaskChange(ctx context.Context, c *domain.TaskChange) error
 	PutTaskTest(ctx context.Context, t *domain.TaskTest) error
 

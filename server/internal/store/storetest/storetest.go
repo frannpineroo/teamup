@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -33,6 +34,7 @@ func Run(t *testing.T, open Opener) {
 	t.Run("labels", func(t *testing.T) { testLabels(t, open(t)) })
 	t.Run("snapshot visibility", func(t *testing.T) { testSnapshotVisibility(t, open(t)) })
 	t.Run("seed", func(t *testing.T) { testSeed(t, open(t)) })
+	t.Run("pull requests", func(t *testing.T) { testPullRequests(t, open(t)) })
 }
 
 var ctx = context.Background()
@@ -825,6 +827,103 @@ func testLabels(t *testing.T, s store.Store) {
 		}
 		if _, err := tx.LabelByName(ctx, "Backend"); !errors.Is(err, store.ErrNotFound) {
 			t.Fatalf("w2 finds w1's label by name: %v", err)
+		}
+		return nil
+	}))
+}
+
+func testPullRequests(t *testing.T, s store.Store) {
+	mkUser(t, s, "u1")
+	mkOrg(t, s, "o1", domain.LicenseStandard)
+	mkWorkspace(t, s, "w1", "o1")
+	mkWorkspace(t, s, "w2", "o1")
+	n := now()
+	sha := strings.Repeat("a", 40)
+	must(t, s.Apply(ctx, "w1", func(ctx context.Context, tx store.Tx) error {
+		for _, id := range []string{"t1", "t2"} {
+			seq, err := tx.NextTaskSeq(ctx)
+			if err != nil {
+				return err
+			}
+			if err := tx.PutTask(ctx, &domain.Task{ID: id, WorkspaceID: "w1", Seq: seq, Title: id, Status: domain.TaskBacklog, CreatedBy: "u1", CreatedAt: n, UpdatedAt: n}); err != nil {
+				return err
+			}
+		}
+		for i, pr := range []struct {
+			id, task, branch string
+			state            domain.PrState
+		}{{"pr1", "t1", "feat/a", domain.PrClosed}, {"pr2", "t1", "feat/a", domain.PrOpen}, {"pr3", "t2", "feat/b", domain.PrMerged}} {
+			num, err := tx.NextPullRequestNumber(ctx)
+			if err != nil {
+				return err
+			}
+			if num != i+1 {
+				t.Fatalf("number = %d, want %d", num, i+1)
+			}
+			if err := tx.PutPullRequest(ctx, &domain.PullRequest{ID: pr.id, WorkspaceID: "w1", Number: num, Title: pr.id, State: pr.state,
+				AuthorID: "u1", TaskID: domain.Ptr(pr.task), Branch: pr.branch, Base: "main", HeadSha: sha, CreatedAt: n, UpdatedAt: n}); err != nil {
+				return err
+			}
+		}
+		got, err := tx.GetPullRequest(ctx, "pr2")
+		if err != nil || got.Branch != "feat/a" || got.Base != "main" || got.HeadSha != sha || got.Number != 2 {
+			t.Fatalf("get = %+v, %v", got, err)
+		}
+		byTask, _ := tx.PullRequestsByTask(ctx, "t1")
+		if len(byTask) != 2 || byTask[0].ID != "pr2" || byTask[1].ID != "pr1" {
+			t.Fatalf("by task = %+v", byTask)
+		}
+		openA, _ := tx.OpenPullRequestsByBranch(ctx, "feat/a")
+		openB, _ := tx.OpenPullRequestsByBranch(ctx, "feat/b")
+		if len(openA) != 1 || openA[0].ID != "pr2" || len(openB) != 0 {
+			t.Fatalf("open by branch = %+v / %+v", openA, openB)
+		}
+		got.HeadSha = strings.Repeat("b", 40)
+		got.State = domain.PrDraft
+		if err := tx.PutPullRequest(ctx, got); err != nil {
+			return err
+		}
+		if again, _ := tx.GetPullRequest(ctx, "pr2"); again.HeadSha != got.HeadSha || again.State != domain.PrDraft {
+			t.Fatalf("update = %+v", again)
+		}
+		if err := tx.PutReviewDecision(ctx, &domain.ReviewDecision{ID: "rd1", WorkspaceID: "w1", PrID: domain.Ptr("pr2"), CommitSha: sha,
+			Decision: domain.ReviewRejected, ActorID: "u1", Note: domain.Ptr("fix it"), CreatedAt: n}); err != nil {
+			return err
+		}
+		th := &domain.Thread{ID: "thread-task-t1", WorkspaceID: "w1", Kind: domain.ThreadTask, SubjectID: domain.Ptr("t1"), Visibility: domain.VisibilityTeam, CreatedBy: "u1", CreatedAt: n, UpdatedAt: n}
+		if err := tx.PutThread(ctx, th); err != nil {
+			return err
+		}
+		anchor := &domain.MessageAnchor{FilePath: "src/a.go", Line: 12, Side: "new", CommitSha: sha}
+		if err := tx.PutMessage(ctx, &domain.Message{ID: "m1", ThreadID: th.ID, AuthorID: "u1", AuthorKind: domain.ActorUser, Body: "why?", Anchor: anchor, CreatedAt: n}); err != nil {
+			return err
+		}
+		if err := tx.PutMessage(ctx, &domain.Message{ID: "m2", ThreadID: th.ID, AuthorID: "u1", AuthorKind: domain.ActorUser, Body: "plain", CreatedAt: n}); err != nil {
+			return err
+		}
+		m1, err := tx.GetMessage(ctx, "m1")
+		if err != nil || m1.Anchor == nil || *m1.Anchor != *anchor {
+			t.Fatalf("anchored = %+v, %v", m1, err)
+		}
+		if m2, _ := tx.GetMessage(ctx, "m2"); m2.Anchor != nil {
+			t.Fatalf("plain message has an anchor: %+v", m2.Anchor)
+		}
+		return nil
+	}))
+	snap, err := s.Snapshot(ctx, "w1", "u1")
+	must(t, err)
+	if len(snap.PullRequests) != 3 || snap.PullRequests[1].Branch != "feat/a" {
+		t.Fatalf("snapshot prs = %+v", snap.PullRequests)
+	}
+	if len(snap.ReviewDecisions) != 1 || snap.ReviewDecisions[0].PrID == nil || *snap.ReviewDecisions[0].PrID != "pr2" || snap.ReviewDecisions[0].FilePath != nil {
+		t.Fatalf("snapshot decisions = %+v", snap.ReviewDecisions)
+	}
+	must(t, s.Apply(ctx, "w2", func(ctx context.Context, tx store.Tx) error {
+		if _, err := tx.GetPullRequest(ctx, "pr2"); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("w2 sees w1's pull request: %v", err)
+		}
+		if n, _ := tx.NextPullRequestNumber(ctx); n != 1 {
+			t.Fatalf("w2 number = %d", n)
 		}
 		return nil
 	}))

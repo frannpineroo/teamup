@@ -212,9 +212,10 @@ const (
 	PrOpen   PrState = "open"
 	PrDraft  PrState = "draft"
 	PrMerged PrState = "merged"
+	PrClosed PrState = "closed"
 )
 
-func (s PrState) Valid() bool { return s == PrOpen || s == PrDraft || s == PrMerged }
+func (s PrState) Valid() bool { return s == PrOpen || s == PrDraft || s == PrMerged || s == PrClosed }
 
 type AgentRunStatus string
 

@@ -36,7 +36,7 @@ JSON field names are `camelCase` on the wire and `snake_case` in SQL.
 | `ThreadRole` | `owner`, `watcher` |
 | `ContextKind` | `file`, `mcp` |
 | `ReviewDecisionKind` | `accepted`, `rejected` |
-| `PrState` | `open`, `draft`, `merged` |
+| `PrState` | `open`, `draft`, `merged`, `closed` |
 | `AgentRunStatus` | `queued`, `running`, `paused`, `succeeded`, `failed`, `cancelled` |
 
 ## Identity and tenancy
@@ -337,8 +337,14 @@ Derived, cached summaries surfaced in task detail. Both keyed by `task_id` with
 | `state` | text not null | `PrState` |
 | `author_id` | text not null | |
 | `task_id` | text fk -> tasks.id null | `on delete set null` |
+| `branch` | text not null | head branch of the PR |
+| `base` | text not null | branch the PR merges into |
+| `head_sha` | text not null | last known commit of `branch` on origin; `git.push` moves it |
+| `created_at` | timestamptz not null | |
+| `updated_at` | timestamptz not null | |
 
-Constraints: `unique (workspace_id, number)`.
+Constraints: `unique (workspace_id, number)`; one `open`/`draft` PR per task: partial unique
+index `(task_id) where state in ('open','draft')`.
 
 ## Threads and messages
 
@@ -405,6 +411,13 @@ chats.
 | `body` | text not null | |
 | `created_at` | timestamptz not null | |
 | `edited_at` | timestamptz null | |
+| `anchor_file` | text null | |
+| `anchor_line` | integer null | |
+| `anchor_side` | text null | `old` or `new` |
+| `anchor_sha` | text null | |
+
+The four `anchor_*` columns are all set or all null (check constraint). On the wire:
+`anchor?: { filePath, line, side, commitSha }`.
 
 `index (thread_id, created_at)`.
 
@@ -445,19 +458,21 @@ human-readable narration, ops are machine reconciliation.
 
 ## Review decisions
 
-Replaces the prototype's `accept-file`, which only cleared `file.diff` in memory.
+A reviewer's decision on a pull request, pinned to the commit reviewed. The latest decision
+of each reviewer counts.
 
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | text pk | |
 | `workspace_id` | text fk | cascade |
-| `file_path` | text not null | |
+| `pr_id` | text fk -> pull_requests.id null | cascade; new rows always carry it |
+| `file_path` | text null | only rows from before phase 12 |
 | `commit_sha` | text not null | pins the decision to a revision |
 | `decision` | text not null | `ReviewDecisionKind` |
 | `actor_id` | text not null | |
 | `note` | text null | |
 
-`index (workspace_id, file_path)`.
+`index (workspace_id, file_path)`, `index (pr_id, actor_id, created_at desc)`.
 
 ## Sync oplog
 

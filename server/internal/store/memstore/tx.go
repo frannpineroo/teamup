@@ -55,6 +55,7 @@ func (d *workspaceData) copy() *workspaceData {
 		opsByID:         make(map[string]int, len(d.opsByID)),
 		seq:             d.seq,
 		taskSeq:         d.taskSeq,
+		prNumber:        d.prNumber,
 	}
 	for k, v := range d.opsByID {
 		c.opsByID[k] = v
@@ -538,12 +539,52 @@ func (t *memTx) PutAgentRun(_ context.Context, r *domain.AgentRun) error {
 	return nil
 }
 
-// --- derived summaries -------------------------------------------------------------------------
+// --- pull requests -----------------------------------------------------------------------
+
+func (t *memTx) GetPullRequest(_ context.Context, id string) (*domain.PullRequest, error) {
+	pr, ok := t.d.pullRequests[id]
+	if !ok {
+		return nil, fmt.Errorf("pull request %q: %w", id, store.ErrNotFound)
+	}
+	return clone(pr), nil
+}
+
+func (t *memTx) PullRequestsByTask(_ context.Context, taskID string) ([]domain.PullRequest, error) {
+	out := []domain.PullRequest{}
+	for _, pr := range t.d.pullRequests {
+		if pr.TaskID != nil && *pr.TaskID == taskID {
+			out = append(out, *clone(pr))
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Number > out[j].Number })
+	return out, nil
+}
+
+func (t *memTx) OpenPullRequestsByBranch(_ context.Context, branch string) ([]domain.PullRequest, error) {
+	out := []domain.PullRequest{}
+	for _, pr := range t.d.pullRequests {
+		if pr.Branch == branch && (pr.State == domain.PrOpen || pr.State == domain.PrDraft) {
+			out = append(out, *clone(pr))
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Number < out[j].Number })
+	return out, nil
+}
+
+func (t *memTx) NextPullRequestNumber(_ context.Context) (int, error) {
+	t.d.prNumber++
+	return t.d.prNumber, nil
+}
 
 func (t *memTx) PutPullRequest(_ context.Context, pr *domain.PullRequest) error {
 	t.d.pullRequests[pr.ID] = clone(pr)
+	if pr.Number > t.d.prNumber {
+		t.d.prNumber = pr.Number
+	}
 	return nil
 }
+
+// --- derived summaries -------------------------------------------------------------------------
 
 func (t *memTx) PutTaskChange(_ context.Context, c *domain.TaskChange) error {
 	t.d.taskChanges[c.ID] = clone(c)
