@@ -1024,14 +1024,11 @@ Correr → PASS.
     const general = { ...thread(GENERAL, 'project'), title: 'General', visibility: 'team' as const }
     const ctx = await bootWorkspace({ users: [user('user-1', 'Ana'), user('user-2', 'Beto')], threads: [general] }, team)
     await act(async () => ctx.store.openChannel(GENERAL))
-    expect(screen.getByRole('banner', { name: 'General' }).textContent).toContain('# General· 2 members')
+    expect(screen.getByRole('banner', { name: 'General' }).textContent).toContain('# General · 2 members')
   })
 ```
 
-(importar `thread`, `task`, `fireEvent` y `within` donde falten. El texto exacto depende de
-los espacios entre `<b>` y `<span>`: si `textContent` da `# General· 2 members`, el test
-queda así; si el implementador agrega un espacio explícito, ajustar el test al render real
-y mantener el formato visible "# General · 2 members".)
+(importar `thread`, `task`, `fireEvent` y `within` donde falten.)
 
   - `Channels.test.tsx`: "lists General above People and opens it" ya no busca el heading
     `level: 1` ni "2 people": pasa a `screen.getByRole('banner', { name: 'General' })` con
@@ -1066,7 +1063,7 @@ export function TeamHeader(props: Props) {
     const n = channel.participantIds.length
     return (
       <header className="team-head" aria-label={channel.title}>
-        <b># {channel.title}</b>
+        <b># {channel.title}</b>{' '}
         <span className="mute">· {n === 1 ? '1 member' : `${n} members`}</span>
         {onMembers && (
           <button className="btn" type="button" onClick={onMembers}>
