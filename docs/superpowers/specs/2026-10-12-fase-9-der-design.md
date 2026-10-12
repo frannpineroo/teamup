@@ -101,7 +101,10 @@ func (s *Schema) ApplyPrisma(path, text string)
   [IF NOT EXISTS] def`, `DROP [COLUMN] [IF EXISTS] c`, `RENAME [COLUMN] a TO b`, `RENAME TO
   n`, `ALTER [COLUMN] c [SET DATA] TYPE t`, `ALTER [COLUMN] c SET NOT NULL` / `DROP NOT NULL`,
   `ADD [CONSTRAINT x] PRIMARY KEY (…)`, `ADD [CONSTRAINT x] FOREIGN KEY (…) REFERENCES r
-  (…)`. Otras acciones se ignoran sin advertencia.
+  (…)`, `DROP CONSTRAINT [IF EXISTS] x` (borra la FK con ese nombre; el nombre de la FK se
+  guarda al crearla pero no se envía al frontend). `DROP COLUMN` también borra las FKs que
+  usan esa columna, y `RENAME TO` actualiza las FKs de otras tablas que apuntaban a la tabla.
+  Otras acciones se ignoran sin advertencia.
 - `DROP TABLE [IF EXISTS] a, b [CASCADE]` borra las tablas y las FKs que apuntaban a ellas.
 - Cualquier otra sentencia se ignora sin advertencia.
 - Advertencia (archivo y línea de inicio de la sentencia): un `CREATE TABLE` o `ALTER TABLE`
