@@ -163,6 +163,13 @@ de terminal, que no abría el menú); lo demás queda para fases siguientes:
       cada usuario (fase propia).
 - [ ] **Branches en Desk:** `•••` por rama, borrar ramas y crear una rama desde la sección.
 - [ ] **Aviso cuando alguien se conecta** (Connected no notifica).
+- [ ] **Menores de la revisión final del R4:** `GitRecentBranches` con `limit` negativo hace
+      panic (el frontend siempre pasa 5); un tab en el nombre del autor corrompe `committedAt`
+      (poner `authorname` al final del formato); el `busy` de Branches no se comparte con el
+      panel Git y suma un `sync()` por foco; el error de checkout se oculta al colapsar
+      Branches o salir de Desk; `TeamHeader` usa `role="banner"` y Team no tiene heading;
+      quedan sin uso `memberCaption` y la acción `review-file`; `MESSAGE_ESTIMATE` sobreestima
+      las filas agrupadas; el "hoy" de Overview no cambia a medianoche sin otro cambio.
 - [ ] **Personalization, más adelante:** elegir colores de acento (el R1 usa gris, como
       opencode); idioma, notificaciones, abrir al iniciar el sistema y buscar actualizaciones
       (de `settings.jpg`).
