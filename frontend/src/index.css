@@ -1310,10 +1310,11 @@ button:focus-visible {
   margin: 12px 0 0;
 }
 
-/* The composer stays at the bottom while the conversation scrolls. */
-.direct-chat .composer {
+/* Typing line and composer stay at the bottom while the conversation scrolls. */
+.chat-foot {
   position: sticky;
   bottom: 0;
+  z-index: 2;
   background: var(--bg-1);
 }
 
@@ -1796,10 +1797,10 @@ button:focus-visible {
 }
 
 .new-messages {
-  position: sticky;
-  bottom: 8px;
-  display: block;
-  margin: 0 auto 8px;
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
 }
 
 /* Narrow windows (7.10). The main column is the dominant region: the context panel narrows

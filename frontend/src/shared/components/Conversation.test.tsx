@@ -148,3 +148,20 @@ describe('message groups', () => {
   })
 })
 
+
+describe('new messages while scrolled up', () => {
+  it('the jump button sits in the sticky footer with the composer, not under it', async () => {
+    const ctx = await bootWorkspace({ users, threads: [general] }, team)
+    await act(async () => ctx.store.openChannel(GENERAL))
+    const root = document.querySelector<HTMLElement>('[data-scroll-root]')!
+    Object.defineProperty(root, 'scrollHeight', { configurable: true, value: 2000 })
+    Object.defineProperty(root, 'clientHeight', { configurable: true, value: 400 })
+    root.scrollTop = 0
+    fireEvent.scroll(root)
+    await act(async () => ctx.client.handlers!.onOps([serverOp('message.create', 'm9', { threadId: GENERAL, body: 'new one' }, 9, 'user-2')]))
+    const jump = screen.getByRole('button', { name: 'New messages ↓' })
+    const foot = jump.closest('.chat-foot')
+    expect(foot).not.toBeNull()
+    expect(foot!.querySelector('form.composer')).not.toBeNull()
+  })
+})

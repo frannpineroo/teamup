@@ -99,19 +99,22 @@ export function Conversation({ threadIds, messages, draftKey, label, emptyText, 
         {messages.length === 0 && <div className="empty">{emptyText}</div>}
         <VirtualList count={messages.length} getKey={key} estimateSize={estimate} renderRow={render} />
       </div>
-      {pending && (
-        <button className="btn new-messages" type="button" onClick={jump}>
-          New messages ↓
-        </button>
-      )}
-      <TypingLine threadIds={threadIds} />
-      <Composer
-        draftKey={draftKey}
-        label={label}
-        send={send}
-        mentionCandidates={mentionCandidates}
-        typingThreadId={threadIds[0]}
-      />
+      {/* One sticky footer, so the jump button floats above the composer, not under it. */}
+      <div className="chat-foot">
+        {pending && (
+          <button className="btn new-messages" type="button" onClick={jump}>
+            New messages ↓
+          </button>
+        )}
+        <TypingLine threadIds={threadIds} />
+        <Composer
+          draftKey={draftKey}
+          label={label}
+          send={send}
+          mentionCandidates={mentionCandidates}
+          typingThreadId={threadIds[0]}
+        />
+      </div>
     </section>
   )
 }
