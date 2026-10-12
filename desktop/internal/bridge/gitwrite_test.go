@@ -116,6 +116,13 @@ func TestGitWriteFlowThroughTheBridge(t *testing.T) {
 	if err != nil || len(recent) == 0 || len(recent) > 5 || !slices.ContainsFunc(recent, func(r gitsvc.RecentBranch) bool { return r.Name == "main" && r.Current }) {
 		t.Fatalf("recent = %+v, %v", recent, err)
 	}
+	if err := os.WriteFile(filepath.Join(mine, "001.sql"), []byte("CREATE TABLE t (id int);"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sc, err := b.GitSchema("")
+	if err != nil || sc.Current == nil || len(sc.Current.Tables) != 1 || sc.Current.Tables[0].Name != "t" {
+		t.Fatalf("schema = %+v, %v", sc, err)
+	}
 }
 
 func TestGitWriteErrorCodes(t *testing.T) {

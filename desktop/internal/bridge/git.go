@@ -192,6 +192,13 @@ func (b *Bridge) GitRecentBranches(limit int) ([]gitsvc.RecentBranch, error) {
 	})
 }
 
+// GitSchema reads the database schema from the clone's migrations and schema.prisma.
+func (b *Bridge) GitSchema(stamp string) (*gitsvc.SchemaRead, error) {
+	return read(b, func(ctx context.Context, s *gitsvc.Service) (*gitsvc.SchemaRead, error) {
+		return s.Schema(ctx, stamp)
+	})
+}
+
 func (b *Bridge) GitFetch() error {
 	return writeGit(b, func(ctx context.Context, s *gitsvc.Service) error { return s.Fetch(ctx) })
 }
