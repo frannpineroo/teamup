@@ -8,6 +8,7 @@ const VIEWS: { id: Exclude<View, 'settings'>; label: string; icon: keyof typeof 
   { id: 'overview', label: 'Overview', icon: 'overview' },
   { id: 'tasks', label: 'Tasks', icon: 'tasks' },
   { id: 'team', label: 'Team', icon: 'team' },
+  { id: 'database', label: 'Database', icon: 'database' },
 ]
 
 /** The icon rail: views, then the right-panel toggle and Settings at the bottom. Clicking

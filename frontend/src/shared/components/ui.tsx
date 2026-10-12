@@ -86,6 +86,12 @@ export const icons = {
       <path d="M3.2 12.2c.4-2 1.8-3 2.8-3s2.4 1 2.8 3M9 9.4c1 0 2.2.7 2.7 2.4" />
     </svg>
   ),
+  database: (
+    <svg viewBox="0 0 16 16">
+      <ellipse cx="8" cy="4" rx="5" ry="2" />
+      <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2" />
+    </svg>
+  ),
   chat: (
     <svg viewBox="0 0 16 16">
       <path d="M3.2 3.6h9.6v7.2H7.4L4.2 13V10.8H3.2z" />

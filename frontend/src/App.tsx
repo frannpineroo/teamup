@@ -10,6 +10,7 @@ import { Sidebar } from './shared/components/Sidebar'
 import { useTerminal } from './store/terminal'
 import type { View } from './types'
 import { useDomain, useUi } from './store/workspace'
+import { Database } from './views/Database'
 import { Desk } from './views/Desk'
 import { FileView } from './views/FileView'
 import { Overview } from './views/Overview'
@@ -24,6 +25,7 @@ const MemoOverview = memo(Overview)
 const MemoRightPanel = memo(RightPanel)
 const MemoTasks = memo(Tasks)
 const MemoTeam = memo(Team)
+const MemoDatabase = memo(Database)
 const MemoSettings = memo(Settings)
 const MemoOverlays = memo(Overlays)
 const MemoRail = memo(Rail)
@@ -90,6 +92,7 @@ export default function App() {
               {view === 'overview' && <MemoOverview />}
               {view === 'tasks' && <MemoTasks />}
               {view === 'team' && <MemoTeam />}
+              {view === 'database' && <MemoDatabase />}
               {view === 'settings' && <MemoSettings />}
             </>
           )}

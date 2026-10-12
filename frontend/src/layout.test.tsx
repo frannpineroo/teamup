@@ -42,7 +42,7 @@ describe('shell (R1)', () => {
   it('rail: Desk, Overview, Tasks, Team, then Panel and Settings; marks the current view', async () => {
     await renderApp()
     const names = rail().getAllByRole('button').map((b) => b.getAttribute('aria-label'))
-    expect(names).toEqual(['Desk', 'Overview', 'Tasks', 'Team', 'Panel', 'Settings'])
+    expect(names).toEqual(['Desk', 'Overview', 'Tasks', 'Team', 'Database', 'Panel', 'Settings'])
     expect(rail().getByRole('button', { name: 'Desk' }).getAttribute('aria-current')).toBe('page')
     fireEvent.click(rail().getByRole('button', { name: 'Tasks' }))
     expect(rail().getByRole('button', { name: 'Tasks' }).getAttribute('aria-current')).toBe('page')

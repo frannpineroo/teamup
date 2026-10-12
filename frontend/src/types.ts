@@ -2,7 +2,7 @@ import type { LabelColor, TaskPriority } from './domain/types'
 
 export type { LabelColor, TaskPriority }
 
-export type View = 'terminal' | 'overview' | 'tasks' | 'team' | 'settings'
+export type View = 'terminal' | 'overview' | 'tasks' | 'team' | 'database' | 'settings'
 
 /** The sections of Settings: the app's first, then the open project's. */
 export type SettingsSection = 'account' | 'general' | 'labels' | 'members' | 'invitations' | 'danger'

@@ -2,6 +2,7 @@ import { useDomain } from '../../store/workspace'
 import { ConnectedList } from './ConnectedList'
 import { ProjectSwitcher } from './ProjectSwitcher'
 import { RecentBranches } from './RecentBranches'
+import { SchemaTableList } from './SchemaTableList'
 import { SettingsNav } from './SettingsNav'
 import { TaskList } from './TaskList'
 import { TeamList } from './TeamList'
@@ -34,6 +35,7 @@ export function Sidebar({ onCollapse }: { onCollapse(): void }) {
       )}
       {view === 'tasks' && <TaskList />}
       {view === 'team' && <TeamList />}
+      {view === 'database' && <SchemaTableList />}
       {view === 'settings' && <SettingsNav />}
     </aside>
   )

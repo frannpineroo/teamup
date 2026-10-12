@@ -2258,3 +2258,50 @@ button:focus-visible {
 .schema-svg.has-selection .schema-table:not(.on) {
   opacity: 0.55;
 }
+
+.database {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.schema-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.schema-zoom {
+  margin-left: auto;
+  display: flex;
+  gap: 4px;
+}
+
+.schema-warnings {
+  flex-basis: 100%;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  max-height: 160px;
+  overflow: auto;
+}
+
+.schema-area {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.schema-empty {
+  margin: 24px 32px;
+}
+
+.side-filter {
+  margin: 4px 6px 6px;
+  width: calc(100% - 12px);
+}
