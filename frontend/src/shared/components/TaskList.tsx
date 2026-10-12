@@ -17,7 +17,7 @@ const GROUPS: { status: TaskStatus; label: string }[] = [
 export function TaskList() {
   const { workspace, index, currentUserId, openTask } = useDomain()
   const { taskId, taskQuery, dispatch } = useUi()
-  const tasks = queryTasks(workspace.tasks, { ...taskQuery, status: 'all' }, { me: currentUserId, labelIds: new Set(index.labelsById.keys()) })
+  const tasks = queryTasks(workspace.tasks, { ...taskQuery, status: 'all' }, { me: currentUserId, labelIds: new Set(index.labelsById.keys()), memberIds: new Set(index.membersById.keys()) })
   return (
     <>
       {GROUPS.map((g) => {

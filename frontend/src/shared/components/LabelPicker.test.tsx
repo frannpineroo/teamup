@@ -44,4 +44,12 @@ describe('LabelPicker', () => {
     fireEvent.keyDown(search, { key: 'Enter' })
     expect(onAdd).toHaveBeenCalledWith('Backend')
   })
+
+  it('caps names at 40 characters, so it never offers a name the server rejects', async () => {
+    await picker()
+    const search = screen.getByLabelText('Search labels') as HTMLInputElement
+    expect(search.maxLength).toBe(40)
+    fireEvent.change(search, { target: { value: 'a'.repeat(41) } })
+    expect(screen.queryByRole('button', { name: /Create/ })).toBeNull()
+  })
 })

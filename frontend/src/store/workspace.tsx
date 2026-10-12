@@ -308,6 +308,10 @@ export function WorkspaceProvider({
   const [workspaceRole, setWorkspaceRole] = useState<OrgRole>('guest')
   const [membershipVersion, setMembershipVersion] = useState(0)
   const [entities, setEntities] = useState<Entities>(emptyEntities)
+  /** Labels this device created whose op has not come back yet: ops apply only on the echo,
+   * so without these a second use of a new name before then would create it again. A
+   * snapshot (load or resync) clears them. */
+  const pendingLabelsRef = useRef<Label[]>([])
   const [presence, setPresence] = useState<Record<Id, Presence>>({})
   const [currentUserId, setCurrentUserId] = useState<Id | null>(null)
   const [boot, setBoot] = useState<LoadState>({ status: 'loading' })
@@ -341,6 +345,7 @@ export function WorkspaceProvider({
     client.snapshot(workspaceId).then(
       (fresh) => {
         lastSeqRef.current = fresh.seq
+        pendingLabelsRef.current = []
         setEntities(fromSnapshot(fresh, viewer))
       },
       (err) => {
@@ -497,6 +502,7 @@ export function WorkspaceProvider({
         const dto = await client.snapshot(workspaceId)
         if (cancelledRef.current || gen !== bootGenRef.current) return
         lastSeqRef.current = dto.seq
+        pendingLabelsRef.current = []
         setEntities(fromSnapshot(dto, viewer))
 
         unsubscribeRef.current = client.subscribe(workspaceId, {
@@ -610,12 +616,15 @@ export function WorkspaceProvider({
   function resolveLabel(raw: string, pending: Label[]): { id: Id; ops: AnyOp[] } | null {
     const name = raw.trim()
     if (!name) return null
-    const known = [...entities.labelOrder.map((id) => entities.labels[id]), ...pending]
+    const sent = pendingLabelsRef.current.filter((l) => !entities.labels[l.id])
+    const known = [...entities.labelOrder.map((id) => entities.labels[id]), ...sent, ...pending]
     const found = known.find((l) => l.name.toLowerCase() === name.toLowerCase())
     if (found) return { id: found.id, ops: [] }
     const id = localId('label')
     const color = LABEL_COLORS[known.length % LABEL_COLORS.length]
-    pending.push({ id, workspaceId: entities.workspace.id, name, color, createdBy: currentUserId ?? '', createdAt: nowIso() })
+    const label: Label = { id, workspaceId: entities.workspace.id, name, color, createdBy: currentUserId ?? '', createdAt: nowIso() }
+    pending.push(label)
+    pendingLabelsRef.current = [...sent, label]
     return { id, ops: [makeOp(author(), 'label.create', id, { name, color })] }
   }
 

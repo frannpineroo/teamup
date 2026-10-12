@@ -372,7 +372,8 @@ func dueDate(raw string) (*string, error) {
 	if raw == "" {
 		return nil, nil
 	}
-	if _, err := time.Parse("2006-01-02", raw); err != nil {
+	// Postgres has no year 0, so it is refused here rather than failing the store.
+	if d, err := time.Parse("2006-01-02", raw); err != nil || d.Year() < 1 {
 		return nil, fmt.Errorf("%w: dueDate must be YYYY-MM-DD", ErrInvalid)
 	}
 	return domain.Ptr(raw), nil

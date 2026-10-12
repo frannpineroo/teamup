@@ -57,4 +57,18 @@ describe('label actions (R2)', () => {
     await act(async () => ctx.store.dispatch({ type: 'create-label', name: '' }))
     expect(ctx.client.mutated.flat()).toEqual([])
   })
+
+  it('a new name used twice before the echo creates the label once', async () => {
+    const ctx = await bootWorkspace({ tasks: [task('t1'), task('t2', { seq: 2 })] })
+    ctx.client.mutated = []
+    await act(async () => ctx.store.dispatch({ type: 'add-label', taskId: 't1', name: 'QA' }))
+    await act(async () => ctx.store.dispatch({ type: 'create-task', title: 'Other', labels: ['qa'] }))
+    await act(async () => ctx.store.dispatch({ type: 'add-label', taskId: 't2', name: 'QA' }))
+    const ops = ctx.client.mutated.flat()
+    const creates = ops.filter((o) => o.op === 'label.create')
+    expect(creates).toHaveLength(1)
+    const id = creates[0].entityId
+    expect(ops.filter((o) => o.op === 'task.label.add').map((o) => o.payload)).toEqual([{ labelId: id }, { labelId: id }])
+    expect(ops.find((o) => o.op === 'task.create')!.payload).toMatchObject({ labelIds: [id] })
+  })
 })

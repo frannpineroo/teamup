@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { useDomain } from '../../store/workspace'
 
+/** The server's limit for a label name. */
+const MAX_NAME = 40
+
 /** Pick labels from the project's catalog by name, or create one by typing a new name.
  * Names compare ignoring case, so an existing label is never created twice. */
 export function LabelPicker({
@@ -20,6 +23,7 @@ export function LabelPicker({
   const names = [...workspace.labels.map((l) => l.name), ...pending]
   const shown = names.filter((n) => n.toLowerCase().includes(q))
   const exact = names.find((n) => n.toLowerCase() === q)
+  const creatable = q !== '' && !exact && query.trim().length <= MAX_NAME
   const create = () => {
     onAdd(query.trim())
     setQuery('')
@@ -29,6 +33,7 @@ export function LabelPicker({
       <input
         aria-label="Search labels"
         placeholder="Label…"
+        maxLength={MAX_NAME}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => {
@@ -37,7 +42,7 @@ export function LabelPicker({
           if (exact) {
             if (!isOn(exact)) onAdd(exact)
             setQuery('')
-          } else create()
+          } else if (creatable) create()
         }}
       />
       <div className="label-picker-list">
@@ -47,7 +52,7 @@ export function LabelPicker({
             {name}
           </label>
         ))}
-        {q && !exact && (
+        {creatable && (
           <button type="button" className="btn" onClick={create}>
             Create “{query.trim()}”
           </button>

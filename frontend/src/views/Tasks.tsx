@@ -14,7 +14,7 @@ export function Tasks() {
     if (task) return <TaskDetail task={task} />
   }
 
-  const rows = queryTasks(workspace.tasks, taskQuery, { me: currentUserId, labelIds: new Set(index.labelsById.keys()) })
+  const rows = queryTasks(workspace.tasks, taskQuery, { me: currentUserId, labelIds: new Set(index.labelsById.keys()), memberIds: new Set(index.membersById.keys()) })
 
   return (
     <div className="page">

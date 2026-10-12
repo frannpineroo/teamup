@@ -70,18 +70,24 @@ const SORTERS: Record<TaskSort, (a: Task, b: Task) => number> = {
 
 const KEYWORDS = ['anyone', 'me', 'unassigned']
 
-/** The tasks that pass the query, in its order. Labels that no longer exist are ignored. */
-export function queryTasks(tasks: Task[], q: TaskQuery, ctx: { me: string; labelIds: ReadonlySet<string> }): Task[] {
+/** The tasks that pass the query, in its order. Labels that no longer exist, and an assignee
+ * who is not in this project (the query is saved per device, not per project), are ignored. */
+export function queryTasks(
+  tasks: Task[],
+  q: TaskQuery,
+  ctx: { me: string; labelIds: ReadonlySet<string>; memberIds: ReadonlySet<string> },
+): Task[] {
   const search = q.search.trim().toLowerCase()
   const labels = q.labelIds.filter((id) => ctx.labelIds.has(id))
+  const assignee = KEYWORDS.includes(q.assignee) || ctx.memberIds.has(q.assignee) ? q.assignee : 'anyone'
   return tasks
     .filter((t) => {
       if (search && !`#${t.seq} ${t.title} ${t.description}`.toLowerCase().includes(search)) return false
       if (q.status !== 'all' && t.status !== q.status) return false
       if (labels.length && !t.labelIds.some((id) => labels.includes(id))) return false
-      if (q.assignee === 'me' && !t.participantIds.includes(ctx.me)) return false
-      if (q.assignee === 'unassigned' && t.participantIds.length > 0) return false
-      if (!KEYWORDS.includes(q.assignee) && !t.participantIds.includes(q.assignee)) return false
+      if (assignee === 'me' && !t.participantIds.includes(ctx.me)) return false
+      if (assignee === 'unassigned' && t.participantIds.length > 0) return false
+      if (!KEYWORDS.includes(assignee) && !t.participantIds.includes(assignee)) return false
       return true
     })
     .sort(SORTERS[q.sort])

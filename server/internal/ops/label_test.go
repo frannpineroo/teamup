@@ -44,7 +44,7 @@ func TestTaskPriorityAndDueDate(t *testing.T) {
 		}
 	}
 
-	for _, bad := range []string{`{"priority":"asap"}`, `{"dueDate":"02/07/2026"}`, `{"dueDate":"2026-02-30"}`} {
+	for _, bad := range []string{`{"priority":"asap"}`, `{"dueDate":"02/07/2026"}`, `{"dueDate":"2026-02-30"}`, `{"dueDate":"0000-01-01"}`} {
 		if err := applyAs(st, testfixture.DefaultUserID, op("bad-"+bad, domain.OpTaskUpdate, "t1", bad)); !errors.Is(err, ops.ErrInvalid) {
 			t.Fatalf("%s: err = %v", bad, err)
 		}

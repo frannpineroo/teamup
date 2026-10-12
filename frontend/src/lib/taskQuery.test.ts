@@ -23,7 +23,7 @@ function t(id: string, o: Partial<Task> = {}): Task {
     ...o,
   }
 }
-const ctx = { me: 'user-1', labelIds: new Set(['l1', 'l2']) }
+const ctx = { me: 'user-1', labelIds: new Set(['l1', 'l2']), memberIds: new Set(['user-1', 'user-2']) }
 const ids = (tasks: Task[]) => tasks.map((x) => x.id)
 
 describe('queryTasks', () => {
@@ -52,6 +52,10 @@ describe('queryTasks', () => {
     expect(ids(queryTasks(tasks, q({ assignee: 'me' }), ctx))).toEqual(['t1'])
     expect(ids(queryTasks(tasks, q({ assignee: 'unassigned' }), ctx))).toEqual(['t2'])
     expect(ids(queryTasks(tasks, q({ assignee: 'user-2' }), ctx))).toEqual(['t3'])
+  })
+
+  it('ignores an assignee who is not in this project', () => {
+    expect(ids(queryTasks(tasks, q({ assignee: 'someone-elsewhere' }), ctx))).toEqual(['t1', 't3', 't2'])
   })
 
   it('ignores labels that no longer exist', () => {

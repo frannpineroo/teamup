@@ -44,4 +44,14 @@ describe('TaskDetail meta (R2)', () => {
     fireEvent.click(within(chips).getByRole('button', { name: 'Remove label Backend' }))
     expect(ctx.client.mutated.flat().map((o) => o.op)).toEqual(['task.label.add', 'task.label.remove'])
   })
+
+  it('typing a year digit by digit sends only the finished date', async () => {
+    const ctx = await openDetail()
+    const due = screen.getByLabelText('Due date')
+    for (const v of ['0002-07-02', '0020-07-02', '0202-07-02']) fireEvent.change(due, { target: { value: v } })
+    expect(ctx.client.mutated.flat()).toEqual([])
+    expect((due as HTMLInputElement).value).toBe('0202-07-02')
+    fireEvent.change(due, { target: { value: '2026-07-02' } })
+    expect(ctx.client.mutated.flat().map((o) => o.payload)).toEqual([{ dueDate: '2026-07-02' }])
+  })
 })
