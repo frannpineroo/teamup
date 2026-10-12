@@ -47,8 +47,8 @@ existen, y el bridge es una API local del dispositivo.
   `TerminalTabs`. La clave `teamup.terminalLayout` que haya quedado en `localStorage` se
   ignora.
 - Settings → Personalization queda sin contenido, así que se saca de `SettingsNav` y se borra
-  `settings/Personalization.tsx`. Si la sección elegida era Personalization, Settings abre la
-  primera que exista.
+  `settings/Personalization.tsx`. `'personalization'` sale de `SettingsSection` y la sección
+  por defecto de Settings pasa a ser `'account'`.
 
 ### Sidebar de Desk
 
