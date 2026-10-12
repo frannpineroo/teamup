@@ -1238,9 +1238,46 @@ button:focus-visible {
   gap: 8px;
 }
 
-.toasts {
+.notifications {
   position: fixed;
   right: 16px;
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 35;
+  width: min(320px, calc(100vw - 32px));
+}
+
+.notification {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 6px 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-1);
+  font-size: 12px;
+}
+
+.notification-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+  color: var(--text-2);
+}
+
+.notification-main b {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.toasts {
+  position: fixed;
+  left: 16px;
   bottom: 16px;
   display: flex;
   flex-direction: column;

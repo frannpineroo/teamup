@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { loadPanelOpen, savePanelOpen } from './lib/panelPref'
 import { loadSidebarOpen, saveSidebarOpen } from './lib/sidebarPref'
 import { ConnectionNotice } from './shared/components/ConnectionNotice'
+import { Notifications } from './shared/components/Notifications'
 import { Overlays } from './shared/components/Overlays'
 import { Rail } from './shared/components/Rail'
 import { RightPanel } from './shared/components/RightPanel'
@@ -27,6 +28,7 @@ const MemoSettings = memo(Settings)
 const MemoOverlays = memo(Overlays)
 const MemoRail = memo(Rail)
 const MemoDesk = memo(Desk)
+const MemoNotifications = memo(Notifications)
 
 export default function App() {
   const { view, openView } = useDomain()
@@ -94,6 +96,7 @@ export default function App() {
         {panelOpen && <MemoRightPanel />}
       </div>
       <ConnectionNotice />
+      <MemoNotifications />
       <MemoOverlays />
     </div>
   )
