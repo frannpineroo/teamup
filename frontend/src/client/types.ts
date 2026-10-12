@@ -141,6 +141,15 @@ export type GitBranchRef = { name: string; remote: boolean; current: boolean }
 /** A branch with its last commit; committedAt is ISO 8601. */
 export type GitRecentBranch = { name: string; remote: boolean; current: boolean; author: string; committedAt: string }
 
+export type DbColumn = { name: string; type: string; nullable: boolean; primaryKey: boolean }
+export type DbForeignKey = { columns: string[]; refTable: string; refColumns: string[] }
+export type DbTable = { name: string; source: string; columns: DbColumn[]; foreignKeys: DbForeignKey[] }
+export type DbWarning = { path: string; line: number; message: string }
+export type DbSchema = { tables: DbTable[]; warnings: DbWarning[] }
+/** The project's database schema from its repository files; `head` is missing without
+ * commits, and `unchanged` answers a matching stamp with nothing else. */
+export type DbSchemaRead = { stamp: string; unchanged: boolean; current?: DbSchema; head?: DbSchema; files?: string[] }
+
 /**
  * The real repository. Desktop only: the bridge reads this device's clone through go-git
  * and writes with the system git; the browser client rejects every call.
@@ -167,6 +176,8 @@ export type GitPort = {
   allBranches(): Promise<GitBranchRef[]>
   /** Up to limit branches, newest commit first; same set as allBranches. */
   recentBranches(limit: number): Promise<GitRecentBranch[]>
+  /** Schema from the clone's SQL migrations and schema.prisma. */
+  schema(stamp: string): Promise<DbSchemaRead>
   /** A local branch, or origin/<x>, which creates the local x that tracks it. */
   checkout(name: string): Promise<WorkspaceFolder>
   createBranch(name: string): Promise<WorkspaceFolder>

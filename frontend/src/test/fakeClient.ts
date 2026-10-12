@@ -3,6 +3,7 @@ import { vi } from 'vitest'
 import { createTerminalRouter } from '../client/terminalEvents'
 import type {
   AgentClis,
+  DbSchemaRead,
   GitBranchRef,
   GitRecentBranch,
   GitDiffLine,
@@ -174,6 +175,19 @@ export class FakeClient implements WorkspaceClient {
       { name: 'feature-login', remote: false, current: false, author: 'Ana', committedAt: '2026-01-01T00:00:00Z' },
       { name: 'main', remote: false, current: true, author: 'Fran', committedAt: '2025-12-31T00:00:00Z' },
     ]),
+    schema: vi.fn(async (_stamp: string): Promise<DbSchemaRead> => ({
+      stamp: 's1',
+      unchanged: false,
+      files: ['db/001.sql'],
+      current: {
+        tables: [
+          { name: 'posts', source: 'db/001.sql', columns: [{ name: 'id', type: 'int', nullable: false, primaryKey: true }, { name: 'user_id', type: 'int', nullable: true, primaryKey: false }], foreignKeys: [{ columns: ['user_id'], refTable: 'users', refColumns: ['id'] }] },
+          { name: 'users', source: 'db/001.sql', columns: [{ name: 'id', type: 'int', nullable: false, primaryKey: true }], foreignKeys: [] },
+        ],
+        warnings: [],
+      },
+      head: { tables: [{ name: 'users', source: 'db/001.sql', columns: [{ name: 'id', type: 'int', nullable: false, primaryKey: true }], foreignKeys: [] }], warnings: [] },
+    })),
     checkout: vi.fn(async (name: string): Promise<WorkspaceFolder> => ({ path: '/repo', state: 'linked', branch: name.replace(/^origin\//, '') })),
     createBranch: vi.fn(async (name: string): Promise<WorkspaceFolder> => ({ path: '/repo', state: 'linked', branch: name })),
     pull: vi.fn(async () => {}),
