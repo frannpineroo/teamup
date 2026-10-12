@@ -12,9 +12,10 @@ export function DatabasePage() {
   const { workspace, gitFolder, gitChanges, reloadGit, openFile } = useDomain()
   const linked = gitFolder.status === 'ready' && gitFolder.folder.state === 'linked'
   useSchemaSync(workspace.id, linked, gitChanges)
-  const status = useSchema((s) => s.status)
-  const data = useSchema((s) => s.data)
-  const selected = useSchema((s) => s.selected)
+  // The store outlives the view: ignore a read that belongs to another project.
+  const status = useSchema((s) => (s.workspaceId === workspace.id ? s.status : 'idle'))
+  const data = useSchema((s) => (s.workspaceId === workspace.id ? s.data : null))
+  const selected = useSchema((s) => (s.workspaceId === workspace.id ? s.selected : null))
   const centerSeq = useSchema((s) => s.centerSeq)
   const tables = useMemo(() => data?.current.tables ?? [], [data])
   const diff = useMemo(() => (data ? diffSchema(data.current, data.head) : null), [data])

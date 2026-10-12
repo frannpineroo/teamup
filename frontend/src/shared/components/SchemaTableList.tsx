@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { diffSchema, schemaKey } from '../../lib/schemaDiff'
 import { schema, useSchema } from '../../store/schema'
+import { useDomain } from '../../store/workspace'
 import { SideSection } from './SideSection'
 
 const MARK = { added: 'A', changed: 'M' } as const
@@ -8,7 +9,9 @@ const KIND = { added: 'added', changed: 'modified' } as const
 
 /** Database sidebar: the tables, filterable; a row selects and centers one. */
 export function SchemaTableList() {
-  const data = useSchema((s) => s.data)
+  const { workspace } = useDomain()
+  // The store outlives the view: it may still hold another project's read.
+  const data = useSchema((s) => (s.workspaceId === workspace.id ? s.data : null))
   const filter = useSchema((s) => s.filter)
   const selected = useSchema((s) => s.selected)
   const diff = useMemo(() => (data ? diffSchema(data.current, data.head) : null), [data])

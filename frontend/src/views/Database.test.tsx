@@ -82,4 +82,23 @@ describe('Database view', () => {
     await boot((c) => c.git.folder.mockResolvedValue({ path: '', state: 'none', branch: '' }))
     expect(await screen.findByRole('heading', { name: 'Link this project to your local repository' })).toBeTruthy()
   })
+
+  it("does not show another project's tables when this one is not linked", async () => {
+    const client = await freshClient()
+    client.git.folder.mockResolvedValue({ path: '', state: 'none', branch: '' })
+    const { schema } = await import('../store/schema')
+    await schema.load('other-ws')
+    expect(schema.getState().data).not.toBeNull()
+    await bootWorkspace(
+      {},
+      () =>
+        page('database', async () => {
+          const { Database } = await import('./Database')
+          return <Database />
+        }),
+      { client },
+    )
+    expect(await screen.findByRole('heading', { name: 'Link this project to your local repository' })).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Tables · 0' })).toBeTruthy()
+  })
 })
