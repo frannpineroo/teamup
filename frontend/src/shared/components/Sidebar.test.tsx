@@ -69,7 +69,7 @@ describe('Sidebar (R1)', () => {
   it('hides the Terminals section in the tabs layout', async () => {
     const { terminal } = await bootSidebar()
     act(() => terminal.setLayout('tabs'))
-    expect(screen.queryByRole('region', { name: 'Terminals' })).toBeNull()
+    await vi.waitFor(() => expect(screen.queryByRole('region', { name: 'Terminals' })).toBeNull())
   })
 
   it('collapses a section and remembers it', async () => {
