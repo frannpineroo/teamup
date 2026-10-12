@@ -18,7 +18,7 @@ beforeEach(async () => {
   ;(await import('../store/terminal')).resetTerminalStore()
 })
 
-async function renderDesk(layout: 'sidebar' | 'tabs' = 'tabs', visible = true) {
+async function renderDesk(visible = true) {
   const { SessionCtx } = await import('../store/session')
   const { Desk } = await import('./Desk')
   const store = await import('../store/terminal')
@@ -36,7 +36,7 @@ async function renderDesk(layout: 'sidebar' | 'tabs' = 'tabs', visible = true) {
   } as unknown as SessionApi
   const tree = (v: boolean) => (
     <SessionCtx.Provider value={api}>
-      <Desk visible={v} layout={layout} />
+      <Desk visible={v} />
     </SessionCtx.Provider>
   )
   const view = render(tree(visible))
@@ -104,15 +104,8 @@ describe('Desk', () => {
     expect(screen.queryByText(/exited/)).toBeNull()
   })
 
-  it('has no tab bar in the sidebar layout', async () => {
-    const { terminal } = await renderDesk('sidebar')
-    await act(() => terminal.openTab(''))
-    expect(screen.queryByRole('tablist')).toBeNull()
-    expect((screen.getByTestId('terminal-term-1') as HTMLElement).hidden).toBe(false)
-  })
-
   it('keeps terminals mounted but hidden when not visible', async () => {
-    const { terminal, rerender } = await renderDesk('tabs', true)
+    const { terminal, rerender } = await renderDesk(true)
     await act(() => terminal.openTab(''))
     const node = screen.getByTestId('terminal-term-1')
     rerender(false)

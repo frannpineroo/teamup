@@ -265,7 +265,6 @@ button:focus-visible {
 .side-row-more { visibility: hidden; padding: 0 6px; color: var(--text-3); letter-spacing: -0.1em; }
 .side-row:hover .side-row-more, .side-row-more[aria-expanded='true'] { visibility: visible; }
 .side-empty { margin: 4px 6px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.live-dot { flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--live); }
 
 .row-menu {
   position: absolute;

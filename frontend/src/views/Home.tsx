@@ -23,7 +23,7 @@ export function Home() {
   return (
     <div className="home">
       {/* With no terminals Desk shows Start itself. */}
-      <Desk visible={!startOverTerminals} layout="tabs" />
+      <Desk visible={!startOverTerminals} />
       {startOverTerminals && <Start />}
     </div>
   )

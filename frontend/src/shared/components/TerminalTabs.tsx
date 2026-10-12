@@ -4,7 +4,7 @@ import { CliTag } from './CliTag'
 import { NewTerminalButton } from './NewTerminalButton'
 import { TerminalName } from './TerminalName'
 
-/** The tab bar above the terminal (tabs layout, and Home). */
+/** The tab bar above the terminal (Desk and Home). */
 export function TerminalTabs({ onClose }: { onClose(tab: TerminalTab): void }) {
   const tabs = useTerminal((s) => s.tabs)
   const activeId = useTerminal((s) => s.activeId)

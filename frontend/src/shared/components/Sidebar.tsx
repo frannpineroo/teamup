@@ -1,16 +1,13 @@
-import { useTerminal } from '../../store/terminal'
 import { useDomain } from '../../store/workspace'
 import { ProjectSwitcher } from './ProjectSwitcher'
 import { SettingsNav } from './SettingsNav'
 import { TaskList } from './TaskList'
 import { TeamList } from './TeamList'
-import { TerminalList } from './TerminalList'
 
 /** The one sidebar: project and Search on top, then what the current view lists. Overview
  * has no sidebar; App does not mount it there. */
 export function Sidebar({ onCollapse }: { onCollapse(): void }) {
   const { view, dispatch } = useDomain()
-  const layout = useTerminal((s) => s.layout)
   return (
     <aside className="sidebar" data-view={view}>
       <div className="sidebar-head">
@@ -27,7 +24,6 @@ export function Sidebar({ onCollapse }: { onCollapse(): void }) {
         <span className="kbd">⌘K</span>
       </button>
 
-      {view === 'terminal' && layout === 'sidebar' && <TerminalList />}
       {view === 'tasks' && <TaskList />}
       {view === 'team' && <TeamList />}
       {view === 'settings' && <SettingsNav />}

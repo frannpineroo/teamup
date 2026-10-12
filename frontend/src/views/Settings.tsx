@@ -1,6 +1,5 @@
 import { useSession } from '../store/session'
 import { useDomain, useUi } from '../store/workspace'
-import { Personalization } from '../shared/components/settings/Personalization'
 import { Account } from '../shared/components/settings/Account'
 import { ProjectForm } from '../shared/components/settings/ProjectForm'
 import { ThisComputer } from '../shared/components/settings/ThisComputer'
@@ -11,7 +10,7 @@ import { Invitations } from '../shared/components/settings/Invitations'
 import { Labels } from '../shared/components/settings/Labels'
 
 /** App settings, then the open project's; the section is picked in the sidebar. Opens in
- * Personalization. */
+ * Account. */
 export function Settings() {
   const { workspace, workspaceRole, gitFolder, currentUserId } = useDomain()
   const { session } = useSession()
@@ -21,7 +20,6 @@ export function Settings() {
   return (
     <section className="settings" data-testid="settings">
       <div className="settings-body">
-        {section === 'personalization' && <Personalization />}
         {section === 'account' && <Account />}
         {section === 'general' && (
           <>

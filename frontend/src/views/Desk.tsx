@@ -2,12 +2,11 @@ import { useCloseTerminal } from '../shared/components/CloseTerminal'
 import { Start } from '../shared/components/Start'
 import { TerminalTabs } from '../shared/components/TerminalTabs'
 import { TerminalView } from '../shared/components/TerminalView'
-import type { TerminalLayout } from '../lib/terminalLayout'
 import { terminal, useTerminal } from '../store/terminal'
 
 /** Desk: where the user works. Full-size terminals, or Start when none is open. Stays
  * mounted while another view is up so every xterm keeps its session and scrollback. */
-export function Desk({ visible, layout }: { visible: boolean; layout: TerminalLayout }) {
+export function Desk({ visible }: { visible: boolean }) {
   const tabs = useTerminal((s) => s.tabs)
   const activeId = useTerminal((s) => s.activeId)
   const error = useTerminal((s) => s.error)
@@ -29,7 +28,7 @@ export function Desk({ visible, layout }: { visible: boolean; layout: TerminalLa
         <Start />
       ) : (
         <>
-          {layout === 'tabs' && <TerminalTabs onClose={close.request} />}
+          <TerminalTabs onClose={close.request} />
           <div className="terminal-body">
             {tabs.map((tab) => (
               <TerminalView key={tab.id} tab={tab} visible={visible && tab.id === activeId} />

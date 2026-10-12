@@ -16,8 +16,8 @@ beforeEach(async () => {
 afterEach(() => vi.restoreAllMocks())
 
 describe('terminal store', () => {
-  it('starts with no tabs in the sidebar layout', () => {
-    expect(mod.terminal.getState()).toMatchObject({ tabs: [], activeId: null, layout: 'sidebar', error: null })
+  it('starts with no tabs', () => {
+    expect(mod.terminal.getState()).toEqual({ tabs: [], activeId: null, reveal: 0, error: null })
   })
 
   it('opens a tab, makes it active and reveals it', async () => {
@@ -83,18 +83,6 @@ describe('terminal store', () => {
     await mod.terminal.retry()
     expect(client.terminal.open).toHaveBeenLastCalledWith('claude', 80, 24, { id: 'task-12', seq: 12 })
     expect(mod.terminal.getState().tabs.at(-1)?.name).toBe('Fix login')
-  })
-
-  it('keeps the layout preference, and falls back to sidebar when storage throws', () => {
-    mod.terminal.setLayout('tabs')
-    expect(localStorage.getItem('teamup.terminalLayout')).toBe('tabs')
-    mod.resetTerminalStore()
-    expect(mod.terminal.getState().layout).toBe('tabs')
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-      throw new Error('blocked')
-    })
-    mod.resetTerminalStore()
-    expect(mod.terminal.getState().layout).toBe('sidebar')
   })
 
   it('liveTabCount counts every open tab', async () => {

@@ -368,7 +368,7 @@ describe('WorkspaceProvider', () => {
     )
 
     await waitFor(() => expect(latest).not.toBeNull())
-    expect(screen.getByRole('region', { name: 'Terminals' })).toBeTruthy()
+    expect(document.querySelector('aside.sidebar')).not.toBeNull()
     // Boot publishes the local viewer's presence once (`ui.focus` effect), and MockClient
     // echoes it back through its own 0ms-deferred `emit` (see other tests in this file).
     // Flush that before taking the baseline so it does not land mid-assertion below and

@@ -49,7 +49,6 @@ export default function App() {
     setPanelOpen(!panelRef.current)
     savePanelOpen(!panelRef.current)
   }, [])
-  const layout = useTerminal((s) => s.layout)
   const reveal = useTerminal((s) => s.reveal)
   const viewRef = useRef(view)
   viewRef.current = view
@@ -83,7 +82,7 @@ export default function App() {
         <MemoRail onToggleSidebar={toggleSidebar} panelOpen={panelOpen} onTogglePanel={togglePanel} />
         {showSidebar && <MemoSidebar onCollapse={collapseSidebar} />}
         <main className="main" data-scroll-root>
-          <MemoDesk visible={view === 'terminal' && !filePath} layout={layout} />
+          <MemoDesk visible={view === 'terminal' && !filePath} />
           {filePath ? (
             <FileView />
           ) : (

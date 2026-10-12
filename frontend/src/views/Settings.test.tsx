@@ -178,12 +178,12 @@ describe('Settings follows resyncs', () => {
 })
 
 describe('Settings (R1)', () => {
-  it('opens in Personalization with the app and project sections', async () => {
+  it('opens in Account with the app and project sections', async () => {
     await bootSettings('owner', null)
     const nav = await screen.findByRole('navigation', { name: 'Settings sections' })
-    expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Personalization', 'Account', 'General', 'Labels', 'Members', 'Invitations', 'Danger zone'])
-    expect(within(nav).getByRole('button', { name: 'Personalization' }).getAttribute('aria-current')).toBe('page')
-    expect(screen.getByRole('heading', { name: 'Personalization' })).toBeTruthy()
+    expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Account', 'General', 'Labels', 'Members', 'Invitations', 'Danger zone'])
+    expect(within(nav).getByRole('button', { name: 'Account' }).getAttribute('aria-current')).toBe('page')
+    expect(screen.getByRole('heading', { name: 'Account' })).toBeTruthy()
   })
 
   it('hides Invitations and Danger zone from a member', async () => {
@@ -191,16 +191,6 @@ describe('Settings (R1)', () => {
     const nav = await screen.findByRole('navigation', { name: 'Settings sections' })
     expect(within(nav).queryByRole('button', { name: 'Invitations' })).toBeNull()
     expect(within(nav).queryByRole('button', { name: 'Danger zone' })).toBeNull()
-  })
-
-  it('switches the terminal layout', async () => {
-    await bootSettings('owner', null)
-    const { terminal } = await import('../store/terminal')
-    expect(screen.getByRole('radio', { name: 'Sidebar' }).getAttribute('aria-checked')).toBe('true')
-    fireEvent.click(screen.getByRole('radio', { name: 'Tabs' }))
-    expect(terminal.getState().layout).toBe('tabs')
-    expect(localStorage.getItem('teamup.terminalLayout')).toBe('tabs')
-    await waitFor(() => expect(screen.getByRole('radio', { name: 'Tabs' }).getAttribute('aria-checked')).toBe('true'))
   })
 
   it('shows the account and logs out', async () => {

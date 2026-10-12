@@ -149,7 +149,7 @@ const initialUi: UiState = {
   channelId: null,
   focus: { type: 'project' },
   taskQuery: DEFAULT_QUERY,
-  settingsSection: 'personalization',
+  settingsSection: 'account',
   paletteOpen: false,
   prompt: null,
   newTaskStatus: 'backlog',

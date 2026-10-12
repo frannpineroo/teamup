@@ -1,5 +1,5 @@
 /**
- * Terminal state: tabs, the active one, where they are listed and a reveal counter. It lives
+ * Terminal state: tabs, the active one and a reveal counter. It lives
  * outside WorkspaceProvider on purpose: terminal traffic must never re-render the workspace.
  * The terminal's output does not come through here at all; it goes from the client straight
  * to xterm.
@@ -7,7 +7,6 @@
 import { useSyncExternalStore } from 'react'
 import { client } from '../client'
 import type { TerminalInfo, TerminalTask } from '../client/types'
-import { loadTerminalLayout, saveTerminalLayout, type TerminalLayout } from '../lib/terminalLayout'
 
 /** `title` is the bridge's ("#12 · Claude Code"), which presence reads; `name` is what the
  * UI shows and renaming changes. Renaming is local, so it never reaches presence. */
@@ -15,13 +14,12 @@ export type TerminalTab = TerminalInfo & { name: string }
 export type TerminalState = {
   tabs: TerminalTab[]
   activeId: string | null
-  layout: TerminalLayout
   /** Bumped whenever a terminal should come into view; the shell then shows Desk. */
   reveal: number
   error: { message: string; cli: string; task?: TerminalTask; name?: string } | null
 }
 
-const initial = (): TerminalState => ({ tabs: [], activeId: null, layout: loadTerminalLayout(), reveal: 0, error: null })
+const initial = (): TerminalState => ({ tabs: [], activeId: null, reveal: 0, error: null })
 
 let state: TerminalState = initial()
 const listeners = new Set<() => void>()
@@ -127,10 +125,5 @@ export const terminal = {
     const ids = state.tabs.map((t) => t.id)
     set({ tabs: [], activeId: null, error: null })
     await Promise.all(ids.map((id) => client.terminal.close(id).catch(() => {})))
-  },
-
-  setLayout(layout: TerminalLayout) {
-    saveTerminalLayout(layout)
-    set({ layout })
   },
 }

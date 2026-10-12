@@ -117,7 +117,6 @@ describe('shell (R1)', () => {
     await renderApp()
     expect(document.querySelector('.sidebar')).not.toBeNull()
     expect(document.querySelector('aside.right-panel')).toBeNull()
-    expect(screen.getByRole('region', { name: 'Terminals' })).toBeTruthy()
     fireEvent.click(rail().getByRole('button', { name: 'Panel' }))
     expect(document.querySelector('aside.right-panel')).not.toBeNull()
   })
