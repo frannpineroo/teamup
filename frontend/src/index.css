@@ -2184,3 +2184,4 @@ button:focus-visible {
 .task-card-main { display: grid; gap: 6px; text-align: left; cursor: grab; }
 .task-card-desc { color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .task-card-foot { display: flex; align-items: center; gap: 8px; }
+.side-row-meta { margin-left: auto; padding-left: 6px; font-size: 11px; flex: none; }
