@@ -56,13 +56,6 @@ type checklistUpdatePayload struct {
 	Position *int    `json:"position"`
 }
 
-type reviewPayload struct {
-	FilePath  string                    `json:"filePath"`
-	CommitSha string                    `json:"commitSha"`
-	Decision  domain.ReviewDecisionKind `json:"decision"`
-	Note      *string                   `json:"note"`
-}
-
 func applyTaskCreate(ctx context.Context, tx store.Tx, op *domain.Op, now time.Time) error {
 	var p taskCreatePayload
 	if err := decode(*op, &p); err != nil {
@@ -330,30 +323,6 @@ func applyChecklistRemove(ctx context.Context, tx store.Tx, op *domain.Op) error
 		return err
 	}
 	return tx.DeleteChecklistItem(ctx, op.EntityID)
-}
-
-func applyReviewDecide(ctx context.Context, tx store.Tx, op *domain.Op, now time.Time) error {
-	var p reviewPayload
-	if err := decode(*op, &p); err != nil {
-		return err
-	}
-	if p.FilePath == "" || p.CommitSha == "" || !p.Decision.Valid() {
-		return fmt.Errorf("%w: filePath, commitSha and decision are required", ErrInvalid)
-	}
-	ws, err := tx.Workspace(ctx)
-	if err != nil {
-		return err
-	}
-	return tx.PutReviewDecision(ctx, &domain.ReviewDecision{
-		ID:          op.EntityID,
-		WorkspaceID: ws.ID,
-		FilePath:    domain.Ptr(p.FilePath),
-		CommitSha:   p.CommitSha,
-		Decision:    p.Decision,
-		ActorID:     op.ActorID,
-		Note:        p.Note,
-		CreatedAt:   now,
-	})
 }
 
 // priorityOr validates p, falling back to def when the payload leaves it out.

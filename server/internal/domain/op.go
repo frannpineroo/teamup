@@ -43,6 +43,8 @@ const (
 	OpMessageUpdate OpKind = "message.update"
 
 	OpReviewDecide OpKind = "review.decide"
+	OpPrCreate     OpKind = "pr.create"
+	OpPrUpdate     OpKind = "pr.update"
 
 	OpAgentRunStart  OpKind = "agent.run.start"
 	OpAgentRunUpdate OpKind = "agent.run.update"
@@ -62,6 +64,7 @@ var AllOpKinds = []OpKind{
 	OpThreadTransfer, OpThreadDelete,
 	OpMessageCreate, OpMessageUpdate,
 	OpReviewDecide,
+	OpPrCreate, OpPrUpdate,
 	OpAgentRunStart, OpAgentRunUpdate,
 	OpGitPush,
 }
@@ -94,6 +97,8 @@ func (k OpKind) EntityType() string {
 		return "message"
 	case OpReviewDecide:
 		return "reviewDecision"
+	case OpPrCreate, OpPrUpdate:
+		return "pullRequest"
 	case OpAgentRunStart, OpAgentRunUpdate:
 		return "agentRun"
 	case OpGitPush:

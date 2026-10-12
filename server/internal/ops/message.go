@@ -11,9 +11,10 @@ import (
 )
 
 type messageCreatePayload struct {
-	ThreadID   string            `json:"threadId"`
-	Body       string            `json:"body"`
-	AuthorKind *domain.ActorKind `json:"authorKind"`
+	ThreadID   string                `json:"threadId"`
+	Body       string                `json:"body"`
+	AuthorKind *domain.ActorKind     `json:"authorKind"`
+	Anchor     *domain.MessageAnchor `json:"anchor"`
 }
 
 type messageUpdatePayload struct {
@@ -28,8 +29,14 @@ func applyMessageCreate(ctx context.Context, tx store.Tx, op *domain.Op, now tim
 	if p.ThreadID == "" || strings.TrimSpace(p.Body) == "" {
 		return fmt.Errorf("%w: threadId and body are required", ErrInvalid)
 	}
-	if _, err := requireThread(ctx, tx, p.ThreadID, op.ActorID); err != nil {
+	th, err := requireThread(ctx, tx, p.ThreadID, op.ActorID)
+	if err != nil {
 		return err
+	}
+	if p.Anchor != nil {
+		if err := checkAnchor(ctx, tx, th, *p.Anchor); err != nil {
+			return err
+		}
 	}
 	kind := op.ActorKind
 	if p.AuthorKind != nil {
@@ -37,7 +44,7 @@ func applyMessageCreate(ctx context.Context, tx store.Tx, op *domain.Op, now tim
 	}
 	return tx.PutMessage(ctx, &domain.Message{
 		ID: op.EntityID, ThreadID: p.ThreadID, AuthorID: op.ActorID, AuthorKind: kind,
-		Body: p.Body, CreatedAt: now,
+		Body: p.Body, Anchor: p.Anchor, CreatedAt: now,
 	})
 }
 

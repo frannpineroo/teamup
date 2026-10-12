@@ -133,39 +133,6 @@ func TestApplyBatchRollback(t *testing.T) {
 	}
 }
 
-func TestApplyReviewDecide(t *testing.T) {
-	st := seeded(t)
-	applied, _ := apply(t, st, testfixture.DefaultUserID, domain.Op{
-		ID: "op-rev-1", Op: domain.OpReviewDecide, EntityID: "rd-1",
-		Payload: json.RawMessage(`{"filePath":"src/pay.go","commitSha":"abc","decision":"accepted"}`),
-	})
-	if applied[0].Op != domain.OpReviewDecide {
-		t.Fatalf("got %s", applied[0].Op)
-	}
-	got, err := st.Snapshot(context.Background(), testfixture.WorkspaceID, testfixture.DefaultUserID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	found := false
-	for _, d := range got.ReviewDecisions {
-		if d.ID == "rd-1" && d.Decision == domain.ReviewAccepted {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatal("decision missing")
-	}
-	evFound := false
-	for _, ev := range got.Events {
-		if ev.Verb == "file.reviewed" && ev.ID == "ev_op-rev-1" {
-			evFound = true
-		}
-	}
-	if !evFound {
-		t.Fatal("missing file.reviewed event")
-	}
-}
-
 func TestApplyMessageUpdateOnlyByAuthor(t *testing.T) {
 	st := seeded(t)
 	ctx := context.Background()

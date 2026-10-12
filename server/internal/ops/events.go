@@ -3,8 +3,6 @@ package ops
 import (
 	"context"
 	"fmt"
-	"path"
-	"strings"
 
 	"github.com/frannpineroo/teamup/server/internal/domain"
 	"github.com/frannpineroo/teamup/server/internal/store"
@@ -69,18 +67,47 @@ func deriveEvent(ctx context.Context, tx store.Tx, workspaceID string, op domain
 		base.Text = fmt.Sprintf("assigned %s to “%s”", name, task.Title)
 		base.TaskID = domain.Ptr(op.EntityID)
 		return base, nil
+	case domain.OpPrCreate:
+		pr, err := tx.GetPullRequest(ctx, op.EntityID)
+		if err != nil {
+			return nil, err
+		}
+		base.Verb = "pr.opened"
+		base.Text = fmt.Sprintf("opened PR #%d “%s”", pr.Number, pr.Title)
+		base.TaskID = pr.TaskID
+		return base, nil
+	case domain.OpPrUpdate:
+		var p prUpdatePayload
+		if err := decode(op, &p); err != nil {
+			return nil, err
+		}
+		if p.State == nil || (*p.State != domain.PrMerged && *p.State != domain.PrClosed) {
+			return nil, nil
+		}
+		pr, err := tx.GetPullRequest(ctx, op.EntityID)
+		if err != nil {
+			return nil, err
+		}
+		base.Verb = "pr." + string(*p.State)
+		base.Text = fmt.Sprintf("%s PR #%d “%s”", *p.State, pr.Number, pr.Title)
+		base.TaskID = pr.TaskID
+		return base, nil
 	case domain.OpReviewDecide:
 		var p reviewPayload
 		if err := decode(op, &p); err != nil {
 			return nil, err
 		}
-		word := "rejected"
-		if p.Decision == domain.ReviewAccepted {
-			word = "accepted"
+		pr, err := tx.GetPullRequest(ctx, p.PrID)
+		if err != nil {
+			return nil, err
 		}
-		base.Verb = "file.reviewed"
-		base.Text = fmt.Sprintf("%s changes in %s", word, fileName(p.FilePath))
-		base.FilePath = domain.Ptr(p.FilePath)
+		base.Verb = "pr.reviewed"
+		if p.Decision == domain.ReviewAccepted {
+			base.Text = fmt.Sprintf("approved PR #%d", pr.Number)
+		} else {
+			base.Text = fmt.Sprintf("requested changes on PR #%d", pr.Number)
+		}
+		base.TaskID = pr.TaskID
 		return base, nil
 	case domain.OpAgentRunStart:
 		var p agentStartPayload
@@ -143,11 +170,4 @@ func statusLabel(s domain.TaskStatus) string {
 	default:
 		return "Backlog"
 	}
-}
-
-func fileName(p string) string {
-	if p == "" {
-		return p
-	}
-	return path.Base(strings.ReplaceAll(p, "\\", "/"))
 }

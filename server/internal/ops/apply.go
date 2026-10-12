@@ -44,6 +44,10 @@ func applyOp(ctx context.Context, tx store.Tx, op *domain.Op, now time.Time) err
 		return applyChecklistRemove(ctx, tx, op)
 	case domain.OpReviewDecide:
 		return applyReviewDecide(ctx, tx, op, now)
+	case domain.OpPrCreate:
+		return applyPrCreate(ctx, tx, op, now)
+	case domain.OpPrUpdate:
+		return applyPrUpdate(ctx, tx, op, now)
 	case domain.OpThreadCreate:
 		return applyThreadCreate(ctx, tx, op, now)
 	case domain.OpThreadUpdate:

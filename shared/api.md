@@ -296,9 +296,11 @@ Op {
 | `thread.context.add` / `.remove` | thread | `kind`, `value` |
 | `thread.config.update` | thread | `agentId?`, `model?`, `branch?` |
 | `thread.read` | thread | `lastReadAt` |
-| `message.create` | message | `threadId`, `body`, `authorKind?` (defaults to the op's `actorKind`) |
+| `message.create` | message | `threadId`, `body`, `authorKind?` (defaults to the op's `actorKind`), `anchor?` (`filePath`, `line`, `side`, `commitSha`) |
 | `message.update` | message | `body` (only the message's author) |
-| `review.decide` | reviewDecision | `filePath`, `commitSha`, `decision`, `note?` |
+| `pr.create` | pullRequest | `taskId`, `title`, `branch`, `base`, `headSha`, `draft?` |
+| `pr.update` | pullRequest | `title?`, `state?` |
+| `review.decide` | reviewDecision | `prId`, `commitSha`, `decision`, `note?` |
 | `agent.run.start` | agentRun | `agentId`, `taskId?`, `threadId?` (phase 6) |
 | `agent.run.update` | agentRun | `status`, `error?` (phase 6) |
 | `git.push` | branch | `branch`, `headSha`, `commits`, `forced?`, `newBranch?` (phase 6c; sent by the desktop for each push read from the clone's reflog) |
@@ -308,8 +310,9 @@ belong to the workspace, and thread ops must pass the visibility rule. `message.
 also refused (`forbidden`) unless the actor wrote the message. `event` rows are
 derived by the server from ops; clients never write events directly.
 `git.push` requires `actorKind: user`, `branch` equal to `entityId`, a 40-character
-lowercase hex `headSha` and `commits >= 0`; otherwise `invalid`. It changes no entity; it
-only derives a `git.pushed` event, linked to a task when exactly one task has that `branch`.
+lowercase hex `headSha` and `commits >= 0`; otherwise `invalid`. It moves the `head_sha` of
+the branch's open or draft pull request, and derives a `git.pushed` event, linked to a task
+when exactly one task has that `branch`.
 
 Task and label rules (R2):
 
@@ -323,6 +326,32 @@ Task and label rules (R2):
 - `task.label.add` needs a label of this project the task does not have yet, and
   `task.label.remove` one it has (`invalid` otherwise); `task.create` `labelIds` follow the
   same rule.
+
+Pull request rules (fase 12):
+
+- `pr.create` needs `actorKind: user`; `title` trimmed, 1-200 characters; `branch` and
+  `base` non-empty and different; `headSha` 40-character lowercase hex; `taskId` of a task
+  of this project that has no `open`/`draft` PR; an `entityId` not in use (all `invalid`).
+  `number` is the highest of the project + 1, computed by server and clients the same way as
+  the task `seq`. State is `open`, or `draft` with `draft: true`. Derives `pr.opened`
+  (linked to the task).
+- `pr.update` changes `title` and/or `state` of an `open`/`draft` PR (a `merged` or `closed`
+  PR is `invalid`). Renaming and moving between `open`, `draft` and `closed` need the PR's
+  author or a project admin (`forbidden`); `merged` may be reported by any member, which is
+  what merge detection sends. Any other state is `invalid`. Moving to `merged` or `closed`
+  derives `pr.merged` / `pr.closed`.
+- `review.decide` needs an `open` PR (`invalid` on a draft or a finished one) and an actor
+  who is not the PR's author (`forbidden`); `commitSha` is 40-character hex; `rejected`
+  needs a non-blank `note` (trimmed). Derives `pr.reviewed`. The latest decision of each
+  reviewer counts; `file.reviewed` is no longer derived.
+- `message.create` `anchor` needs `filePath`, `line >= 1`, `side` `old`|`new` and a 40-hex
+  `commitSha`, and only on a `task` thread whose task has a PR (`invalid` otherwise).
+- Cross-entity effects travel as ordinary ops in the same batch, not as side effects of
+  one op: `task.update` to `review`/`completed`, the `message.create` that carries the
+  decision, and the `thread.create` of the task thread (`thread-task-<taskId>`). Merge
+  detection uses the fixed op ids `pr-merged-<prId>` (the `pr.update`) and
+  `pr-merged-<prId>-task` (the `task.update`), so a second desktop's batch is an
+  idempotent replay.
 
 Thread membership rules (fase 5):
 
@@ -402,7 +431,7 @@ Rules:
   exception is a `thread.participant.remove` op, which also reaches the person it removes, so
   their device can drop the thread, and a `thread.delete` op, which reaches the people in its
   `participantIds` (the thread no longer exists to check). Task,
-  checklist, review, `agent.run` and `git.push` ops are visible to every workspace member.
+  checklist, review, `pr`, `agent.run` and `git.push` ops are visible to every workspace member.
 - `resync` means something outside the oplog changed (a membership): the client refetches
   the snapshot. `revoked` means the user's access to this workspace ended (removed, or the
   workspace was deleted): the server closes the socket and the client must not reconnect.

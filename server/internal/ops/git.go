@@ -10,7 +10,7 @@ import (
 )
 
 // gitPushPayload is what the desktop reports after reading a push from the clone's
-// reflog. Nothing is stored besides the op and its event.
+// reflog. Besides the op and its event, it moves the head of the branch's open pull request.
 type gitPushPayload struct {
 	Branch    string `json:"branch"`
 	HeadSha   string `json:"headSha"`
@@ -19,7 +19,7 @@ type gitPushPayload struct {
 	NewBranch bool   `json:"newBranch"`
 }
 
-func applyGitPush(_ context.Context, _ store.Tx, op *domain.Op, _ time.Time) error {
+func applyGitPush(ctx context.Context, tx store.Tx, op *domain.Op, now time.Time) error {
 	if op.ActorKind != domain.ActorUser {
 		return fmt.Errorf("%w: only people push", ErrInvalid)
 	}
@@ -35,6 +35,17 @@ func applyGitPush(_ context.Context, _ store.Tx, op *domain.Op, _ time.Time) err
 	}
 	if p.Commits < 0 {
 		return fmt.Errorf("%w: commits cannot be negative", ErrInvalid)
+	}
+	prs, err := tx.OpenPullRequestsByBranch(ctx, p.Branch)
+	if err != nil {
+		return err
+	}
+	for i := range prs {
+		prs[i].HeadSha = p.HeadSha
+		prs[i].UpdatedAt = now
+		if err := tx.PutPullRequest(ctx, &prs[i]); err != nil {
+			return err
+		}
 	}
 	return nil
 }
