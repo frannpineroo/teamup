@@ -84,6 +84,50 @@ func (s TaskStatus) Valid() bool {
 	return false
 }
 
+type TaskPriority string
+
+const (
+	PriorityNone   TaskPriority = "none"
+	PriorityLow    TaskPriority = "low"
+	PriorityMedium TaskPriority = "medium"
+	PriorityHigh   TaskPriority = "high"
+	PriorityUrgent TaskPriority = "urgent"
+)
+
+func (p TaskPriority) Valid() bool {
+	switch p {
+	case PriorityNone, PriorityLow, PriorityMedium, PriorityHigh, PriorityUrgent:
+		return true
+	}
+	return false
+}
+
+// LabelColor is one of the theme's label tokens; free hex is not accepted.
+type LabelColor string
+
+const (
+	LabelGray   LabelColor = "gray"
+	LabelRed    LabelColor = "red"
+	LabelOrange LabelColor = "orange"
+	LabelYellow LabelColor = "yellow"
+	LabelGreen  LabelColor = "green"
+	LabelBlue   LabelColor = "blue"
+	LabelPurple LabelColor = "purple"
+	LabelPink   LabelColor = "pink"
+)
+
+// LabelColors is the enum in order; a new label without a color takes the next one.
+var LabelColors = []LabelColor{LabelGray, LabelRed, LabelOrange, LabelYellow, LabelGreen, LabelBlue, LabelPurple, LabelPink}
+
+func (c LabelColor) Valid() bool {
+	for _, candidate := range LabelColors {
+		if candidate == c {
+			return true
+		}
+	}
+	return false
+}
+
 type TestStatus string
 
 const (

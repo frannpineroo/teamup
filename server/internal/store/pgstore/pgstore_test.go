@@ -120,8 +120,8 @@ func TestMigrationsRoundTrip(t *testing.T) {
 	if _, err := p.Up(ctx); err != nil {
 		t.Fatalf("up: %v", err)
 	}
-	if n := countTables(); n != 28 {
-		t.Fatalf("after up: %d tables, want 28", n)
+	if n := countTables(); n != 30 {
+		t.Fatalf("after up: %d tables, want 30", n)
 	}
 	if _, err := p.DownTo(ctx, 0); err != nil {
 		t.Fatalf("down: %v", err)

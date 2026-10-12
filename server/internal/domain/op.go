@@ -115,6 +115,8 @@ type Snapshot struct {
 	Agents             []Agent             `json:"agents"`
 	Tasks              []Task              `json:"tasks"`
 	TaskAssignees      []TaskAssignee      `json:"taskAssignees"`
+	Labels             []Label             `json:"labels"`
+	TaskLabels         []TaskLabel         `json:"taskLabels"`
 	ChecklistItems     []ChecklistItem     `json:"checklistItems"`
 	TaskFiles          []TaskFile          `json:"taskFiles"`
 	TaskChanges        []TaskChange        `json:"taskChanges"`

@@ -30,6 +30,7 @@ func Run(t *testing.T, open Opener) {
 	t.Run("agents integrations workspaces", func(t *testing.T) { testAgentsWorkspaces(t, open(t)) })
 	t.Run("apply", func(t *testing.T) { testApply(t, open(t)) })
 	t.Run("tasks by branch", func(t *testing.T) { testTasksByBranch(t, open(t)) })
+	t.Run("labels", func(t *testing.T) { testLabels(t, open(t)) })
 	t.Run("snapshot visibility", func(t *testing.T) { testSnapshotVisibility(t, open(t)) })
 	t.Run("seed", func(t *testing.T) { testSeed(t, open(t)) })
 }
@@ -725,4 +726,88 @@ func testMembershipAndDeletion(t *testing.T, s store.Store) {
 		t.Fatalf("workspaces after delete = %+v, %v", list, err)
 	}
 	wantErr(t, s.DeleteWorkspace(ctx, "w1"), store.ErrNotFound)
+}
+
+func testLabels(t *testing.T, s store.Store) {
+	mkUser(t, s, "u1")
+	mkOrg(t, s, "o1", domain.LicenseStandard)
+	mkWorkspace(t, s, "w1", "o1")
+	mkWorkspace(t, s, "w2", "o1")
+	n := now()
+	must(t, s.Apply(ctx, "w1", func(ctx context.Context, tx store.Tx) error {
+		seq, err := tx.NextTaskSeq(ctx)
+		if err != nil {
+			return err
+		}
+		if err := tx.PutTask(ctx, &domain.Task{ID: "tl1", WorkspaceID: "w1", Seq: seq, Title: "Login", Status: domain.TaskBacklog,
+			Priority: domain.PriorityHigh, DueDate: domain.Ptr("2026-07-02"), CreatedBy: "u1", CreatedAt: n, UpdatedAt: n}); err != nil {
+			return err
+		}
+		if err := tx.PutLabel(ctx, &domain.Label{ID: "l1", WorkspaceID: "w1", Name: "Backend", Color: domain.LabelBlue, CreatedBy: "u1", CreatedAt: n}); err != nil {
+			return err
+		}
+		if err := tx.PutLabel(ctx, &domain.Label{ID: "l2", WorkspaceID: "w1", Name: "QA", Color: domain.LabelGreen, CreatedBy: "u1", CreatedAt: n}); err != nil {
+			return err
+		}
+		if err := tx.PutTaskLabel(ctx, &domain.TaskLabel{TaskID: "tl1", LabelID: "l1", CreatedAt: n}); err != nil {
+			return err
+		}
+		if err := tx.PutTaskLabel(ctx, &domain.TaskLabel{TaskID: "tl1", LabelID: "l2", CreatedAt: n}); err != nil {
+			return err
+		}
+		byName, err := tx.LabelByName(ctx, "backend")
+		if err != nil || byName.ID != "l1" {
+			t.Fatalf("LabelByName(backend) = %+v, %v", byName, err)
+		}
+		if _, err := tx.LabelByName(ctx, "nope"); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("LabelByName(nope) err = %v", err)
+		}
+		count, err := tx.CountLabels(ctx)
+		if err != nil || count != 2 {
+			t.Fatalf("CountLabels = %d, %v", count, err)
+		}
+		if _, err := tx.GetTaskLabel(ctx, "tl1", "l2"); err != nil {
+			t.Fatalf("GetTaskLabel = %v", err)
+		}
+		if err := tx.DeleteLabel(ctx, "l2"); err != nil {
+			return err
+		}
+		if _, err := tx.GetLabel(ctx, "l2"); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("deleted label still there: %v", err)
+		}
+		if _, err := tx.GetTaskLabel(ctx, "tl1", "l2"); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("task_labels row survived its label: %v", err)
+		}
+		task, err := tx.GetTask(ctx, "tl1")
+		if err != nil {
+			return err
+		}
+		if task.Priority != domain.PriorityHigh || task.DueDate == nil || *task.DueDate != "2026-07-02" {
+			t.Fatalf("task = %+v", task)
+		}
+		task.DueDate = nil
+		return tx.PutTask(ctx, task)
+	}))
+
+	snap, err := s.Snapshot(ctx, "w1", "u1")
+	must(t, err)
+	if len(snap.Labels) != 1 || snap.Labels[0].Name != "Backend" {
+		t.Fatalf("labels = %+v", snap.Labels)
+	}
+	if len(snap.TaskLabels) != 1 || snap.TaskLabels[0].LabelID != "l1" {
+		t.Fatalf("taskLabels = %+v", snap.TaskLabels)
+	}
+	if len(snap.Tasks) != 1 || snap.Tasks[0].DueDate != nil || snap.Tasks[0].Priority != domain.PriorityHigh {
+		t.Fatalf("tasks = %+v", snap.Tasks)
+	}
+
+	must(t, s.Apply(ctx, "w2", func(ctx context.Context, tx store.Tx) error {
+		if _, err := tx.GetLabel(ctx, "l1"); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("w2 sees w1's label: %v", err)
+		}
+		if _, err := tx.LabelByName(ctx, "Backend"); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("w2 finds w1's label by name: %v", err)
+		}
+		return nil
+	}))
 }

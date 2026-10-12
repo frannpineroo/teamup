@@ -191,12 +191,14 @@ func (t *pgTx) exec(ctx context.Context, format, id string, sql string, args ...
 
 // --- tasks -------------------------------------------------------------------------
 
-const taskCols = `id, workspace_id, seq, title, description, status, progress, branch, created_by, created_at, updated_at`
+// taskCols reads the due date as YYYY-MM-DD text, so DueDate is a plain *string in Go.
+const taskCols = `id, workspace_id, seq, title, description, status, progress, branch, priority,
+	to_char(due_date, 'YYYY-MM-DD'), created_by, created_at, updated_at`
 
 func scanTask(r scanner) (*domain.Task, error) {
 	var tk domain.Task
 	err := r.Scan(&tk.ID, &tk.WorkspaceID, &tk.Seq, &tk.Title, &tk.Description, &tk.Status, &tk.Progress,
-		&tk.Branch, &tk.CreatedBy, &tk.CreatedAt, &tk.UpdatedAt)
+		&tk.Branch, &tk.Priority, &tk.DueDate, &tk.CreatedBy, &tk.CreatedAt, &tk.UpdatedAt)
 	return &tk, err
 }
 
@@ -227,14 +229,20 @@ func (t *pgTx) TaskIDsByBranch(ctx context.Context, branch string) ([]string, er
 
 func (t *pgTx) PutTask(ctx context.Context, tk *domain.Task) error {
 	tk.WorkspaceID = t.workspaceID
-	err := t.exec(ctx, "put task %q", tk.ID, `insert into tasks (`+taskCols+`)
-		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+	priority := tk.Priority
+	if priority == "" {
+		priority = domain.PriorityNone
+	}
+	err := t.exec(ctx, "put task %q", tk.ID, `insert into tasks (id, workspace_id, seq, title, description,
+			status, progress, branch, priority, due_date, created_by, created_at, updated_at)
+		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text::date, $11, $12, $13)
 		on conflict (id) do update set seq = excluded.seq, title = excluded.title,
 			description = excluded.description, status = excluded.status, progress = excluded.progress,
-			branch = excluded.branch, updated_at = excluded.updated_at
+			branch = excluded.branch, priority = excluded.priority, due_date = excluded.due_date,
+			updated_at = excluded.updated_at
 		where tasks.workspace_id = excluded.workspace_id`,
 		tk.ID, tk.WorkspaceID, tk.Seq, tk.Title, tk.Description, tk.Status, tk.Progress, tk.Branch,
-		tk.CreatedBy, tk.CreatedAt, tk.UpdatedAt)
+		priority, tk.DueDate, tk.CreatedBy, tk.CreatedAt, tk.UpdatedAt)
 	if err != nil {
 		return err
 	}
@@ -309,6 +317,77 @@ func (t *pgTx) DeleteTaskFile(ctx context.Context, taskID, filePath string) erro
 	_, err := t.write(ctx, `delete from task_files where task_id = $1 and file_path = $2 and `+
 		fmt.Sprintf(inWorkspaceTask, 3), taskID, filePath, t.workspaceID)
 	return wrap(err, "delete task file %s/%s", taskID, filePath)
+}
+
+// --- labels ---------------------------------------------------------------------------
+
+const labelCols = `id, workspace_id, name, color, created_by, created_at`
+
+func scanLabel(r scanner) (*domain.Label, error) {
+	var l domain.Label
+	err := r.Scan(&l.ID, &l.WorkspaceID, &l.Name, &l.Color, &l.CreatedBy, &l.CreatedAt)
+	return &l, err
+}
+
+func (t *pgTx) GetLabel(ctx context.Context, id string) (*domain.Label, error) {
+	l, err := scanLabel(t.tx.QueryRow(ctx, `select `+labelCols+` from labels where id = $1 and workspace_id = $2`, id, t.workspaceID))
+	if err != nil {
+		return nil, wrap(err, "label %q", id)
+	}
+	return l, nil
+}
+
+func (t *pgTx) LabelByName(ctx context.Context, name string) (*domain.Label, error) {
+	l, err := scanLabel(t.tx.QueryRow(ctx, `select `+labelCols+` from labels
+		where workspace_id = $1 and lower(name) = lower($2)`, t.workspaceID, name))
+	if err != nil {
+		return nil, wrap(err, "label named %q", name)
+	}
+	return l, nil
+}
+
+func (t *pgTx) CountLabels(ctx context.Context) (int, error) {
+	var n int
+	err := t.tx.QueryRow(ctx, `select count(*) from labels where workspace_id = $1`, t.workspaceID).Scan(&n)
+	return n, wrap(err, "count labels")
+}
+
+func (t *pgTx) PutLabel(ctx context.Context, l *domain.Label) error {
+	return t.exec(ctx, "put label %q", l.ID, `insert into labels (`+labelCols+`) values ($1, $2, $3, $4, $5, $6)
+		on conflict (id) do update set name = excluded.name, color = excluded.color
+		where labels.workspace_id = excluded.workspace_id`,
+		l.ID, l.WorkspaceID, l.Name, l.Color, l.CreatedBy, l.CreatedAt)
+}
+
+func (t *pgTx) DeleteLabel(ctx context.Context, id string) error {
+	_, err := t.write(ctx, `delete from labels where id = $1 and workspace_id = $2`, id, t.workspaceID)
+	return wrap(err, "delete label %q", id)
+}
+
+func (t *pgTx) GetTaskLabel(ctx context.Context, taskID, labelID string) (*domain.TaskLabel, error) {
+	var tl domain.TaskLabel
+	err := t.tx.QueryRow(ctx, `select task_id, label_id, created_at from task_labels
+		where task_id = $1 and label_id = $2 and `+fmt.Sprintf(inWorkspaceTask, 3), taskID, labelID, t.workspaceID,
+	).Scan(&tl.TaskID, &tl.LabelID, &tl.CreatedAt)
+	if err != nil {
+		return nil, wrap(err, "task label %s/%s", taskID, labelID)
+	}
+	return &tl, nil
+}
+
+func (t *pgTx) PutTaskLabel(ctx context.Context, tl *domain.TaskLabel) error {
+	if err := t.requireTask(ctx, tl.TaskID); err != nil {
+		return err
+	}
+	_, err := t.write(ctx, `insert into task_labels (task_id, label_id, created_at) values ($1, $2, $3)
+		on conflict (task_id, label_id) do nothing`, tl.TaskID, tl.LabelID, tl.CreatedAt)
+	return wrap(err, "put task label %s/%s", tl.TaskID, tl.LabelID)
+}
+
+func (t *pgTx) DeleteTaskLabel(ctx context.Context, taskID, labelID string) error {
+	_, err := t.write(ctx, `delete from task_labels where task_id = $1 and label_id = $2 and `+
+		fmt.Sprintf(inWorkspaceTask, 3), taskID, labelID, t.workspaceID)
+	return wrap(err, "delete task label %s/%s", taskID, labelID)
 }
 
 // requireTask rejects satellite writes aimed at another workspace's task.

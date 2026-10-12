@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/frannpineroo/teamup/server/internal/domain"
 	"github.com/frannpineroo/teamup/server/internal/store"
@@ -34,6 +35,8 @@ func (d *workspaceData) copy() *workspaceData {
 	c := &workspaceData{
 		tasks:           copyMap(d.tasks),
 		taskAssignees:   copyNested(d.taskAssignees),
+		labels:          copyMap(d.labels),
+		taskLabels:      copyNested(d.taskLabels),
 		checklistItems:  copyMap(d.checklistItems),
 		taskFiles:       copyNested(d.taskFiles),
 		taskChanges:     copyMap(d.taskChanges),
@@ -279,6 +282,78 @@ func (t *memTx) DeleteTaskFile(_ context.Context, taskID, filePath string) error
 	inner = copyMap(inner)
 	delete(inner, filePath)
 	t.d.taskFiles[taskID] = inner
+	return nil
+}
+
+// --- labels ---------------------------------------------------------------------------
+
+func (t *memTx) GetLabel(_ context.Context, id string) (*domain.Label, error) {
+	l, ok := t.d.labels[id]
+	if !ok {
+		return nil, fmt.Errorf("label %q: %w", id, store.ErrNotFound)
+	}
+	return clone(l), nil
+}
+
+func (t *memTx) LabelByName(_ context.Context, name string) (*domain.Label, error) {
+	for _, l := range t.d.labels {
+		if strings.EqualFold(l.Name, name) {
+			return clone(l), nil
+		}
+	}
+	return nil, fmt.Errorf("label named %q: %w", name, store.ErrNotFound)
+}
+
+func (t *memTx) CountLabels(_ context.Context) (int, error) {
+	return len(t.d.labels), nil
+}
+
+func (t *memTx) PutLabel(_ context.Context, l *domain.Label) error {
+	t.d.labels[l.ID] = clone(l)
+	return nil
+}
+
+func (t *memTx) DeleteLabel(_ context.Context, id string) error {
+	delete(t.d.labels, id)
+	for taskID, inner := range t.d.taskLabels {
+		if _, ok := inner[id]; !ok {
+			continue
+		}
+		inner = copyMap(inner)
+		delete(inner, id)
+		t.d.taskLabels[taskID] = inner
+	}
+	return nil
+}
+
+func (t *memTx) GetTaskLabel(_ context.Context, taskID, labelID string) (*domain.TaskLabel, error) {
+	tl, ok := t.d.taskLabels[taskID][labelID]
+	if !ok {
+		return nil, fmt.Errorf("task label %s/%s: %w", taskID, labelID, store.ErrNotFound)
+	}
+	return clone(tl), nil
+}
+
+func (t *memTx) PutTaskLabel(_ context.Context, tl *domain.TaskLabel) error {
+	inner, ok := t.d.taskLabels[tl.TaskID]
+	if !ok {
+		inner = map[string]*domain.TaskLabel{}
+	} else {
+		inner = copyMap(inner)
+	}
+	inner[tl.LabelID] = clone(tl)
+	t.d.taskLabels[tl.TaskID] = inner
+	return nil
+}
+
+func (t *memTx) DeleteTaskLabel(_ context.Context, taskID, labelID string) error {
+	inner, ok := t.d.taskLabels[taskID]
+	if !ok {
+		return nil
+	}
+	inner = copyMap(inner)
+	delete(inner, labelID)
+	t.d.taskLabels[taskID] = inner
 	return nil
 }
 

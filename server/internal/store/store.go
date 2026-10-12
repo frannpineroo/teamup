@@ -184,6 +184,16 @@ type Tx interface {
 	TaskIDsByBranch(ctx context.Context, branch string) ([]string, error)
 	PutTask(ctx context.Context, t *domain.Task) error
 	NextTaskSeq(ctx context.Context) (int, error)
+	GetLabel(ctx context.Context, id string) (*domain.Label, error)
+	// LabelByName finds this workspace's label by name, ignoring case.
+	LabelByName(ctx context.Context, name string) (*domain.Label, error)
+	CountLabels(ctx context.Context) (int, error)
+	PutLabel(ctx context.Context, l *domain.Label) error
+	// DeleteLabel removes the label and every task_labels row that points at it.
+	DeleteLabel(ctx context.Context, id string) error
+	GetTaskLabel(ctx context.Context, taskID, labelID string) (*domain.TaskLabel, error)
+	PutTaskLabel(ctx context.Context, tl *domain.TaskLabel) error
+	DeleteTaskLabel(ctx context.Context, taskID, labelID string) error
 	GetTaskAssignee(ctx context.Context, taskID, actorID string) (*domain.TaskAssignee, error)
 	PutTaskAssignee(ctx context.Context, a *domain.TaskAssignee) error
 	DeleteTaskAssignee(ctx context.Context, taskID, actorID string) error

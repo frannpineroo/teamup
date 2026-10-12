@@ -23,6 +23,8 @@ import (
 type workspaceData struct {
 	tasks          map[string]*domain.Task
 	taskAssignees  map[string]map[string]*domain.TaskAssignee // taskID -> actorID
+	labels         map[string]*domain.Label
+	taskLabels     map[string]map[string]*domain.TaskLabel // taskID -> labelID
 	checklistItems map[string]*domain.ChecklistItem
 	taskFiles      map[string]map[string]*domain.TaskFile // taskID -> filePath
 	taskChanges    map[string]*domain.TaskChange
@@ -50,6 +52,8 @@ func newWorkspaceData() *workspaceData {
 	return &workspaceData{
 		tasks:           map[string]*domain.Task{},
 		taskAssignees:   map[string]map[string]*domain.TaskAssignee{},
+		labels:          map[string]*domain.Label{},
+		taskLabels:      map[string]map[string]*domain.TaskLabel{},
 		checklistItems:  map[string]*domain.ChecklistItem{},
 		taskFiles:       map[string]map[string]*domain.TaskFile{},
 		taskChanges:     map[string]*domain.TaskChange{},

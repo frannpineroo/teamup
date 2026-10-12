@@ -39,6 +39,8 @@ func (s *Store) Snapshot(_ context.Context, workspaceID, viewerID string) (*doma
 		Agents:             []domain.Agent{},
 		Tasks:              []domain.Task{},
 		TaskAssignees:      []domain.TaskAssignee{},
+		Labels:             []domain.Label{},
+		TaskLabels:         []domain.TaskLabel{},
 		ChecklistItems:     []domain.ChecklistItem{},
 		TaskFiles:          []domain.TaskFile{},
 		TaskChanges:        []domain.TaskChange{},
@@ -94,6 +96,23 @@ func (s *Store) Snapshot(_ context.Context, workspaceID, viewerID string) (*doma
 			return snap.TaskAssignees[i].TaskID < snap.TaskAssignees[j].TaskID
 		}
 		return snap.TaskAssignees[i].ActorID < snap.TaskAssignees[j].ActorID
+	})
+
+	for _, l := range d.labels {
+		snap.Labels = append(snap.Labels, *l)
+	}
+	sortByCreated(snap.Labels, func(l domain.Label) (int64, string) { return l.CreatedAt.UnixNano(), l.ID })
+
+	for _, byLabel := range d.taskLabels {
+		for _, tl := range byLabel {
+			snap.TaskLabels = append(snap.TaskLabels, *tl)
+		}
+	}
+	sort.Slice(snap.TaskLabels, func(i, j int) bool {
+		if snap.TaskLabels[i].TaskID != snap.TaskLabels[j].TaskID {
+			return snap.TaskLabels[i].TaskID < snap.TaskLabels[j].TaskID
+		}
+		return snap.TaskLabels[i].LabelID < snap.TaskLabels[j].LabelID
 	})
 
 	for _, item := range d.checklistItems {

@@ -135,23 +135,40 @@ type Agent struct {
 }
 
 type Task struct {
-	ID          string     `json:"id"`
-	WorkspaceID string     `json:"workspaceId"`
-	Seq         int        `json:"seq"`
-	Title       string     `json:"title"`
-	Description string     `json:"description"`
-	Status      TaskStatus `json:"status"`
-	Progress    int        `json:"progress"`
-	Branch      *string    `json:"branch"`
-	CreatedBy   string     `json:"createdBy"`
-	CreatedAt   time.Time  `json:"createdAt"`
-	UpdatedAt   time.Time  `json:"updatedAt"`
+	ID          string       `json:"id"`
+	WorkspaceID string       `json:"workspaceId"`
+	Seq         int          `json:"seq"`
+	Title       string       `json:"title"`
+	Description string       `json:"description"`
+	Status      TaskStatus   `json:"status"`
+	Progress    int          `json:"progress"`
+	Branch      *string      `json:"branch"`
+	Priority    TaskPriority `json:"priority"`
+	DueDate     *string      `json:"dueDate"` // YYYY-MM-DD
+	CreatedBy   string       `json:"createdBy"`
+	CreatedAt   time.Time    `json:"createdAt"`
+	UpdatedAt   time.Time    `json:"updatedAt"`
 }
 
 type TaskAssignee struct {
 	TaskID    string    `json:"taskId"`
 	ActorID   string    `json:"actorId"`
 	ActorKind ActorKind `json:"actorKind"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+type Label struct {
+	ID          string     `json:"id"`
+	WorkspaceID string     `json:"workspaceId"`
+	Name        string     `json:"name"`
+	Color       LabelColor `json:"color"`
+	CreatedBy   string     `json:"createdBy"`
+	CreatedAt   time.Time  `json:"createdAt"`
+}
+
+type TaskLabel struct {
+	TaskID    string    `json:"taskId"`
+	LabelID   string    `json:"labelId"`
 	CreatedAt time.Time `json:"createdAt"`
 }
 

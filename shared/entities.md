@@ -28,6 +28,8 @@ JSON field names are `camelCase` on the wire and `snake_case` in SQL.
 | `LicenseKind` | `standard`, `enterprise` |
 | `PresenceState` | `active`, `away`, `idle`, `working`, `paused`, `review` |
 | `TaskStatus` | `backlog`, `in_progress`, `review`, `completed` |
+| `TaskPriority` | `none`, `low`, `medium`, `high`, `urgent` |
+| `LabelColor` | `gray`, `red`, `orange`, `yellow`, `green`, `blue`, `purple`, `pink` |
 | `TestStatus` | `pass`, `fail`, `running`, `queued` |
 | `ThreadKind` | `project`, `task`, `file`, `member`, `chat` |
 | `ThreadVisibility` | `private`, `team`, `org` |
@@ -264,6 +266,8 @@ Presence {
 | `status` | text not null | `TaskStatus` |
 | `progress` | integer not null default 0 | 0-100 |
 | `branch` | text null | |
+| `priority` | text not null default `'none'` | `TaskPriority` |
+| `due_date` | date null | date only, no time or zone |
 | `created_by` | text not null | actor id |
 | `created_at` / `updated_at` | timestamptz | |
 
@@ -274,6 +278,27 @@ Constraints: `unique (workspace_id, seq)`, `index (workspace_id, status)`,
 
 Primary key `(task_id, actor_id)`; columns `actor_kind`, `created_at`. `index (actor_id)`.
 Polymorphic by design: an assignee is a user or an agent.
+
+### `labels`
+
+The project's label catalog. Any member who can write creates labels (also by typing a new
+name on a task); project admins rename, recolor and delete them.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | text pk | |
+| `workspace_id` | text fk -> workspaces.id | cascade |
+| `name` | text not null | trimmed, 1-40 characters |
+| `color` | text not null | `LabelColor` |
+| `created_by` | text not null | actor id |
+| `created_at` | timestamptz | |
+
+Constraints: `unique (workspace_id, lower(name))`.
+
+### `task_labels`
+
+Primary key `(task_id, label_id)`; `task_id` fk -> tasks.id cascade, `label_id` fk ->
+labels.id cascade; column `created_at`. `index (label_id)`.
 
 ### `task_checklist_items`
 

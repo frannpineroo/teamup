@@ -99,6 +99,18 @@ func (s *Store) fillSnapshot(ctx context.Context, tx pgx.Tx, snap *domain.Snapsh
 			join tasks t on t.id = a.task_id where t.workspace_id = $1 order by a.task_id, a.actor_id`, wsID)
 		return
 	})
+	step("labels", func() (e error) {
+		snap.Labels, e = list(ctx, tx, scanLabel, `select `+labelCols+` from labels where workspace_id = $1 order by created_at, id`, wsID)
+		return
+	})
+	step("task labels", func() (e error) {
+		snap.TaskLabels, e = list(ctx, tx, func(r scanner) (*domain.TaskLabel, error) {
+			var tl domain.TaskLabel
+			return &tl, r.Scan(&tl.TaskID, &tl.LabelID, &tl.CreatedAt)
+		}, `select l.task_id, l.label_id, l.created_at from task_labels l
+			join tasks t on t.id = l.task_id where t.workspace_id = $1 order by l.task_id, l.label_id`, wsID)
+		return
+	})
 	step("checklist items", func() (e error) {
 		snap.ChecklistItems, e = list(ctx, tx, func(r scanner) (*domain.ChecklistItem, error) {
 			var c domain.ChecklistItem
