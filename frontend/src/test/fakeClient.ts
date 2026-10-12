@@ -4,6 +4,7 @@ import { createTerminalRouter } from '../client/terminalEvents'
 import type {
   AgentClis,
   GitBranchRef,
+  GitRecentBranch,
   GitDiffLine,
   GitFile,
   GitFileNode,
@@ -168,6 +169,10 @@ export class FakeClient implements WorkspaceClient {
       { name: 'main', remote: false, current: true },
       { name: 'develop', remote: false, current: false },
       { name: 'origin/feature-login', remote: true, current: false },
+    ]),
+    recentBranches: vi.fn(async (_limit: number): Promise<GitRecentBranch[]> => [
+      { name: 'feature-login', remote: false, current: false, author: 'Ana', committedAt: '2026-01-01T00:00:00Z' },
+      { name: 'main', remote: false, current: true, author: 'Fran', committedAt: '2025-12-31T00:00:00Z' },
     ]),
     checkout: vi.fn(async (name: string): Promise<WorkspaceFolder> => ({ path: '/repo', state: 'linked', branch: name.replace(/^origin\//, '') })),
     createBranch: vi.fn(async (name: string): Promise<WorkspaceFolder> => ({ path: '/repo', state: 'linked', branch: name })),

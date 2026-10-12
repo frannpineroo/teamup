@@ -29,6 +29,7 @@ import {
   type GitDiffLine,
   type GitFile,
   type GitBranchRef,
+  type GitRecentBranch,
   type GitFileNode,
   type GitPort,
   type GitStatus,
@@ -64,6 +65,7 @@ type BridgeApi = {
   GitSync(): Promise<GitSync>
   GitFetch(): Promise<void>
   GitAllBranches(): Promise<GitBranchRef[]>
+  GitRecentBranches(limit: number): Promise<GitRecentBranch[]>
   GitCheckout(name: string): Promise<WorkspaceFolder>
   GitCreateBranch(name: string): Promise<WorkspaceFolder>
   GitPull(): Promise<void>
@@ -295,6 +297,7 @@ export class BridgeClient implements WorkspaceClient {
     sync: () => viaBridge(this.api.GitSync()),
     fetch: () => viaBridge(this.api.GitFetch()),
     allBranches: () => viaBridge(this.api.GitAllBranches()),
+    recentBranches: (limit) => viaBridge(this.api.GitRecentBranches(limit)),
     checkout: (name) => viaBridge(this.api.GitCheckout(name)),
     createBranch: (name) => viaBridge(this.api.GitCreateBranch(name)),
     pull: () => viaBridge(this.api.GitPull()),

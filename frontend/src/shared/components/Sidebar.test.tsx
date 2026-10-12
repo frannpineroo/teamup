@@ -38,11 +38,14 @@ describe('Sidebar (R1)', () => {
     expect(screen.queryByText('Repository')).toBeNull()
   })
 
-  it('Desk shows Connected; the other views do not', async () => {
+  it('Desk shows Connected then Branches; the other views do not', async () => {
     const ctx = await bootSidebar()
     expect(screen.getByRole('region', { name: 'Connected · 0' })).toBeTruthy()
+    await screen.findByRole('region', { name: 'Branches' })
+    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Connected · 0', 'Branches'])
     act(() => ctx.store.openView('tasks'))
     expect(screen.queryByRole('region', { name: /^Connected/ })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Branches' })).toBeNull()
   })
 
   it('collapses the whole sidebar', async () => {

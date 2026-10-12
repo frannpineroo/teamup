@@ -138,6 +138,8 @@ export type WorkspaceFolder = { path: string; state: 'none' | 'linked' | 'missin
 /** Where the checked-out branch stands against its upstream on origin. */
 export type GitSync = { upstream: string; ahead: number; behind: number; detached: boolean; hasRemote: boolean }
 export type GitBranchRef = { name: string; remote: boolean; current: boolean }
+/** A branch with its last commit; committedAt is ISO 8601. */
+export type GitRecentBranch = { name: string; remote: boolean; current: boolean; author: string; committedAt: string }
 
 /**
  * The real repository. Desktop only: the bridge reads this device's clone through go-git
@@ -163,6 +165,8 @@ export type GitPort = {
   fetch(): Promise<void>
   /** Local branches, then origin's branches that have no local branch of the same name. */
   allBranches(): Promise<GitBranchRef[]>
+  /** Up to limit branches, newest commit first; same set as allBranches. */
+  recentBranches(limit: number): Promise<GitRecentBranch[]>
   /** A local branch, or origin/<x>, which creates the local x that tracks it. */
   checkout(name: string): Promise<WorkspaceFolder>
   createBranch(name: string): Promise<WorkspaceFolder>
