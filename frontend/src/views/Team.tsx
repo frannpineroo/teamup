@@ -1,17 +1,16 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { client } from '../client'
 import type { OrgMember } from '../client/types'
 import type { OrgRole } from '../domain/types'
 import { isOnline } from '../lib/privacy'
-import { displayName, memberCaption } from '../lib/names'
-import { isDirectBetween } from '../store/selectors'
+import { displayName } from '../lib/names'
 import { useWorkspace } from '../store/workspace'
-import { Avatar, Bar, Presence, UnreadBadge } from '../components/ui'
-import { ChannelList, ChannelPanel } from './Channels'
-import { Conversation } from './Conversation'
+import { Presence, UnreadBadge } from '../shared/components/ui'
+import { ChannelList, ChannelPanel } from '../shared/components/Channels'
+import { MemberSession } from '../shared/components/MemberSession'
 
 export function Team() {
-  const { workspace, index, memberId, channelId, channels, openChannel, unread, openMember, openTask, openFile, dispatch, chats, currentUserId, membershipVersion } =
+  const { workspace, index, memberId, channelId, channels, openChannel, unread, openMember, dispatch, membershipVersion } =
     useWorkspace()
   const channel = channels.find((c) => c.id === channelId)
   const [roles, setRoles] = useState<Record<string, OrgRole>>({})
@@ -30,30 +29,7 @@ export function Team() {
   const people = workspace.members.filter((m) => m.kind === 'human')
   const agents = workspace.members.filter((m) => m.kind === 'agent')
   const selected = channel ? undefined : index.membersById.get(memberId ?? people[0]?.id ?? '')
-  const task = selected?.currentTaskId
-    ? index.tasksById.get(selected.currentTaskId)
-    : undefined
   const liveCount = workspace.members.filter((m) => isOnline(m.state)).length
-  const canChat = selected?.kind === 'human' && selected.id !== currentUserId
-  // Every one-to-one chat with them, not just the oldest: two people starting a chat at the
-  // same time create two threads, and neither may hide its messages.
-  const selectedId = selected?.id
-  const direct = useMemo(
-    () =>
-      canChat && selectedId
-        ? chats.filter((c) => !c.isGroup && isDirectBetween(c.participantIds, currentUserId, selectedId))
-        : [],
-    [canChat, selectedId, chats, currentUserId],
-  )
-  const directIds = useMemo(() => direct.map((c) => c.id), [direct])
-  const messages = useMemo(() => direct.flatMap((c) => c.messages).sort((a, b) => a.at.localeCompare(b.at)), [direct])
-  const sendDirect = useCallback(
-    (body: string) => {
-      if (selectedId) dispatch({ type: 'send-direct', memberId: selectedId, body })
-    },
-    [dispatch, selectedId],
-  )
-
   return (
     <div className="team-layout">
       <nav className="team-list" aria-label="Conversations">
@@ -105,98 +81,9 @@ export function Team() {
       </nav>
 
       {channel && <ChannelPanel channel={channel} />}
-      {selected && (
-        <div className="session">
-          <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-            <Avatar member={selected} large />
-            <div>
-              <h1>{displayName(selected)}</h1>
-              <p className="lead">
-                {memberCaption(selected)} · {selected.state}
-              </p>
-            </div>
-          </div>
-
-          <div className="facts">
-            <div>
-              <b>Now</b>
-              <span>{selected.activity}</span>
-            </div>
-            {task && (
-              <div>
-                <b>Working on</b>
-                <button className="linkish" type="button" onClick={() => openTask(task.id)}>
-                  {task.title}
-                </button>
-              </div>
-            )}
-            {selected.progress != null && (
-              <div>
-                <b>Progress</b>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <Bar value={selected.progress} /> {selected.progress}%
-                </span>
-              </div>
-            )}
-            {selected.files && selected.files.length > 0 && (
-              <div>
-                <b>Files</b>
-                <span>
-                  {selected.files.map((path, i) => (
-                    <span key={path}>
-                      {i > 0 ? ', ' : ''}
-                      <button className="linkish" type="button" onClick={() => openFile(path)}>
-                        {path.split('/').pop()}
-                      </button>
-                    </span>
-                  ))}
-                </span>
-              </div>
-            )}
-            {selected.notes && selected.notes.length > 0 && (
-              <div>
-                <b>Activity</b>
-                <span>{selected.notes.join(' · ')}</span>
-              </div>
-            )}
-          </div>
-
-          {selected.kind === 'agent' && <p className="mute">Agent runs arrive in phase 6.</p>}
-          {selected.kind === 'agent' && selected.files?.[0] && (
-            <div className="actions">
-              <button
-                className="btn primary"
-                type="button"
-                onClick={() => dispatch({ type: 'review-file', path: selected.files![0] })}
-              >
-                Review changes
-              </button>
-            </div>
-          )}
-
-          {selected.kind === 'human' && task && (
-            <div className="actions">
-              <button className="btn" type="button" onClick={() => openTask(task.id)}>
-                Open task
-              </button>
-            </div>
-          )}
-
-          {canChat && (
-            <Conversation
-              threadIds={directIds}
-              messages={messages}
-              draftKey={selected.id}
-              label={`Message ${selected.name}`}
-              emptyText={`No messages with ${selected.name} yet.`}
-              send={sendDirect}
-              mentionCandidates={null}
-            />
-          )}
-        </div>
-      )}
+      {selected && <MemberSession member={selected} />}
     </div>
   )
 }
 
-export { composerRenderCount as directComposerRenderCount } from './Conversation'
+export { composerRenderCount as directComposerRenderCount } from '../shared/components/Conversation'

@@ -6,7 +6,7 @@ import type { SessionApi } from '../store/session'
 
 vi.mock('../client', async () => (await import('../test/fakeClient')).clientMockFactory())
 // xterm needs a real canvas; these tests only care which terminal is shown.
-vi.mock('../components/TerminalView', () => ({
+vi.mock('../shared/components/TerminalView', () => ({
   TerminalView: ({ tab, visible }: { tab: { id: string }; visible: boolean }) => <div data-testid={`terminal-${tab.id}`} hidden={!visible} />,
 }))
 

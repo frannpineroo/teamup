@@ -1,0 +1,98 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { client } from '../../../client'
+import { type PendingInvitation } from '../../../client/types'
+import type { OrgRole } from '../../../domain/types'
+import { message } from './message'
+
+export function Invitations({ workspaceId, canInviteOwners }: { workspaceId: string; canInviteOwners: boolean }) {
+  const [pending, setPending] = useState<PendingInvitation[]>([])
+  const [email, setEmail] = useState('')
+  const [role, setRole] = useState<OrgRole>('member')
+  const [token, setToken] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false)
+
+  const load = useCallback(() => {
+    client.listInvitations(workspaceId).then(setPending, (err) => setError(message(err)))
+  }, [workspaceId])
+  useEffect(load, [load])
+
+  async function invite(e: FormEvent) {
+    e.preventDefault()
+    if (busyRef.current || !email.trim()) return
+    busyRef.current = true
+    setBusy(true)
+    setError(null)
+    try {
+      const created = await client.createInvitation(workspaceId, email.trim(), role)
+      setToken(created.token)
+      setEmail('')
+      load()
+    } catch (err) {
+      setError(message(err))
+    } finally {
+      busyRef.current = false
+      setBusy(false)
+    }
+  }
+
+  async function revoke(id: string) {
+    try {
+      await client.revokeInvitation(workspaceId, id)
+      load()
+    } catch (err) {
+      setError(message(err))
+    }
+  }
+
+  return (
+    <div className="settings-block">
+      <h2>Invitations</h2>
+      <form className="admin-form" onSubmit={invite}>
+        <label>
+          Email
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </label>
+        <label>
+          Role
+          <select value={role} onChange={(e) => setRole(e.target.value as OrgRole)}>
+            <option value="member">member</option>
+            <option value="admin">admin</option>
+            <option value="guest">guest</option>
+            {canInviteOwners && <option value="owner">owner</option>}
+          </select>
+        </label>
+        <button className="btn" type="submit" disabled={busy || !email.trim()}>
+          Create invitation
+        </button>
+      </form>
+      {token && (
+        <div className="invite-token">
+          <code>{token}</code>
+          <button className="btn" type="button" onClick={() => void navigator.clipboard?.writeText(token)}>
+            Copy
+          </button>
+          <p className="mute">Share this token; it is shown only once.</p>
+        </div>
+      )}
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+      <ul aria-label="Pending invitations" className="settings-list">
+        {pending.map((inv) => (
+          <li key={inv.id}>
+            <span>{inv.email}</span>
+            <span className="mute">{inv.role}</span>
+            <span className="mute">{inv.expired ? 'Expired' : `Expires ${new Date(inv.expiresAt).toLocaleDateString()}`}</span>
+            <button className="btn" type="button" onClick={() => void revoke(inv.id)}>
+              Revoke
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}

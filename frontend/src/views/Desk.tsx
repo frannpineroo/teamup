@@ -1,7 +1,7 @@
-import { useCloseTerminal } from '../components/CloseTerminal'
-import { Start } from '../components/Start'
-import { TerminalTabs } from '../components/TerminalTabs'
-import { TerminalView } from '../components/TerminalView'
+import { useCloseTerminal } from '../shared/components/CloseTerminal'
+import { Start } from '../shared/components/Start'
+import { TerminalTabs } from '../shared/components/TerminalTabs'
+import { TerminalView } from '../shared/components/TerminalView'
 import type { TerminalLayout } from '../lib/terminalLayout'
 import { terminal, useTerminal } from '../store/terminal'
 

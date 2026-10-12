@@ -1,7 +1,7 @@
 import { isOnline, isWorkEvent } from '../lib/privacy'
 import { displayName, relativeTime } from '../lib/names'
 import { useDomain } from '../store/workspace'
-import { Bar, Presence } from '../components/ui'
+import { Bar, Presence } from '../shared/components/ui'
 
 export function Overview() {
   const { workspace, index, openTask, openMember } = useDomain()

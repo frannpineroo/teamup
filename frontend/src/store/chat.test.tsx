@@ -143,8 +143,8 @@ describe('chat between teammates, inside Team', () => {
 
   it('the right column is empty and the sidebar has no Chat view', async () => {
     await bootWorkspace({ users: people }, async () => {
-      const { ContextPanel } = await import('../components/ContextPanel')
-      const { Sidebar } = await import('../components/Sidebar')
+      const { ContextPanel } = await import('../shared/components/ContextPanel')
+      const { Sidebar } = await import('../shared/components/Sidebar')
       return (
         <>
           <Sidebar onCollapse={() => {}} />

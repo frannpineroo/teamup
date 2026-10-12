@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { BootScreen } from '../components/BootScreen'
+import { BootScreen } from '../shared/components/BootScreen'
 import { client } from '../client'
 import { ComposerCtx, createComposerApi, useComposerFocus, type ComposerApi } from './composer'
 import { errorCode, type ConnectionStatus, type GitChange, type GitFileNode, type WorkspaceFolder } from '../client/types'

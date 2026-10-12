@@ -5,8 +5,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { client } from '../client'
 import type { Session } from '../client/types'
-import { BootScreen } from '../components/BootScreen'
-import { LeaveDialog } from '../components/LeaveDialog'
+import { BootScreen } from '../shared/components/BootScreen'
+import { LeaveDialog } from '../shared/components/LeaveDialog'
 import type { LoadState } from './status'
 import { liveTabCount, terminal } from './terminal'
 

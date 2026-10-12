@@ -4,7 +4,7 @@ import { freshClient } from './test/boot'
 
 vi.mock('./client', async () => (await import('./test/fakeClient')).clientMockFactory())
 // xterm needs a real canvas; the shell only cares which terminal is shown.
-vi.mock('./components/TerminalView', () => ({
+vi.mock('./shared/components/TerminalView', () => ({
   TerminalView: ({ tab, visible }: { tab: { id: string }; visible: boolean }) => <div data-testid={`terminal-${tab.id}`} hidden={!visible} />,
 }))
 
@@ -113,8 +113,8 @@ describe('terminal isolation (6a)', () => {
     vi.resetModules()
     let sidebarRenders = 0
     let overviewRenders = 0
-    vi.doMock('./components/Sidebar', async (importOriginal) => {
-      const real = await importOriginal<typeof import('./components/Sidebar')>()
+    vi.doMock('./shared/components/Sidebar', async (importOriginal) => {
+      const real = await importOriginal<typeof import('./shared/components/Sidebar')>()
       return {
         Sidebar: () => {
           sidebarRenders += 1
@@ -133,7 +133,7 @@ describe('terminal isolation (6a)', () => {
       }
     })
     // A stand-in view that consumes the output the way xterm does: straight from the client.
-    vi.doMock('./components/TerminalView', async () => {
+    vi.doMock('./shared/components/TerminalView', async () => {
       const { useEffect } = await import('react')
       const { client } = await import('./client')
       return {
@@ -164,16 +164,16 @@ describe('terminal isolation (6a)', () => {
       for (let i = 0; i < 50; i++) client.terminalRouter.data('term-1', new TextEncoder().encode(`line ${i}\r\n`))
     })
     expect({ sidebar: sidebarRenders, overview: overviewRenders }).toEqual(before)
-    vi.doUnmock('./components/Sidebar')
+    vi.doUnmock('./shared/components/Sidebar')
     vi.doUnmock('./views/Overview')
-    vi.doUnmock('./components/TerminalView')
+    vi.doUnmock('./shared/components/TerminalView')
   })
 })
 
 describe('Desk (R1)', () => {
   // The isolation test above unmocks TerminalView when it ends; mock it again.
   beforeEach(() => {
-    vi.doMock('./components/TerminalView', () => ({
+    vi.doMock('./shared/components/TerminalView', () => ({
       TerminalView: ({ tab, visible }: { tab: { id: string }; visible: boolean }) => <div data-testid={`terminal-${tab.id}`} hidden={!visible} />,
     }))
   })

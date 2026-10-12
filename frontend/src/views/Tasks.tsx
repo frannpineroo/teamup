@@ -1,8 +1,7 @@
-import { memo } from 'react'
 import { useDomain, useUi } from '../store/workspace'
-import { Bar, StatusBadge } from '../components/ui'
+import { TaskRow } from '../shared/components/TaskRow'
 import { TaskDetail } from './TaskDetail'
-import type { Task, TaskStatus } from '../types'
+import type { TaskStatus } from '../types'
 
 const FILTERS: { id: TaskStatus | 'all'; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -11,31 +10,6 @@ const FILTERS: { id: TaskStatus | 'all'; label: string }[] = [
   { id: 'review', label: 'Review' },
   { id: 'completed', label: 'Completed' },
 ]
-
-const TaskRow = memo(function TaskRow({
-  task,
-  assigneeLabel,
-  onOpen,
-}: {
-  task: Task
-  assigneeLabel: string
-  onOpen: (id: string) => void
-}) {
-  return (
-    <button className="task-row" type="button" onClick={() => onOpen(task.id)}>
-      <div>
-        <div className="t-title">{task.title}</div>
-        <div className="t-meta">
-          <StatusBadge status={task.status} />
-          <span>{assigneeLabel}</span>
-          {task.pr ? <span>PR #{task.pr.number}</span> : task.branch ? <span>{task.branch}</span> : null}
-        </div>
-      </div>
-      <Bar value={task.progress} />
-      <span className="mute">{task.progress}%</span>
-    </button>
-  )
-})
 
 export function Tasks() {
   const { workspace, index, dispatch, openTask } = useDomain()

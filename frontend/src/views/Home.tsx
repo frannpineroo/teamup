@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Start } from '../components/Start'
+import { Start } from '../shared/components/Start'
 import { useTerminal } from '../store/terminal'
 import { Desk } from './Desk'
 

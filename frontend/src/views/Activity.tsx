@@ -2,8 +2,8 @@ import { memo, useCallback, useMemo } from 'react'
 import { isWorkEvent } from '../lib/privacy'
 import { displayName, relativeTime } from '../lib/names'
 import { useDomain } from '../store/workspace'
-import { Presence } from '../components/ui'
-import { VirtualList } from '../components/VirtualList'
+import { Presence } from '../shared/components/ui'
+import { VirtualList } from '../shared/components/VirtualList'
 import type { ActivityEvent, Member } from '../types'
 
 const ActivityRow = memo(function ActivityRow({

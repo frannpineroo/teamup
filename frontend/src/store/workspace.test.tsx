@@ -317,7 +317,7 @@ describe('WorkspaceProvider', () => {
     await freshClient()
     const { WorkspaceProvider, useWorkspace } = await import('./workspace')
     const { TestSession } = await import('../test/testSession')
-    const { Sidebar } = await import('../components/Sidebar')
+    const { Sidebar } = await import('../shared/components/Sidebar')
     const { Overview } = await import('../views/Overview')
     let latest: Store | null = null
     let sidebarRenders = 0
