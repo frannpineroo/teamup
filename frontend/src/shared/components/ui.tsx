@@ -73,9 +73,10 @@ export const icons = {
       <path d="M3.5 4.5h9M3.5 8h9M3.5 11.5h6" />
     </svg>
   ),
-  project: (
+  panel: (
     <svg viewBox="0 0 16 16">
-      <path d="M3 4.2h4.2l1.2 1.4H13v6.2H3z" />
+      <rect x="2" y="3" width="12" height="10" rx="1.5" />
+      <path d="M10 3v10" />
     </svg>
   ),
   team: (
@@ -83,11 +84,6 @@ export const icons = {
       <circle cx="6" cy="6.2" r="2" />
       <circle cx="10.4" cy="6.6" r="1.6" />
       <path d="M3.2 12.2c.4-2 1.8-3 2.8-3s2.4 1 2.8 3M9 9.4c1 0 2.2.7 2.7 2.4" />
-    </svg>
-  ),
-  activity: (
-    <svg viewBox="0 0 16 16">
-      <path d="M2.5 8h2.4l1.4-3.4 2.4 6.8 1.5-3.4H13.5" />
     </svg>
   ),
   chat: (

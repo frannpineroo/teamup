@@ -1,39 +1,9 @@
 import { screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { at, snapshotDTO, thread, user } from '../test/builders'
+import { snapshotDTO, thread, user } from '../test/builders'
 import { bootWorkspace } from '../test/boot'
 
 vi.mock('../client', async () => (await import('../test/fakeClient')).clientMockFactory())
-
-describe('Activity feed virtualization (7.14)', () => {
-  it('renders only the rows near the viewport of a long feed', async () => {
-    const events = Array.from({ length: 3000 }, (_, i) => ({
-      id: `e${i}`,
-      workspaceId: 'ws-1',
-      actorId: 'user-1',
-      actorKind: 'user' as const,
-      verb: 'task.update',
-      text: `did thing ${i}`,
-      taskId: null,
-      filePath: null,
-      createdAt: at,
-    }))
-    const activity = async () => {
-      const { Activity } = await import('./Activity')
-      return (
-        <div data-scroll-root>
-          <Activity />
-        </div>
-      )
-    }
-    await bootWorkspace({ events }, activity)
-    expect(await screen.findByText('did thing 0')).toBeTruthy()
-    const rows = document.querySelectorAll('.vrow').length
-    expect(rows).toBeGreaterThan(0)
-    expect(rows).toBeLessThan(60)
-    expect(screen.queryByText('did thing 2999')).toBeNull()
-  })
-})
 
 describe('direct chat virtualization (7.14)', () => {
   it('renders only the visible messages of a long conversation', async () => {

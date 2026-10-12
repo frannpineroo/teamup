@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ConnectionStatus } from './client/types'
 import { freshClient } from './test/boot'
 
 vi.mock('./client', async () => (await import('./test/fakeClient')).clientMockFactory())
@@ -9,7 +10,7 @@ vi.mock('./shared/components/TerminalView', () => ({
 }))
 
 async function renderApp() {
-  await freshClient()
+  const client = await freshClient()
   const { WorkspaceProvider } = await import('./store/workspace')
   const { TestSession } = await import('./test/testSession')
   const { default: App } = await import('./App')
@@ -20,7 +21,8 @@ async function renderApp() {
     </WorkspaceProvider>
     </TestSession>,
   )
-  await waitFor(() => expect(screen.getByTestId('connection')).toBeTruthy())
+  await waitFor(() => expect(screen.getByRole('navigation', { name: 'Views' })).toBeTruthy())
+  return client
 }
 
 const rail = () => within(screen.getByRole('navigation', { name: 'Views' }))
@@ -32,31 +34,31 @@ describe('shell (R1)', () => {
     localStorage.clear()
   })
 
-  it('starts with the right panel closed and opens it on demand', async () => {
+  it('has no titlebar, crumbs or fake window buttons', async () => {
     await renderApp()
-    const toggle = screen.getByRole('button', { name: 'Toggle side panel' })
-    expect(toggle.getAttribute('aria-pressed')).toBe('false')
-    expect(document.querySelector('aside.panel')).toBeNull()
-    fireEvent.click(toggle)
-    expect(document.querySelector('aside.panel')).not.toBeNull()
+    expect(document.querySelector('.titlebar, .lights, .crumbs, .connection-dot')).toBeNull()
   })
 
-  it('remembers the right panel across mounts', async () => {
-    await renderApp()
-    fireEvent.click(screen.getByRole('button', { name: 'Toggle side panel' }))
-    document.body.innerHTML = ''
-    await renderApp()
-    expect(document.querySelector('aside.panel')).not.toBeNull()
-  })
-
-  it('rail: Desk first, marks the current view, Settings at the bottom', async () => {
+  it('rail: Desk, Overview, Tasks, Team, then Panel and Settings; marks the current view', async () => {
     await renderApp()
     const names = rail().getAllByRole('button').map((b) => b.getAttribute('aria-label'))
-    expect(names).toEqual(['Desk', 'Overview', 'Tasks', 'Team', 'Activity', 'Settings'])
+    expect(names).toEqual(['Desk', 'Overview', 'Tasks', 'Team', 'Panel', 'Settings'])
     expect(rail().getByRole('button', { name: 'Desk' }).getAttribute('aria-current')).toBe('page')
     fireEvent.click(rail().getByRole('button', { name: 'Tasks' }))
     expect(rail().getByRole('button', { name: 'Tasks' }).getAttribute('aria-current')).toBe('page')
     expect(rail().getByRole('button', { name: 'Desk' }).getAttribute('aria-current')).toBeNull()
+  })
+
+  it('Panel opens and closes the right panel and remembers it', async () => {
+    await renderApp()
+    const panel = rail().getByRole('button', { name: 'Panel' })
+    expect(panel.getAttribute('aria-pressed')).toBe('false')
+    expect(document.querySelector('aside.right-panel')).toBeNull()
+    fireEvent.click(panel)
+    expect(document.querySelector('aside.right-panel')).not.toBeNull()
+    document.body.innerHTML = ''
+    await renderApp()
+    expect(document.querySelector('aside.right-panel')).not.toBeNull()
   })
 
   it('exposes the task filter as tabs', async () => {
@@ -67,21 +69,32 @@ describe('shell (R1)', () => {
     expect(tabs.filter((t) => t.getAttribute('aria-selected') === 'true')).toHaveLength(1)
   })
 
-  it('Search in the sidebar opens the palette; no user in the titlebar', async () => {
+  it('Search in the sidebar opens the palette', async () => {
     await renderApp()
     fireEvent.click(screen.getByRole('button', { name: /^Search/ }))
     expect(await screen.findByRole('dialog')).toBeTruthy()
-    expect(document.querySelector('.titlebar .me')).toBeNull()
   })
 
-  it('collapses the sidebar to the rail and remembers it', async () => {
+  it('clicking the current view toggles the sidebar; another view keeps it as it is', async () => {
+    await renderApp()
+    fireEvent.click(rail().getByRole('button', { name: 'Tasks' }))
+    expect(document.querySelector('aside.sidebar')).not.toBeNull()
+    fireEvent.click(rail().getByRole('button', { name: 'Tasks' }))
+    expect(document.querySelector('aside.sidebar')).toBeNull()
+    fireEvent.click(rail().getByRole('button', { name: 'Team' }))
+    expect(document.querySelector('aside.sidebar')).toBeNull()
+    fireEvent.click(rail().getByRole('button', { name: 'Team' }))
+    expect(document.querySelector('aside.sidebar')).not.toBeNull()
+  })
+
+  it('collapses the sidebar and remembers it', async () => {
     await renderApp()
     fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }))
     expect(document.querySelector('.sidebar')).toBeNull()
     document.body.innerHTML = ''
     await renderApp()
     expect(document.querySelector('.sidebar')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }))
+    fireEvent.click(rail().getByRole('button', { name: 'Desk' }))
     expect(document.querySelector('.sidebar')).not.toBeNull()
   })
 
@@ -94,17 +107,27 @@ describe('shell (R1)', () => {
     })
     await renderApp()
     expect(document.querySelector('.sidebar')).not.toBeNull()
-    expect(document.querySelector('aside.panel')).toBeNull()
+    expect(document.querySelector('aside.right-panel')).toBeNull()
     expect(screen.getByRole('region', { name: 'Terminals' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Toggle side panel' }))
-    expect(document.querySelector('aside.panel')).not.toBeNull()
+    fireEvent.click(rail().getByRole('button', { name: 'Panel' }))
+    expect(document.querySelector('aside.right-panel')).not.toBeNull()
   })
 
-  it('the connection dot keeps its status', async () => {
-    await renderApp()
-    const dot = screen.getByTestId('connection')
-    expect(dot.getAttribute('data-status')).toBe('live')
-    expect(dot.getAttribute('aria-label')).toBe('Live')
+  it('shows a connection notice only while the connection is not live', async () => {
+    const client = await renderApp()
+    expect(screen.queryByRole('status', { name: 'Connection' })).toBeNull()
+    const cases: [ConnectionStatus, string][] = [
+      ['offline', 'Offline'],
+      ['connecting', 'Reconnecting…'],
+      ['syncing', 'Syncing…'],
+      ['error', 'Connection error'],
+    ]
+    for (const [status, text] of cases) {
+      act(() => client.handlers!.onStatus(status))
+      expect(screen.getByRole('status', { name: 'Connection' }).textContent).toBe(text)
+    }
+    act(() => client.handlers!.onStatus('live'))
+    expect(screen.queryByRole('status', { name: 'Connection' })).toBeNull()
   })
 })
 
@@ -156,7 +179,7 @@ describe('terminal isolation (6a)', () => {
       </WorkspaceProvider>
       </TestSession>,
     )
-    await waitFor(() => expect(screen.getByTestId('connection')).toBeTruthy())
+    await waitFor(() => expect(screen.getByRole('navigation', { name: 'Views' })).toBeTruthy())
     await act(() => terminal.openTab(''))
     const before = { sidebar: sidebarRenders, overview: overviewRenders }
     expect(before.sidebar).toBeGreaterThan(0)

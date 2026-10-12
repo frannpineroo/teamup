@@ -1,5 +1,5 @@
-import { isOnline, isWorkEvent } from '../lib/privacy'
-import { displayName, relativeTime } from '../lib/names'
+import { isOnline } from '../lib/privacy'
+import { displayName } from '../lib/names'
 import { useDomain } from '../store/workspace'
 import { Bar, Presence } from '../shared/components/ui'
 
@@ -8,7 +8,6 @@ export function Overview() {
   const moving = workspace.tasks.filter((t) => t.status === 'in_progress' || t.status === 'review')
   const online = workspace.members.filter((m) => isOnline(m.state))
   const onlineNow = [...online.filter((m) => m.kind === 'human'), ...online.filter((m) => m.kind === 'agent')]
-  const events = workspace.events.filter(isWorkEvent)
 
   return (
     <div className="page">
@@ -65,32 +64,6 @@ export function Overview() {
             <span className="mute">{task.progress}%</span>
           </button>
         ))}
-      </section>
-
-      <section className="live">
-        <h2>Live activity</h2>
-        {events.length === 0 && <div className="empty">No activity yet.</div>}
-        {events.slice(0, 8).map((event) => {
-          const actor = index.membersById.get(event.actorId)
-          return (
-            <button
-              key={event.id}
-              className="live-item"
-              type="button"
-              onClick={() => {
-                if (event.taskId) openTask(event.taskId)
-                else if (actor) openMember(actor.id)
-              }}
-            >
-              {actor ? <Presence member={actor} /> : <i className="dot" />}
-              <div className="who">
-                <b>{actor ? displayName(actor) : event.actorId}</b>
-                <span>{event.text}</span>
-              </div>
-              <span className="mute">{relativeTime(event.at)}</span>
-            </button>
-          )
-        })}
       </section>
     </div>
   )

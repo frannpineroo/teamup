@@ -8,11 +8,19 @@ const VIEWS: { id: Exclude<View, 'settings'>; label: string; icon: keyof typeof 
   { id: 'overview', label: 'Overview', icon: 'overview' },
   { id: 'tasks', label: 'Tasks', icon: 'tasks' },
   { id: 'team', label: 'Team', icon: 'team' },
-  { id: 'activity', label: 'Activity', icon: 'activity' },
 ]
 
-/** The icon rail: every view, Settings at the bottom. */
-export function Rail() {
+/** The icon rail: views, then the right-panel toggle and Settings at the bottom. Clicking
+ * the current view opens or closes the sidebar. */
+export function Rail({
+  onToggleSidebar,
+  panelOpen,
+  onTogglePanel,
+}: {
+  onToggleSidebar(): void
+  panelOpen: boolean
+  onTogglePanel(): void
+}) {
   const { view, openView, unread } = useDomain()
   const running = useTerminal((s) => s.tabs.length > 0)
   const item = (id: View, label: string, icon: keyof typeof icons) => (
@@ -23,7 +31,7 @@ export function Rail() {
       aria-label={label}
       title={label}
       aria-current={view === id ? 'page' : undefined}
-      onClick={() => openView(id)}
+      onClick={() => (view === id ? onToggleSidebar() : openView(id))}
     >
       {icons[icon]}
       {id === 'team' && <UnreadBadge unread={unread.total} />}
@@ -34,6 +42,9 @@ export function Rail() {
     <nav className="rail" aria-label="Views">
       {VIEWS.map((v) => item(v.id, v.label, v.icon))}
       <span className="rail-gap" />
+      <button type="button" className={panelOpen ? 'on' : ''} aria-label="Panel" title="Panel" aria-pressed={panelOpen} onClick={onTogglePanel}>
+        {icons.panel}
+      </button>
       {item('settings', 'Settings', 'settings')}
     </nav>
   )

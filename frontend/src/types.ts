@@ -1,4 +1,4 @@
-export type View = 'terminal' | 'overview' | 'tasks' | 'team' | 'activity' | 'settings'
+export type View = 'terminal' | 'overview' | 'tasks' | 'team' | 'settings'
 
 export type MemberKind = 'human' | 'agent'
 

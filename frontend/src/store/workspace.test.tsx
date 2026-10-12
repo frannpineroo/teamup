@@ -280,10 +280,10 @@ describe('WorkspaceProvider', () => {
 
     await waitFor(() => expect(latest).not.toBeNull())
     expect(latest!.connection).toBe('live')
-    expect(screen.getByTestId('connection').getAttribute('aria-label')).toBe('Live')
+    expect(screen.queryByRole('status', { name: 'Connection' })).toBeNull()
   })
 
-  it('updates the titlebar chip on onStatus without unmounting the workspace', async () => {
+  it('updates the connection notice on onStatus without unmounting the workspace', async () => {
     const client = await freshClient()
     const origSubscribe = client.subscribe.bind(client)
     let handlers: SubscriptionHandlers | undefined
@@ -310,19 +310,19 @@ describe('WorkspaceProvider', () => {
     const taskCount = latest!.workspace.tasks.length
     expect(latest!.connection).toBe('live')
 
-    const labels: [ConnectionStatus, string][] = [
+    const labels: [ConnectionStatus, string | null][] = [
       ['offline', 'Offline'],
-      ['connecting', 'Reconnecting'],
-      ['error', 'Error'],
-      ['syncing', 'Syncing'],
-      ['live', 'Live'],
+      ['connecting', 'Reconnecting…'],
+      ['error', 'Connection error'],
+      ['syncing', 'Syncing…'],
+      ['live', null],
     ]
     for (const [status, label] of labels) {
       await act(async () => {
         handlers!.onStatus(status)
       })
       expect(latest!.connection).toBe(status)
-      expect(screen.getByTestId('connection').getAttribute('aria-label')).toBe(label)
+      expect(screen.queryByRole('status', { name: 'Connection' })?.textContent ?? null).toBe(label)
       expect(screen.getByTestId('workspace-name').textContent).toBe(name)
       expect(latest!.workspace.name).toBe(name)
       expect(latest!.workspace.tasks.length).toBe(taskCount)
@@ -397,20 +397,20 @@ describe('WorkspaceProvider', () => {
   })
 
   // 7.7: chatDrafts/askDraft/composerFocus move off UiContext into ComposerContext.
-  // Activity (useDomain() only) and Tasks (useDomain()+useUi()) must not carry that
+  // Overview (useDomain() only) and Tasks (useDomain()+useUi()) must not carry that
   // dependency at all -- same probe shape as the 7.6 Sidebar/Overview test above.
-  it('does not re-render Activity or Tasks when set-chat-draft fires', async () => {
+  it('does not re-render Overview or Tasks when set-chat-draft fires', async () => {
     await freshClient()
     const { WorkspaceProvider, useWorkspace } = await import('./workspace')
     const { TestSession } = await import('../test/testSession')
-    const { Activity } = await import('../views/Activity')
+    const { Overview } = await import('../views/Overview')
     const { Tasks } = await import('../views/Tasks')
     let latest: Store | null = null
     let activityRenders = 0
     let tasksRenders = 0
     function CountedActivity() {
       activityRenders += 1
-      return Activity()
+      return Overview()
     }
     function CountedTasks() {
       tasksRenders += 1

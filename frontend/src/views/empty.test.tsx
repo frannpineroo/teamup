@@ -1,35 +1,18 @@
 import { act, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bootWorkspace } from '../test/boot'
-import { at, serverOp, user } from '../test/builders'
+import { at, user } from '../test/builders'
 
 vi.mock('../client', async () => (await import('../test/fakeClient')).clientMockFactory())
-
-async function activity() {
-  const { Activity } = await import('./Activity')
-  return <Activity />
-}
 
 async function overview() {
   const { Overview } = await import('./Overview')
   return <Overview />
 }
 
-describe('Overview and Activity with real data', () => {
+describe('Overview with real data', () => {
   afterEach(() => {
     vi.restoreAllMocks()
-  })
-
-  it('Activity shows an empty state with no events', async () => {
-    await bootWorkspace({}, activity)
-    expect(screen.getByText('No activity yet.')).toBeTruthy()
-  })
-
-  it('Activity shows events derived from live ops', async () => {
-    const { client } = await bootWorkspace({}, activity)
-    await act(() => client.echo([serverOp('task.create', 'task-1', { title: 'Ship' }, 1)]))
-    expect(screen.getByText(/created “Ship”/)).toBeTruthy()
-    expect(screen.queryByText('No activity yet.')).toBeNull()
   })
 
   it('Overview shows the workspace name and empty states, and no invented presence', async () => {
@@ -37,7 +20,7 @@ describe('Overview and Activity with real data', () => {
     expect(screen.getByRole('heading', { name: 'Workspace' })).toBeTruthy()
     expect(screen.getByText('Nobody online.')).toBeTruthy()
     expect(screen.getByText('No tasks in motion.')).toBeTruthy()
-    expect(screen.getByText('No activity yet.')).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Live activity' })).toBeNull()
     expect(screen.queryByText('Ana')).toBeNull()
     expect(screen.queryByText(/working/i)).toBeNull()
   })

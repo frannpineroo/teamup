@@ -16,7 +16,6 @@
   --rail: 44px;
   --sidebar: 240px;
   --context: 332px;
-  --title: 34px;
   --mono: 'IBM Plex Mono', ui-monospace, monospace;
   --font: var(--mono);
 }
@@ -75,7 +74,7 @@ button:focus-visible {
 .app {
   height: 100%;
   display: grid;
-  grid-template-rows: var(--title) 1fr;
+  grid-template-rows: 1fr;
   min-width: 760px;
 }
 
@@ -103,86 +102,24 @@ button:focus-visible {
   color: var(--text-3);
 }
 
-.titlebar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 0 10px 0 14px;
-  border-bottom: 1px solid var(--line);
-  background: var(--bg);
-  user-select: none;
-}
-
-.lights {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-}
-
-.lights i {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  display: block;
-}
-
-.lights i:nth-child(1) { background: #c26a5d; }
-.lights i:nth-child(2) { background: #c9a15b; }
-.lights i:nth-child(3) { background: #4ea872; }
-
-.brand {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin-left: 14px;
-  min-width: 0;
-}
-
-.crumbs {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.connection-notice {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 40;
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-1);
   color: var(--text-2);
-  min-width: 0;
-  overflow: hidden;
+  font-size: 12px;
 }
 
-.crumbs button,
-.crumbs span {
-  white-space: nowrap;
+.connection-notice[data-status='offline'],
+.connection-notice[data-status='error'] {
+  color: var(--danger);
 }
-
-.crumbs button:hover {
-  color: var(--text);
-}
-
-.crumbs .here {
-  color: var(--text);
-}
-
-.sep {
-  color: var(--text-3);
-}
-
-.title-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.connection-dot {
-  display: block;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--text-3);
-}
-
-.connection-live { background: var(--live); }
-.connection-syncing { background: var(--agent); }
-.connection-connecting { background: var(--accent-2); }
-.connection-offline,
-.connection-error { background: var(--danger); }
 
 .kbd {
   font-size: 10px;
@@ -525,12 +462,6 @@ button:focus-visible {
   color: var(--text-2);
 }
 
-.live {
-  display: flex;
-  flex-direction: column;
-}
-
-.live-item,
 .task-row,
 .person-row,
 .file-meta-row,
@@ -548,7 +479,6 @@ button:focus-visible {
   color: inherit;
 }
 
-.live-item:first-child,
 .task-row:first-of-type {
   border-top: 0;
 }
@@ -562,14 +492,6 @@ button:focus-visible {
   position: absolute;
   left: 0;
   right: 0;
-}
-
-.vrow > .live-item {
-  border-top: 1px solid var(--line);
-}
-
-.vrow[data-first] > .live-item {
-  border-top: 0;
 }
 
 .dot {
@@ -653,8 +575,7 @@ button:focus-visible {
 }
 
 .task-row:hover,
-.person-row:hover,
-.live-item:hover {
+.person-row:hover {
   background: var(--bg-2);
 }
 
