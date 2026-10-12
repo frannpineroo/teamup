@@ -19,6 +19,8 @@ export function snapshotDTO(overrides: Partial<SnapshotDTO> = {}): SnapshotDTO {
     agents: [],
     tasks: [],
     taskAssignees: [],
+    labels: [],
+    taskLabels: [],
     checklistItems: [],
     taskFiles: [],
     taskChanges: [],
@@ -63,7 +65,7 @@ export function thread(id: string, kind: Thread['kind'], createdBy = 'user-1'): 
 }
 
 export function task(id: string, overrides: Partial<Task> = {}): Task {
-  return { id, workspaceId: 'ws-1', seq: 1, title: id, description: '', status: 'backlog', progress: 0, branch: null, createdBy: 'user-1', createdAt: at, updatedAt: at, ...overrides }
+  return { id, workspaceId: 'ws-1', seq: 1, title: id, description: '', status: 'backlog', progress: 0, branch: null, priority: 'none', dueDate: null, createdBy: 'user-1', createdAt: at, updatedAt: at, ...overrides }
 }
 
 export function item(id: string, taskId: string, position: number, text = id): ChecklistItem {

@@ -16,12 +16,14 @@ import type {
   ChecklistItem,
   Entities,
   Id,
+  Label,
   Message,
   Task,
   Thread,
   ThreadParticipant,
   WorkEvent,
 } from './types'
+import { LABEL_COLORS } from './types'
 
 const MAX_EVENTS = 200
 
@@ -150,6 +152,8 @@ function applyTaskCreate(entities: Entities, op: Op<'task.create'>): Entities {
     status: payload.status ?? 'backlog',
     progress: 0,
     branch: payload.branch ?? null,
+    priority: payload.priority ?? 'none',
+    dueDate: payload.dueDate || null,
     createdBy: op.actorId,
     createdAt: op.at,
     updatedAt: op.at,
@@ -164,6 +168,7 @@ function applyTaskCreate(entities: Entities, op: Op<'task.create'>): Entities {
     tasks: { ...entities.tasks, [task.id]: task },
     taskOrder: [task.id, ...entities.taskOrder.filter((id) => id !== task.id)],
     assigneesByTask: { ...entities.assigneesByTask, [task.id]: assignees },
+    labelsByTask: { ...entities.labelsByTask, [task.id]: (payload.labelIds ?? []).filter((id) => entities.labels[id]) },
     checklistByTask: { ...entities.checklistByTask, [task.id]: entities.checklistByTask[task.id] ?? [] },
     filesByTask: { ...entities.filesByTask, [task.id]: [] },
     changesByTask: { ...entities.changesByTask, [task.id]: [] },
@@ -174,7 +179,9 @@ function applyTaskCreate(entities: Entities, op: Op<'task.create'>): Entities {
 function applyTaskUpdate(entities: Entities, op: Op<'task.update'>): Entities {
   const task = entities.tasks[op.entityId]
   if (!task) return entities
-  const next: Task = { ...task, ...op.payload, updatedAt: op.at }
+  const { dueDate, ...rest } = op.payload
+  const next: Task = { ...task, ...rest, updatedAt: op.at }
+  if (dueDate !== undefined) next.dueDate = dueDate || null
   // Completing a task implies full progress; the UI used to special-case this and the
   // rule belongs with the data, not the button that happened to trigger it.
   if (op.payload.status === 'completed' && op.payload.progress === undefined) next.progress = 100
@@ -205,6 +212,51 @@ function applyTaskUnassign(entities: Entities, op: Op<'task.unassign'>): Entitie
       [op.entityId]: current.filter((a) => a.actorId !== op.payload.actorId),
     },
   }
+}
+
+function applyLabelCreate(entities: Entities, op: Op<'label.create'>): Entities {
+  if (entities.labels[op.entityId]) return entities
+  const label: Label = {
+    id: op.entityId,
+    workspaceId: entities.workspace.id,
+    name: op.payload.name.trim(),
+    color: op.payload.color ?? LABEL_COLORS[entities.labelOrder.length % LABEL_COLORS.length],
+    createdBy: op.actorId,
+    createdAt: op.at,
+  }
+  return { ...entities, labels: { ...entities.labels, [label.id]: label }, labelOrder: [...entities.labelOrder, label.id] }
+}
+
+function applyLabelUpdate(entities: Entities, op: Op<'label.update'>): Entities {
+  const label = entities.labels[op.entityId]
+  if (!label) return entities
+  const name = op.payload.name?.trim()
+  const next: Label = { ...label, ...(name ? { name } : {}), ...(op.payload.color ? { color: op.payload.color } : {}) }
+  return { ...entities, labels: { ...entities.labels, [label.id]: next } }
+}
+
+function applyLabelDelete(entities: Entities, op: Op<'label.delete'>): Entities {
+  if (!entities.labels[op.entityId]) return entities
+  const { [op.entityId]: _gone, ...labels } = entities.labels
+  const labelsByTask: Record<Id, Id[]> = {}
+  for (const [taskId, ids] of Object.entries(entities.labelsByTask)) {
+    labelsByTask[taskId] = ids.includes(op.entityId) ? ids.filter((id) => id !== op.entityId) : ids
+  }
+  return { ...entities, labels, labelOrder: entities.labelOrder.filter((id) => id !== op.entityId), labelsByTask }
+}
+
+function applyTaskLabel(entities: Entities, op: Op<'task.label.add' | 'task.label.remove'>): Entities {
+  if (!entities.tasks[op.entityId]) return entities
+  const current = entities.labelsByTask[op.entityId] ?? []
+  const { labelId } = op.payload
+  const next =
+    op.op === 'task.label.add'
+      ? current.includes(labelId) || !entities.labels[labelId]
+        ? current
+        : [...current, labelId]
+      : current.filter((id) => id !== labelId)
+  if (next === current) return entities
+  return { ...entities, labelsByTask: { ...entities.labelsByTask, [op.entityId]: next } }
 }
 
 function applyTaskFile(entities: Entities, op: Op<'task.file.add' | 'task.file.remove'>): Entities {
@@ -519,6 +571,19 @@ export function applyOp(entities: Entities, op: AnyOp): Entities {
     case 'task.file.add':
     case 'task.file.remove':
       next = applyTaskFile(next, op as Op<'task.file.add'>)
+      break
+    case 'task.label.add':
+    case 'task.label.remove':
+      next = applyTaskLabel(next, op as Op<'task.label.add'>)
+      break
+    case 'label.create':
+      next = applyLabelCreate(next, op as Op<'label.create'>)
+      break
+    case 'label.update':
+      next = applyLabelUpdate(next, op as Op<'label.update'>)
+      break
+    case 'label.delete':
+      next = applyLabelDelete(next, op as Op<'label.delete'>)
       break
     case 'checklist.add':
       next = applyChecklistAdd(next, op as Op<'checklist.add'>)

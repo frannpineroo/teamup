@@ -5,7 +5,7 @@
  * work without a second code path for "remote" changes.
  */
 
-import type { ActorKind, ContextKind, Id, ReviewDecisionKind, TaskStatus, ThreadKind, ThreadVisibility, Timestamp } from './types'
+import type { ActorKind, ContextKind, Id, LabelColor, ReviewDecisionKind, TaskPriority, TaskStatus, ThreadKind, ThreadVisibility, Timestamp } from './types'
 
 export type OpName =
   | 'task.create'
@@ -14,6 +14,11 @@ export type OpName =
   | 'task.unassign'
   | 'task.file.add'
   | 'task.file.remove'
+  | 'task.label.add'
+  | 'task.label.remove'
+  | 'label.create'
+  | 'label.update'
+  | 'label.delete'
   | 'checklist.add'
   | 'checklist.update'
   | 'checklist.remove'
@@ -41,6 +46,9 @@ export type OpPayloads = {
     status?: TaskStatus
     branch?: string | null
     assigneeIds?: Id[]
+    priority?: TaskPriority
+    dueDate?: string
+    labelIds?: Id[]
   }
   'task.update': Partial<{
     title: string
@@ -48,11 +56,19 @@ export type OpPayloads = {
     status: TaskStatus
     progress: number
     branch: string | null
+    priority: TaskPriority
+    // '' clears the date
+    dueDate: string
   }>
   'task.assign': { actorId: Id; actorKind: ActorKind }
   'task.unassign': { actorId: Id }
   'task.file.add': { filePath: string }
   'task.file.remove': { filePath: string }
+  'task.label.add': { labelId: Id }
+  'task.label.remove': { labelId: Id }
+  'label.create': { name: string; color?: LabelColor }
+  'label.update': Partial<{ name: string; color: LabelColor }>
+  'label.delete': Record<string, never>
   'checklist.add': { taskId: Id; text: string; position?: number }
   'checklist.update': Partial<{ text: string; done: boolean; position: number }>
   'checklist.remove': Record<string, never>
@@ -114,6 +130,11 @@ const ENTITY_BY_OP: Record<OpName, string> = {
   'task.unassign': 'task',
   'task.file.add': 'task',
   'task.file.remove': 'task',
+  'task.label.add': 'task',
+  'task.label.remove': 'task',
+  'label.create': 'label',
+  'label.update': 'label',
+  'label.delete': 'label',
   'checklist.add': 'checklistItem',
   'checklist.update': 'checklistItem',
   'checklist.remove': 'checklistItem',

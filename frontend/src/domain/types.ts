@@ -14,6 +14,11 @@ export type OrgRole = 'owner' | 'admin' | 'member' | 'guest'
 export type LicenseKind = 'standard' | 'enterprise'
 export type PresenceState = 'active' | 'away' | 'idle' | 'working' | 'paused' | 'review'
 export type TaskStatus = 'backlog' | 'in_progress' | 'review' | 'completed'
+export type TaskPriority = 'none' | 'low' | 'medium' | 'high' | 'urgent'
+export type LabelColor = 'gray' | 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple' | 'pink'
+
+/** The enum in order; a new label takes the next color by how many labels exist. */
+export const LABEL_COLORS: LabelColor[] = ['gray', 'red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink']
 export type TestStatus = 'pass' | 'fail' | 'running' | 'queued'
 export type ThreadKind = 'project' | 'task' | 'file' | 'member' | 'chat'
 export type ThreadVisibility = 'private' | 'team' | 'org'
@@ -97,6 +102,9 @@ export type Task = {
   status: TaskStatus
   progress: number
   branch?: string | null
+  priority: TaskPriority
+  /** YYYY-MM-DD */
+  dueDate?: string | null
   createdBy: Id
   createdAt: Timestamp
   updatedAt: Timestamp
@@ -106,6 +114,20 @@ export type TaskAssignee = {
   taskId: Id
   actorId: Id
   actorKind: ActorKind
+}
+
+export type Label = {
+  id: Id
+  workspaceId: Id
+  name: string
+  color: LabelColor
+  createdBy: Id
+  createdAt: Timestamp
+}
+
+export type TaskLabel = {
+  taskId: Id
+  labelId: Id
 }
 
 export type ChecklistItem = {
@@ -229,6 +251,9 @@ export type Entities = {
   tasks: Record<Id, Task>
   taskOrder: Id[]
   assigneesByTask: Record<Id, TaskAssignee[]>
+  labels: Record<Id, Label>
+  labelOrder: Id[]
+  labelsByTask: Record<Id, Id[]>
   checklistItems: Record<Id, ChecklistItem>
   checklistByTask: Record<Id, Id[]>
   filesByTask: Record<Id, string[]>
@@ -259,6 +284,9 @@ export function emptyEntities(): Entities {
     tasks: {},
     taskOrder: [],
     assigneesByTask: {},
+    labels: {},
+    labelOrder: [],
+    labelsByTask: {},
     checklistItems: {},
     checklistByTask: {},
     filesByTask: {},

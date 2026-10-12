@@ -18,6 +18,7 @@ import type {
   Member,
   Message,
   ProjectFile,
+  Label,
   PullRequest,
   Task,
   TestResult,
@@ -138,6 +139,10 @@ export function buildTask(entities: Entities, taskId: Id, lookups?: TaskLookups)
     progress: task.progress,
     participantIds: (entities.assigneesByTask[task.id] ?? []).map((a) => a.actorId),
     branch: task.branch ?? undefined,
+    priority: task.priority ?? 'none',
+    dueDate: task.dueDate ?? undefined,
+    labelIds: entities.labelsByTask[task.id] ?? [],
+    updatedAt: task.updatedAt,
     files: entities.filesByTask[task.id] ?? [],
     pr: pr ? toLegacyPr(pr) : undefined,
     checklist,
@@ -341,6 +346,7 @@ function buildFileContents(
 export type WorkspaceIndex = {
   membersById: ReadonlyMap<Id, Member>
   tasksById: ReadonlyMap<Id, Task>
+  labelsById: ReadonlyMap<Id, Label>
   prsByTaskId: ReadonlyMap<Id, PullRequest>
 }
 
@@ -359,6 +365,7 @@ function taskInputs(entities: Entities, task: Entities['tasks'][Id], lookups: Ta
   return [
     task,
     entities.assigneesByTask[task.id],
+    entities.labelsByTask[task.id],
     entities.filesByTask[task.id],
     entities.changesByTask[task.id],
     entities.testsByTask[task.id],
@@ -417,6 +424,10 @@ export function createWorkspaceBuilder() {
     lastTasks = tasks
 
     const members = buildMembers(entities, presence)
+    const labels = entities.labelOrder
+      .map((id) => entities.labels[id])
+      .filter(Boolean)
+      .map((l): Label => ({ id: l.id, name: l.name, color: l.color }))
     const pullRequests = Object.values(entities.pullRequests).map(toLegacyPr)
     const prsByTaskId = new Map<Id, PullRequest>()
     for (const pr of pullRequests) {
@@ -430,6 +441,7 @@ export function createWorkspaceBuilder() {
       branch: entities.workspace.defaultBranch,
       members,
       tasks,
+      labels,
       files: (git.tree as FileNode | null) ?? EMPTY_TREE,
       fileContents: buildFileContents(entities, presence, git.files),
       events: entities.events.map(toActivityEvent),
@@ -441,6 +453,7 @@ export function createWorkspaceBuilder() {
     const index: WorkspaceIndex = {
       membersById: new Map(members.map((m) => [m.id, m])),
       tasksById: new Map(tasks.map((t) => [t.id, t])),
+      labelsById: new Map(labels.map((l) => [l.id, l])),
       prsByTaskId,
     }
     return { workspace, index }

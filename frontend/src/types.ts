@@ -1,3 +1,7 @@
+import type { LabelColor, TaskPriority } from './domain/types'
+
+export type { LabelColor, TaskPriority }
+
 export type View = 'terminal' | 'overview' | 'tasks' | 'team' | 'settings'
 
 /** The sections of Settings: the app's first, then the open project's. */
@@ -111,6 +115,11 @@ export type Task = {
   progress: number
   participantIds: string[]
   branch?: string
+  priority: TaskPriority
+  /** YYYY-MM-DD */
+  dueDate?: string
+  labelIds: string[]
+  updatedAt: string
   files: string[]
   pr?: PullRequest
   checklist: { id: string; text: string; done: boolean }[]
@@ -119,6 +128,8 @@ export type Task = {
   changes: Change[]
   tests: TestResult[]
 }
+
+export type Label = { id: string; name: string; color: LabelColor }
 
 export type FileKind = 'dir' | 'file'
 
@@ -178,6 +189,7 @@ export type Workspace = {
   branch: string
   members: Member[]
   tasks: Task[]
+  labels: Label[]
   files: FileNode
   fileContents: Record<string, ProjectFile>
   events: ActivityEvent[]

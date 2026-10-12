@@ -118,3 +118,56 @@ describe('group administration ops', () => {
     expect(next.participantsByThread.g1.find((p) => p.actorId === 'u4')?.role).toBe('watcher')
   })
 })
+
+describe('labels and priority (R2)', () => {
+  const base = () => fromSnapshot(snapshotDTO({ tasks: [task('t1')] }), viewer)
+
+  it('task.create carries priority, due date and labels', () => {
+    const e = applyOps(base(), [
+      serverOp('label.create', 'l1', { name: 'Backend', color: 'blue' }, 1),
+      serverOp('task.create', 't2', { title: 'Login', priority: 'high', dueDate: '2026-07-02', labelIds: ['l1'] }, 2),
+    ])
+    expect(e.tasks.t2.priority).toBe('high')
+    expect(e.tasks.t2.dueDate).toBe('2026-07-02')
+    expect(e.labelsByTask.t2).toEqual(['l1'])
+    expect(e.labelOrder).toEqual(['l1'])
+  })
+
+  it('task.update with an empty dueDate clears it', () => {
+    const e = applyOps(base(), [
+      serverOp('task.update', 't1', { dueDate: '2026-07-02', priority: 'low' }, 1),
+      serverOp('task.update', 't1', { dueDate: '' }, 2),
+    ])
+    expect(e.tasks.t1.dueDate).toBeNull()
+    expect(e.tasks.t1.priority).toBe('low')
+  })
+
+  it('task.label.add is idempotent and task.label.remove drops it', () => {
+    let e = applyOps(base(), [
+      serverOp('label.create', 'l1', { name: 'QA', color: 'pink' }, 1),
+      serverOp('task.label.add', 't1', { labelId: 'l1' }, 2),
+      serverOp('task.label.add', 't1', { labelId: 'l1' }, 3),
+    ])
+    expect(e.labelsByTask.t1).toEqual(['l1'])
+    e = applyOps(e, [serverOp('task.label.remove', 't1', { labelId: 'l1' }, 4)])
+    expect(e.labelsByTask.t1).toEqual([])
+  })
+
+  it('label.update renames and label.delete clears every task', () => {
+    let e = applyOps(base(), [
+      serverOp('label.create', 'l1', { name: 'QA', color: 'pink' }, 1),
+      serverOp('task.label.add', 't1', { labelId: 'l1' }, 2),
+      serverOp('label.update', 'l1', { name: 'Quality', color: 'green' }, 3),
+    ])
+    expect(e.labels.l1).toMatchObject({ name: 'Quality', color: 'green' })
+    e = applyOps(e, [serverOp('label.delete', 'l1', {}, 4)])
+    expect(e.labels.l1).toBeUndefined()
+    expect(e.labelOrder).toEqual([])
+    expect(e.labelsByTask.t1).toEqual([])
+  })
+
+  it('label ops add no events', () => {
+    const e = applyOps(base(), [serverOp('label.create', 'l1', { name: 'QA', color: 'pink' }, 1)])
+    expect(e.events).toEqual([])
+  })
+})

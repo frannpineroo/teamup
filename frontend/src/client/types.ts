@@ -13,6 +13,7 @@ import type {
   ChatConfig,
   ChecklistItem,
   Integration,
+  Label,
   Message,
   Org,
   OrgRole,
@@ -23,6 +24,7 @@ import type {
   TaskAssignee,
   TaskChange,
   TaskFile,
+  TaskLabel,
   TaskTest,
   Thread,
   ThreadContext,
@@ -53,6 +55,8 @@ export type SnapshotDTO = {
   agents: Agent[]
   tasks: Task[]
   taskAssignees: TaskAssignee[]
+  labels: Label[]
+  taskLabels: TaskLabel[]
   checklistItems: ChecklistItem[]
   taskFiles: TaskFile[]
   taskChanges: TaskChange[]

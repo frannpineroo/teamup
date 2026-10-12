@@ -13,9 +13,9 @@ import { client } from '../client'
 import { ComposerCtx, createComposerApi, useComposerFocus, type ComposerApi } from './composer'
 import { errorCode, type ConnectionStatus, type GitChange, type GitFileNode, type WorkspaceFolder } from '../client/types'
 import { applyOps } from '../domain/apply'
-import { localId, makeOp, type AnyOp, type OpAuthor } from '../domain/ops'
+import { localId, makeOp, nowIso, type AnyOp, type OpAuthor } from '../domain/ops'
 import { fromSnapshot } from '../domain/snapshot'
-import { emptyEntities, type Entities, type Id, type OrgRole, type Presence } from '../domain/types'
+import { emptyEntities, LABEL_COLORS, type Entities, type Id, type Label, type LabelColor, type OrgRole, type Presence, type TaskPriority } from '../domain/types'
 import { viewerFor } from '../domain/visibility'
 import { mentionsUser } from '../lib/mentions'
 import { nid } from '../lib/names'
@@ -68,7 +68,25 @@ type Action =
   | { type: 'focus-composer' }
   | { type: 'toast'; text: string }
   | { type: 'dismiss-toast'; id: string }
-  | { type: 'create-task'; title: string; description?: string; status?: TaskStatus; assigneeIds?: string[]; checklist?: string[] }
+  | {
+      type: 'create-task'
+      title: string
+      description?: string
+      status?: TaskStatus
+      assigneeIds?: string[]
+      checklist?: string[]
+      priority?: TaskPriority
+      dueDate?: string
+      /** Label names: existing ones are reused (ignoring case), new ones are created. */
+      labels?: string[]
+    }
+  | { type: 'set-priority'; taskId: string; priority: TaskPriority }
+  | { type: 'set-due'; taskId: string; dueDate: string | null }
+  | { type: 'add-label'; taskId: string; name: string }
+  | { type: 'remove-label'; taskId: string; labelId: string }
+  | { type: 'create-label'; name: string }
+  | { type: 'update-label'; labelId: string; patch: { name?: string; color?: LabelColor } }
+  | { type: 'delete-label'; labelId: string }
   | { type: 'update-task'; taskId: string; patch: { title?: string; description?: string; branch?: string | null } }
   | { type: 'assign'; taskId: string; memberId: string }
   | { type: 'unassign'; taskId: string; memberId: string }
@@ -580,6 +598,21 @@ export function WorkspaceProvider({
     return { actorId: currentUserId ?? '', actorKind: 'user', clientId: clientIdRef.current }
   }
 
+  /** The label to use for `raw`: an existing one (same name ignoring case) or a new one, with
+   * the ops that create it. Blank names give nothing. `pending` holds labels created earlier
+   * in the same batch. */
+  function resolveLabel(raw: string, pending: Label[]): { id: Id; ops: AnyOp[] } | null {
+    const name = raw.trim()
+    if (!name) return null
+    const known = [...entities.labelOrder.map((id) => entities.labels[id]), ...pending]
+    const found = known.find((l) => l.name.toLowerCase() === name.toLowerCase())
+    if (found) return { id: found.id, ops: [] }
+    const id = localId('label')
+    const color = LABEL_COLORS[known.length % LABEL_COLORS.length]
+    pending.push({ id, workspaceId: entities.workspace.id, name, color, createdBy: currentUserId ?? '', createdAt: nowIso() })
+    return { id, ops: [makeOp(author(), 'label.create', id, { name, color })] }
+  }
+
   function mutate(ops: AnyOp[]) {
     const workspaceId = workspaceIdRef.current
     if (!workspaceId || ops.length === 0) return
@@ -763,12 +796,19 @@ export function WorkspaceProvider({
         if (!title) return
         const id = localId('task')
         const description = action.description?.trim()
+        const pending: Label[] = []
+        const resolved = (action.labels ?? []).map((n) => resolveLabel(n, pending)).filter((l): l is NonNullable<typeof l> => l !== null)
+        const labelIds = [...new Set(resolved.map((l) => l.id))]
         const ops: AnyOp[] = [
+          ...resolved.flatMap((l) => l.ops),
           makeOp(author(), 'task.create', id, {
             title,
             ...(description ? { description } : {}),
             status: action.status ?? 'backlog',
             ...(action.assigneeIds?.length ? { assigneeIds: action.assigneeIds } : {}),
+            ...(action.priority && action.priority !== 'none' ? { priority: action.priority } : {}),
+            ...(action.dueDate ? { dueDate: action.dueDate } : {}),
+            ...(labelIds.length ? { labelIds } : {}),
           }),
         ]
         const items = (action.checklist ?? []).map((t) => t.trim()).filter(Boolean)
@@ -828,6 +868,36 @@ export function WorkspaceProvider({
       }
       case 'set-status':
         mutate([makeOp(author(), 'task.update', action.taskId, { status: action.status })])
+        return
+      case 'set-priority':
+        mutate([makeOp(author(), 'task.update', action.taskId, { priority: action.priority })])
+        return
+      case 'set-due':
+        mutate([makeOp(author(), 'task.update', action.taskId, { dueDate: action.dueDate ?? '' })])
+        return
+      case 'add-label': {
+        const label = resolveLabel(action.name, [])
+        if (!label) return
+        if ((entities.labelsByTask[action.taskId] ?? []).includes(label.id)) return
+        mutate([...label.ops, makeOp(author(), 'task.label.add', action.taskId, { labelId: label.id })])
+        return
+      }
+      case 'remove-label':
+        mutate([makeOp(author(), 'task.label.remove', action.taskId, { labelId: action.labelId })])
+        return
+      case 'create-label': {
+        const label = resolveLabel(action.name, [])
+        if (label?.ops.length) mutate(label.ops)
+        return
+      }
+      case 'update-label': {
+        const name = action.patch.name?.trim()
+        const patch = { ...(name ? { name } : {}), ...(action.patch.color ? { color: action.patch.color } : {}) }
+        if (Object.keys(patch).length) mutate([makeOp(author(), 'label.update', action.labelId, patch)])
+        return
+      }
+      case 'delete-label':
+        mutate([makeOp(author(), 'label.delete', action.labelId, {})])
         return
       case 'start-agent': {
         const taskId =

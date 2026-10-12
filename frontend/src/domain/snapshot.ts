@@ -32,11 +32,17 @@ export function fromSnapshot(dto: SnapshotDTO, viewer: { userId: Id; orgRole: Or
     agents: byId(dto.agents),
     orgMemberships: [{ orgId: dto.org.id, userId: viewer.userId, role: viewer.orgRole }],
     workspaceMemberIds: dto.users.map((u) => u.id),
-    tasks: byId(dto.tasks),
+    // A server from before R2 sends no priority, labels or taskLabels.
+    tasks: byId(dto.tasks.map((t) => ({ ...t, priority: t.priority ?? 'none' }))),
     taskOrder: [...dto.tasks]
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       .map((t) => t.id),
     assigneesByTask: group(dto.taskAssignees, (a) => a.taskId),
+    labels: byId(dto.labels ?? []),
+    labelOrder: (dto.labels ?? []).map((l) => l.id),
+    labelsByTask: Object.fromEntries(
+      Object.entries(group(dto.taskLabels ?? [], (tl) => tl.taskId)).map(([taskId, rows]) => [taskId, rows.map((tl) => tl.labelId)]),
+    ),
     checklistItems: byId(dto.checklistItems),
     checklistByTask: Object.fromEntries(
       Object.entries(group(dto.checklistItems, (c) => c.taskId)).map(([taskId, items]) => [
