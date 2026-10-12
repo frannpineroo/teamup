@@ -544,45 +544,17 @@ button:focus-visible {
   color: var(--text-2);
 }
 
-.online {
-  margin-bottom: 28px;
+.overview-section {
+  margin-top: 24px;
 }
 
-.online-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 8px;
-}
-
-.online-card {
-  display: grid;
-  grid-template-columns: 16px 1fr;
-  gap: 10px;
-  align-items: start;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--bg);
-  text-align: left;
-  color: inherit;
-}
-
-.online-card:hover {
-  border-color: var(--line-2);
-}
-
-.online-card b {
+.overview-section h2 {
+  margin: 0 0 8px;
+  font-size: 13px;
   font-weight: 600;
-}
-
-.now-task {
-  margin-top: 2px;
-  color: var(--text);
-  font-size: 12px;
-}
-
-.motion {
-  margin-top: 28px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-2);
 }
 
 .task-row {

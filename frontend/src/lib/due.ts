@@ -17,3 +17,9 @@ export function shortDate(date: string): string {
   const [, m, d] = date.split('-').map(Number)
   return `${MONTHS[m - 1]} ${d}`
 }
+
+/** date plus days, as YYYY-MM-DD; works in local time like todayLocal. */
+export function addDays(date: string, days: number): string {
+  const [y, m, d] = date.split('-').map(Number)
+  return todayLocal(new Date(y, m - 1, d + days))
+}
