@@ -4,10 +4,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/frannpineroo/teamup/desktop/internal/bridge"
+	"github.com/frannpineroo/teamup/desktop/internal/gitsvc"
 )
 
 func isolateGit(t *testing.T) {
@@ -109,6 +111,10 @@ func TestGitWriteFlowThroughTheBridge(t *testing.T) {
 	branches, err := b.GitAllBranches()
 	if err != nil || len(branches) < 2 || branches[0].Name != "main" || !branches[0].Current {
 		t.Fatalf("branches = %+v, %v", branches, err)
+	}
+	recent, err := b.GitRecentBranches(5)
+	if err != nil || len(recent) == 0 || len(recent) > 5 || !slices.ContainsFunc(recent, func(r gitsvc.RecentBranch) bool { return r.Name == "main" && r.Current }) {
+		t.Fatalf("recent = %+v, %v", recent, err)
 	}
 }
 

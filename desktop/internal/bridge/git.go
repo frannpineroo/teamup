@@ -186,6 +186,12 @@ func (b *Bridge) GitAllBranches() ([]gitsvc.BranchRef, error) {
 	return read(b, func(ctx context.Context, s *gitsvc.Service) ([]gitsvc.BranchRef, error) { return s.AllBranches(ctx) })
 }
 
+func (b *Bridge) GitRecentBranches(limit int) ([]gitsvc.RecentBranch, error) {
+	return read(b, func(ctx context.Context, s *gitsvc.Service) ([]gitsvc.RecentBranch, error) {
+		return s.RecentBranches(ctx, limit)
+	})
+}
+
 func (b *Bridge) GitFetch() error {
 	return writeGit(b, func(ctx context.Context, s *gitsvc.Service) error { return s.Fetch(ctx) })
 }

@@ -409,3 +409,57 @@ func TestNetworkWritesUseTheRepositorysSSHCommand(t *testing.T) {
 		t.Fatal("fetch ignored the repository's core.sshCommand")
 	}
 }
+
+// commitDated commits a file with a fixed author and committer date.
+func commitDated(t *testing.T, dir, name, date string) {
+	t.Helper()
+	write(t, dir, name, date+"\n")
+	gitIn(t, dir, "add", "-A")
+	cmd := exec.Command("git", "-C", dir, "commit", "-m", name)
+	cmd.Env = append(os.Environ(), "GIT_AUTHOR_DATE="+date, "GIT_COMMITTER_DATE="+date)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("commit: %v\n%s", err, out)
+	}
+}
+
+func TestRecentBranchesNewestFirst(t *testing.T) {
+	_, a, b := remoteAndClones(t)
+	gitIn(t, b, "switch", "-c", "mate")
+	commitDated(t, b, "m.txt", "2030-01-03T00:00:00Z")
+	gitIn(t, b, "push", "-u", "origin", "mate")
+	gitIn(t, b, "switch", "-c", "shared")
+	commitDated(t, b, "s.txt", "2030-01-01T00:00:00Z")
+	gitIn(t, b, "push", "-u", "origin", "shared")
+	gitIn(t, a, "fetch", "origin")
+	gitIn(t, a, "branch", "shared", "origin/shared") // a local "shared" hides origin/shared
+	gitIn(t, a, "switch", "-c", "mine")
+	commitDated(t, a, "x.txt", "2030-01-02T00:00:00Z")
+	svc := open(t, a)
+
+	got, err := svc.RecentBranches(ctx, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, br := range got {
+		n := br.Name
+		if br.Remote {
+			n += "(r)"
+		}
+		if br.Current {
+			n += "*"
+		}
+		names = append(names, n)
+	}
+	if want := "origin/mate(r),mine*,shared,main"; strings.Join(names, ",") != want {
+		t.Fatalf("branches = %v, want %s", names, want)
+	}
+	if got[0].Author != "test" || !strings.HasPrefix(got[0].CommittedAt, "2030-01-03") {
+		t.Fatalf("first = %+v", got[0])
+	}
+
+	two, err := svc.RecentBranches(ctx, 2)
+	if err != nil || len(two) != 2 || two[1].Name != "mine" {
+		t.Fatalf("limit 2 = %+v, %v", two, err)
+	}
+}

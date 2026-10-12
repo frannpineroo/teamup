@@ -94,7 +94,7 @@ func TestMethodSetMatchesBridgeApi(t *testing.T) {
 	want := []string{"AcceptInvitation", "AgentCLIs", "CloneTo", "CloneWorkspace", "CloseWorkspace", "CreateAgent",
 		"CreateInvitation", "CreateWorkspace", "DeleteWorkspace",
 		"GitAllBranches", "GitBranches", "GitCheckout", "GitCommit", "GitCreateBranch", "GitDiff", "GitFetch",
-		"GitFile", "GitHead", "GitPull", "GitPush", "GitStatus", "GitSync", "GitTree",
+		"GitFile", "GitHead", "GitPull", "GitPush", "GitRecentBranches", "GitStatus", "GitSync", "GitTree",
 		"InspectFolder", "LinkWorkspace", "ListAgents", "ListInvitations", "ListMembers", "ListWorkspaceMembers",
 		"Mutate", "OpenWorkspace", "PickWorkspaceFolder", "PublishPresence", "RecentWorkspaces", "RemoveMember", "Resume", "RevokeInvitation",
 		"Session", "SignIn", "SignOut", "Snapshot",

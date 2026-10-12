@@ -57,6 +57,15 @@ type BranchRef struct {
 	Current bool   `json:"current"`
 }
 
+// RecentBranch is a branch with its last commit, for the Desk sidebar.
+type RecentBranch struct {
+	Name        string `json:"name"`
+	Remote      bool   `json:"remote"`
+	Current     bool   `json:"current"`
+	Author      string `json:"author"`
+	CommittedAt string `json:"committedAt"`
+}
+
 // run executes git -C root args... without prompts. A cancelled or timed-out context
 // comes back as the context error.
 func (s *Service) run(ctx context.Context, timeout time.Duration, args ...string) (string, string, error) {
@@ -180,6 +189,49 @@ func (s *Service) AllBranches(ctx context.Context) ([]BranchRef, error) {
 	})
 	sort.Slice(remote, func(i, j int) bool { return remote[i].Name < remote[j].Name })
 	return append(local, remote...), nil
+}
+
+// RecentBranches lists up to limit branches, newest commit first: locals and origin's
+// branches that have no local branch of the same name, like AllBranches.
+func (s *Service) RecentBranches(ctx context.Context, limit int) ([]RecentBranch, error) {
+	out, stderr, err := s.run(ctx, localTimeout, "for-each-ref", "--sort=-committerdate",
+		"--format=%(refname)%09%(HEAD)%09%(authorname)%09%(committerdate:iso-strict)",
+		"refs/heads", "refs/remotes/origin")
+	if err != nil {
+		return nil, gitFailure("for-each-ref", out, stderr, err, nil)
+	}
+	var all []RecentBranch
+	locals := map[string]bool{}
+	sc := bufio.NewScanner(strings.NewReader(out))
+	for sc.Scan() {
+		f := strings.SplitN(sc.Text(), "\t", 4)
+		if len(f) < 4 {
+			continue
+		}
+		b := RecentBranch{Author: f[2], CommittedAt: f[3]}
+		switch {
+		case strings.HasPrefix(f[0], "refs/heads/"):
+			b.Name = strings.TrimPrefix(f[0], "refs/heads/")
+			b.Current = f[1] == "*"
+			locals[b.Name] = true
+		case strings.HasPrefix(f[0], "refs/remotes/origin/"):
+			b.Name = strings.TrimPrefix(f[0], "refs/remotes/")
+			if b.Name == "origin/HEAD" {
+				continue
+			}
+			b.Remote = true
+		default:
+			continue
+		}
+		all = append(all, b)
+	}
+	all = slices.DeleteFunc(all, func(b RecentBranch) bool {
+		return b.Remote && locals[strings.TrimPrefix(b.Name, "origin/")]
+	})
+	if len(all) > limit {
+		all = all[:limit]
+	}
+	return all, nil
 }
 
 // Fetch updates origin's branches and prunes the deleted ones.
