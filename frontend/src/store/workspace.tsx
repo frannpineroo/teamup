@@ -40,6 +40,7 @@ import type {
   Focus,
   Member,
   PromptKind,
+  SettingsSection,
   TaskStatus,
   Toast,
   UnreadIndex,
@@ -62,6 +63,7 @@ type Action =
   | { type: 'open-pr'; number: number }
   | { type: 'set-filter'; filter: TaskStatus | 'all' }
   | { type: 'set-palette'; open: boolean }
+  | { type: 'set-settings-section'; section: SettingsSection }
   | { type: 'set-prompt'; prompt: PromptKind | null }
   | { type: 'focus-composer' }
   | { type: 'toast'; text: string }
@@ -112,6 +114,7 @@ type UiState = {
   channelId: string | null
   focus: Focus
   taskFilter: TaskStatus | 'all'
+  settingsSection: SettingsSection
   paletteOpen: boolean
   prompt: PromptKind | null
   toasts: Toast[]
@@ -125,6 +128,7 @@ const initialUi: UiState = {
   channelId: null,
   focus: { type: 'project' },
   taskFilter: 'all',
+  settingsSection: 'personalization',
   paletteOpen: false,
   prompt: null,
   toasts: [],
@@ -141,6 +145,7 @@ type Store = {
   channelId: string | null
   focus: Focus
   taskFilter: TaskStatus | 'all'
+  settingsSection: SettingsSection
   paletteOpen: boolean
   prompt: PromptKind | null
   toasts: Toast[]
@@ -239,6 +244,7 @@ type Ui = Pick<
   | 'channelId'
   | 'focus'
   | 'taskFilter'
+  | 'settingsSection'
   | 'paletteOpen'
   | 'prompt'
   | 'toasts'
@@ -616,18 +622,23 @@ export function WorkspaceProvider({
   // stale (7.8). Same `useStableCallback` pattern as `dispatch`/`send`/`ask` from 7.6.
 
   const openView = useStableCallback((view: View) => {
+    // Team with nothing picked opens General, when the project has one.
+    const general = generalThreadId(entities.workspace.id)
+    const hasGeneral = Boolean(entities.threads[general])
     setUi((prev) => {
-      const onChannel = view === 'team' && prev.channelId !== null
+      const channelId = view === 'team' && !prev.channelId && !prev.memberId && hasGeneral ? general : prev.channelId
+      const onChannel = view === 'team' && channelId !== null
       const memberId = view === 'team' ? (onChannel ? null : prev.memberId ?? currentUserId) : prev.memberId
       let focus: Focus = { type: 'project' }
       if (view === 'team') {
-        focus = onChannel ? { type: 'channel', id: prev.channelId! } : { type: 'member', id: memberId ?? currentUserId ?? '' }
+        focus = onChannel ? { type: 'channel', id: channelId! } : { type: 'member', id: memberId ?? currentUserId ?? '' }
       }
       return {
         ...prev,
         view,
         filePath: null,
         taskId: view === 'tasks' ? null : prev.taskId,
+        channelId,
         memberId,
         focus,
         paletteOpen: false,
@@ -727,6 +738,9 @@ export function WorkspaceProvider({
         return
       case 'set-filter':
         setUi((prev) => ({ ...prev, taskFilter: action.filter, taskId: null }))
+        return
+      case 'set-settings-section':
+        setUi((prev) => ({ ...prev, settingsSection: action.section }))
         return
       case 'set-palette':
         setUi((prev) => ({ ...prev, paletteOpen: action.open, prompt: action.open ? null : prev.prompt }))
@@ -1023,6 +1037,7 @@ export function WorkspaceProvider({
       channelId: ui.channelId,
       focus: ui.focus,
       taskFilter: ui.taskFilter,
+      settingsSection: ui.settingsSection,
       paletteOpen: ui.paletteOpen,
       prompt: ui.prompt,
       toasts: ui.toasts,
@@ -1095,6 +1110,7 @@ export function useWorkspace(): Store {
     channelId: ui.channelId,
     focus: ui.focus,
     taskFilter: ui.taskFilter,
+    settingsSection: ui.settingsSection,
     paletteOpen: ui.paletteOpen,
     prompt: ui.prompt,
     toasts: ui.toasts,

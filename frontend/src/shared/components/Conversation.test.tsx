@@ -3,20 +3,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bootWorkspace } from '../../test/boot'
 import { agent, serverOp, thread, user } from '../../test/builders'
 
+import { page } from '../../test/pages'
+
 vi.mock('../../client', async () => (await import('../../test/fakeClient')).clientMockFactory())
 
 const GENERAL = 'thread-general-ws-1'
 const general = { ...thread(GENERAL, 'project'), title: 'General', visibility: 'team' as const }
 const users = [user('user-1', 'Ana'), user('user-2', 'Beto'), user('user-3', 'Bea')]
 
-async function team() {
-  const { Team } = await import('../../views/Team')
-  return (
-    <div data-scroll-root>
-      <Team />
-    </div>
-  )
-}
+const team = () =>
+  page('team', async () => {
+    const { Team } = await import('../../views/Team')
+    return <Team />
+  })
 
 describe('mentions in a conversation', () => {
   it('@ opens a filtered list of people and Enter inserts the token', async () => {
@@ -74,7 +73,11 @@ describe('mentions in a conversation', () => {
         threads: [general],
         messages: [{ id: 'm1', threadId: GENERAL, authorId: 'user-2', authorKind: 'user', body: 'hey @[Ana](user-1)', createdAt: '2026-01-01T00:00:00Z' }],
       },
-      team,
+      // The list alone: opening Team would open General and read the mention.
+      async () => {
+        const { TeamList } = await import('./TeamList')
+        return <TeamList />
+      },
     )
     expect(screen.getByLabelText('1 unread, mentions you')).toBeTruthy()
   })

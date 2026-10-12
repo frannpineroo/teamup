@@ -3,26 +3,25 @@ import { describe, expect, it, vi } from 'vitest'
 import { bootWorkspace } from '../../test/boot'
 import { thread, user } from '../../test/builders'
 
+import { page } from '../../test/pages'
+
 vi.mock('../../client', async () => (await import('../../test/fakeClient')).clientMockFactory())
 
 const GENERAL = 'thread-general-ws-1'
 const general = { ...thread(GENERAL, 'project'), title: 'General', visibility: 'team' as const }
 
-async function team() {
-  const { Team } = await import('../../views/Team')
-  return (
-    <div data-scroll-root>
-      <Team />
-    </div>
-  )
-}
+const team = () =>
+  page('team', async () => {
+    const { Team } = await import('../../views/Team')
+    return <Team />
+  })
 
 describe('Channels in Team', () => {
   it('lists General above People and opens it', async () => {
     const ctx = await bootWorkspace({ users: [user('user-1', 'Ana'), user('user-2', 'Beto')], threads: [general] }, team)
-    const list = screen.getByRole('navigation', { name: 'Conversations' })
+    const list = await screen.findByRole('navigation', { name: 'Conversations' })
     const headings = within(list).getAllByRole('heading').map((h) => h.textContent)
-    expect(headings[0]).toMatch(/^Channels/)
+    expect(headings[0]).toMatch(/^Groups/)
     expect(headings[1]).toMatch(/^People/)
     fireEvent.click(within(list).getByRole('button', { name: /General/ }))
     expect(ctx.store.channelId).toBe(GENERAL)
@@ -54,5 +53,13 @@ describe('Channels in Team', () => {
   it('shows no Channels section items when the workspace has no General', async () => {
     await bootWorkspace({}, team)
     expect(screen.queryByRole('button', { name: /General/ })).toBeNull()
+  })
+
+  it('Team with nothing picked opens General', async () => {
+    const ctx = await bootWorkspace({ users: [user('user-1'), user('user-2', 'Beto')], threads: [general] }, team)
+    await act(async () => ctx.store.openView('team'))
+    expect(ctx.store.channelId).toBe(GENERAL)
+    expect(ctx.store.memberId).toBeNull()
+    expect(screen.getByRole('heading', { level: 1, name: 'General' })).toBeTruthy()
   })
 })

@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { bootWorkspace, freshClient } from '../test/boot'
 import { user } from '../test/builders'
+import { page } from '../test/pages'
 
 vi.mock('../client', async () => (await import('../test/fakeClient')).clientMockFactory())
 
@@ -16,13 +17,13 @@ async function bootSettings(role: 'owner' | 'admin' | 'member' = 'owner', sectio
   ]
   const booted = await bootWorkspace(
     {},
-    async () => {
+    () => page('settings', async () => {
       const { Settings } = await import('./Settings')
       return <Settings />
-    },
+    }),
     { client, role },
   )
-  if (section) fireEvent.click(within(screen.getByRole('navigation', { name: 'Settings sections' })).getByRole('button', { name: section }))
+  if (section) fireEvent.click(within(await screen.findByRole('navigation', { name: 'Settings sections' })).getByRole('button', { name: section }))
   return { ...booted, client }
 }
 
@@ -88,9 +89,10 @@ describe('Settings', () => {
   it('never says workspace or organization', async () => {
     await bootSettings('owner', 'Members')
     await screen.findByRole('list', { name: 'Members' })
-    // The nav heading is the project's own name, which in the fixture is literally "Workspace".
+    // The section nav (with the project's own name, literally "Workspace" in the fixture)
+    // lives in the sidebar, outside this page.
     const copy = screen.getByTestId('settings').cloneNode(true) as HTMLElement
-    copy.querySelector('.settings-nav h2[title]')!.remove()
+    expect(copy.querySelector('.settings-nav')).toBeNull()
     expect(copy.textContent).not.toMatch(/workspace|organization/i)
   })
 })
@@ -116,11 +118,11 @@ describe('Settings administration', () => {
       { user: user('user-1', 'Fran'), role: 'admin' },
       { user: user('user-3', 'Olga'), role: 'owner' },
     ]
-    await bootWorkspace({}, async () => {
+    await bootWorkspace({}, () => page('settings', async () => {
       const { Settings } = await import('./Settings')
       return <Settings />
-    }, { client, role: 'admin' })
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'Settings sections' })).getByRole('button', { name: 'Members' }))
+    }), { client, role: 'admin' })
+    fireEvent.click(within(await screen.findByRole('navigation', { name: 'Settings sections' })).getByRole('button', { name: 'Members' }))
     const list = await screen.findByRole('list', { name: 'Members' })
     await waitFor(() => expect(within(list).getByText('Olga')).toBeTruthy())
     expect(within(list).queryByLabelText('Role of Olga')).toBeNull()
@@ -178,7 +180,7 @@ describe('Settings follows resyncs', () => {
 describe('Settings (R1)', () => {
   it('opens in Personalization with the app and project sections', async () => {
     await bootSettings('owner', null)
-    const nav = screen.getByRole('navigation', { name: 'Settings sections' })
+    const nav = await screen.findByRole('navigation', { name: 'Settings sections' })
     expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Personalization', 'Account', 'General', 'Members', 'Invitations', 'Danger zone'])
     expect(within(nav).getByRole('button', { name: 'Personalization' }).getAttribute('aria-current')).toBe('page')
     expect(screen.getByRole('heading', { name: 'Personalization' })).toBeTruthy()
@@ -186,7 +188,7 @@ describe('Settings (R1)', () => {
 
   it('hides Invitations and Danger zone from a member', async () => {
     await bootSettings('member', null)
-    const nav = screen.getByRole('navigation', { name: 'Settings sections' })
+    const nav = await screen.findByRole('navigation', { name: 'Settings sections' })
     expect(within(nav).queryByRole('button', { name: 'Invitations' })).toBeNull()
     expect(within(nav).queryByRole('button', { name: 'Danger zone' })).toBeNull()
   })

@@ -8,7 +8,7 @@ import { SideSection } from './SideSection'
 import { TerminalName } from './TerminalName'
 
 /** Terminals in the sidebar (sidebar layout): one row each, "•••" for Rename and Close. */
-export function TerminalSection() {
+export function TerminalList() {
   const tabs = useTerminal((s) => s.tabs)
   const activeId = useTerminal((s) => s.activeId)
   const { view } = useDomain()

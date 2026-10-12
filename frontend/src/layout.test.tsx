@@ -69,6 +69,15 @@ describe('shell (R1)', () => {
     expect(tabs.filter((t) => t.getAttribute('aria-selected') === 'true')).toHaveLength(1)
   })
 
+  it('Overview has no sidebar; the other views do', async () => {
+    await renderApp()
+    fireEvent.click(rail().getByRole('button', { name: 'Overview' }))
+    expect(document.querySelector('aside.sidebar')).toBeNull()
+    expect(document.querySelector('.body.no-sidebar')).not.toBeNull()
+    fireEvent.click(rail().getByRole('button', { name: 'Team' }))
+    expect(document.querySelector('aside.sidebar')).not.toBeNull()
+  })
+
   it('Search in the sidebar opens the palette', async () => {
     await renderApp()
     fireEvent.click(screen.getByRole('button', { name: /^Search/ }))

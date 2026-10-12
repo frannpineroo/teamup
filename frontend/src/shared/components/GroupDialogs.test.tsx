@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { bootWorkspace } from '../../test/boot'
 import { agent, thread, user } from '../../test/builders'
 
+import { page } from '../../test/pages'
+
 vi.mock('../../client', async () => (await import('../../test/fakeClient')).clientMockFactory())
 
 const GENERAL = 'thread-general-ws-1'
@@ -18,20 +20,21 @@ const group = (owner = 'user-1') => ({
   ],
 })
 
-async function teamAndOverlays() {
-  const [{ Team }, { Overlays }] = await Promise.all([import('../../views/Team'), import('./Overlays')])
-  return (
-    <div data-scroll-root>
-      <Team />
-      <Overlays />
-    </div>
-  )
-}
+const teamAndOverlays = () =>
+  page('team', async () => {
+    const [{ Team }, { Overlays }] = await Promise.all([import('../../views/Team'), import('./Overlays')])
+    return (
+      <>
+        <Team />
+        <Overlays />
+      </>
+    )
+  })
 
 describe('New group', () => {
   it('creates a titled private chat with the chosen people in one op and opens it', async () => {
     const ctx = await bootWorkspace({ users: people, agents: [agent('agent-1', 'Bot')] }, teamAndOverlays)
-    fireEvent.click(screen.getByRole('button', { name: 'New group' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'New group' }))
     const dialog = screen.getByRole('dialog', { name: 'New group' })
     expect(within(dialog).queryByText('Bot')).toBeNull()
     expect(within(dialog).queryByRole('checkbox', { name: 'Ana' })).toBeNull()
@@ -48,7 +51,7 @@ describe('New group', () => {
 
   it('does not create a group with a blank name', async () => {
     await bootWorkspace({ users: people }, teamAndOverlays)
-    fireEvent.click(screen.getByRole('button', { name: 'New group' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'New group' }))
     fireEvent.change(screen.getByRole('textbox', { name: 'Group name' }), { target: { value: '   ' } })
     expect(screen.getByRole('button', { name: 'Create group' })).toHaveProperty('disabled', true)
   })

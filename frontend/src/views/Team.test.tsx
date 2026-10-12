@@ -2,13 +2,15 @@ import { act, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bootWorkspace, freshClient } from '../test/boot'
 import { agent, user } from '../test/builders'
+import { page } from '../test/pages'
 
 vi.mock('../client', async () => (await import('../test/fakeClient')).clientMockFactory())
 
-async function team() {
-  const { Team } = await import('./Team')
-  return <Team />
-}
+const team = () =>
+  page('team', async () => {
+    const { Team } = await import('./Team')
+    return <Team />
+  })
 
 describe('Team', () => {
   afterEach(() => {

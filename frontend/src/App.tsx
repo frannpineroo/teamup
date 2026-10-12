@@ -70,11 +70,14 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [openView])
 
+  // Overview spans the whole width; every other view lists its items in the sidebar.
+  const showSidebar = sidebarOpen && view !== 'overview'
+
   return (
     <div className="app">
-      <div className={['body', sidebarOpen ? '' : 'no-sidebar', panelOpen ? '' : 'no-panel'].filter(Boolean).join(' ')}>
+      <div className={['body', showSidebar ? '' : 'no-sidebar', panelOpen ? '' : 'no-panel'].filter(Boolean).join(' ')}>
         <MemoRail onToggleSidebar={toggleSidebar} panelOpen={panelOpen} onTogglePanel={togglePanel} />
-        {sidebarOpen && <MemoSidebar onCollapse={collapseSidebar} />}
+        {showSidebar && <MemoSidebar onCollapse={collapseSidebar} />}
         <main className="main" data-scroll-root>
           <MemoDesk visible={view === 'terminal' && !filePath} layout={layout} />
           {filePath ? (
