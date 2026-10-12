@@ -1,20 +1,47 @@
+import { useState } from 'react'
+import { gitMenu, type GitActionId } from '../../lib/gitMenu'
+import { useChangeSelection } from '../../store/changeSelection'
 import { useGitActions } from '../../store/gitActions'
 import { useDomain, useUi } from '../../store/workspace'
 import { BranchPicker } from './BranchPicker'
+import { Button } from './Button'
 import { ChangesPanel } from './ChangesPanel'
 import { GitErrorBanner } from './GitErrorBanner'
-import { SyncControls } from './SyncControls'
+import { SplitAction } from './SplitAction'
+import { icons } from './ui'
 
-/** The Git tab: branch, Pull/Push, changes with commit, and open pull requests. */
+const BUSY: Record<string, string> = { commit: 'Committing…', push: 'Pushing…', pull: 'Pulling…', fetch: 'Fetching…', checkout: 'Switching…' }
+
+/** The Git tab, Orca-style: branch and upstream, the commit message, one split button for
+ * every action, the changed files and the open pull requests. */
 export function GitPanel({ branch }: { branch: string }) {
   const { gitChanges, openFile, openPr, workspace } = useDomain()
   const { filePath } = useUi()
   const git = useGitActions()
-  const prs = workspace.pullRequests.filter((pr) => pr.state !== 'merged')
+  const selection = useChangeSelection(gitChanges)
+  const [message, setMessage] = useState('')
+  const menu = gitMenu({ picked: selection.picked.length, message, sync: git.sync, busy: git.busy })
+  const prs = workspace.pullRequests.filter((pr) => pr.state === 'open' || pr.state === 'draft')
+  const upstream = git.sync?.upstream ?? ''
+
+  const commit = async () => {
+    const ok = await git.commit(selection.picked, message)
+    if (ok) setMessage('')
+    return ok
+  }
+  const run = async (id: GitActionId) => {
+    if (id === 'commit') await commit()
+    else if (id === 'commit-push') {
+      if (await commit()) await git.push()
+    } else if (id === 'push' || id === 'publish') await git.push()
+    else if (id === 'pull') await git.pull()
+    else if (id === 'fetch') await git.fetch()
+  }
+
   return (
     <div className="git-panel">
       {git.error && <GitErrorBanner error={git.error} onDismiss={git.dismissError} onPull={() => void git.pull()} />}
-      <div className="git-head">
+      <div className="git-top">
         <BranchPicker
           branch={branch}
           sync={git.sync}
@@ -23,14 +50,48 @@ export function GitPanel({ branch }: { branch: string }) {
           onCreate={(name) => void git.createBranch(name)}
           onFetch={git.fetch}
         />
-        <SyncControls sync={git.sync} busy={git.busy} onPull={() => void git.pull()} onPush={() => void git.push()} />
+        <Button
+          variant="ghost"
+          size="sm"
+          iconOnly
+          aria-label="Fetch"
+          title="Fetch"
+          icon={icons.refresh}
+          disabled={Boolean(git.busy) || !git.sync?.hasRemote}
+          onClick={() => void git.fetch()}
+        />
       </div>
+      <div className="git-upstream mute">
+        <span>→ {upstream || 'no upstream'}</span>
+        {upstream && (
+          <span>
+            ↑{git.sync!.ahead} ↓{git.sync!.behind}
+          </span>
+        )}
+      </div>
+      <textarea
+        className="git-message"
+        aria-label="Message"
+        placeholder="Message"
+        value={message}
+        rows={3}
+        onChange={(e) => setMessage(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault()
+            if (menu.groups[0][0].reason === '') void commit()
+          }
+        }}
+      />
+      <SplitAction suggested={menu.suggested} groups={menu.groups} busyLabel={git.busy ? BUSY[git.busy] : undefined} onRun={(id) => void run(id)} />
       <ChangesPanel
         changes={gitChanges}
-        busy={git.busy}
         selected={filePath}
+        isPicked={selection.isPicked}
+        onToggle={selection.toggle}
+        onAll={selection.all}
+        onNone={selection.none}
         onOpen={openFile}
-        onCommit={(paths, message) => git.commit(paths, message)}
       />
       {prs.length > 0 && (
         <section className="git-prs" aria-label="Pull requests">
