@@ -61,12 +61,12 @@ describe('shell (R1)', () => {
     expect(document.querySelector('aside.right-panel')).not.toBeNull()
   })
 
-  it('exposes the task filter as tabs', async () => {
+  it('exposes the task status filter as a select (R2)', async () => {
     await renderApp()
     fireEvent.click(rail().getByRole('button', { name: 'Tasks' }))
-    const tabs = screen.getAllByRole('tab')
-    expect(tabs.map((t) => t.textContent)).toContain('Backlog')
-    expect(tabs.filter((t) => t.getAttribute('aria-selected') === 'true')).toHaveLength(1)
+    const status = screen.getByLabelText('Status') as HTMLSelectElement
+    expect([...status.options].map((o) => o.textContent)).toContain('Status: Backlog')
+    expect(status.value).toBe('all')
   })
 
   it('Overview has no sidebar; the other views do', async () => {

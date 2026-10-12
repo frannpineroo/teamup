@@ -2169,3 +2169,7 @@ button:focus-visible {
 .menu-pop { position: absolute; z-index: 20; background: var(--bg-2); border: 1px solid var(--line-2); border-radius: 8px; padding: 4px; display: grid; }
 .menu-pop [role='menuitem'] { text-align: left; padding: 4px 8px; border-radius: 4px; }
 .menu-pop [role='menuitem']:hover { background: var(--bg-3); }
+.task-row.task-line { display: flex; align-items: center; gap: 10px; width: 100%; grid-template-columns: none; }
+.task-line .t-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+.task-filters input[aria-label='Search tasks'] { flex: 1; min-width: 160px; }

@@ -19,6 +19,7 @@ import { emptyEntities, LABEL_COLORS, type Entities, type Id, type Label, type L
 import { viewerFor } from '../domain/visibility'
 import { mentionsUser } from '../lib/mentions'
 import { nid } from '../lib/names'
+import { DEFAULT_QUERY, loadTaskQuery, saveTaskQuery, type TaskQuery } from '../lib/taskQuery'
 import {
   buildChannels,
   buildChat,
@@ -61,7 +62,7 @@ type Action =
   | { type: 'open-file'; path: string }
   | { type: 'open-member'; id: string }
   | { type: 'open-pr'; number: number }
-  | { type: 'set-filter'; filter: TaskStatus | 'all' }
+  | { type: 'set-task-query'; patch: Partial<TaskQuery> }
   | { type: 'set-palette'; open: boolean }
   | { type: 'set-settings-section'; section: SettingsSection }
   | { type: 'set-prompt'; prompt: PromptKind | null; status?: TaskStatus }
@@ -131,7 +132,7 @@ type UiState = {
   memberId: string | null
   channelId: string | null
   focus: Focus
-  taskFilter: TaskStatus | 'all'
+  taskQuery: TaskQuery
   settingsSection: SettingsSection
   paletteOpen: boolean
   prompt: PromptKind | null
@@ -147,7 +148,7 @@ const initialUi: UiState = {
   memberId: null,
   channelId: null,
   focus: { type: 'project' },
-  taskFilter: 'all',
+  taskQuery: DEFAULT_QUERY,
   settingsSection: 'personalization',
   paletteOpen: false,
   prompt: null,
@@ -165,7 +166,7 @@ type Store = {
   memberId: string | null
   channelId: string | null
   focus: Focus
-  taskFilter: TaskStatus | 'all'
+  taskQuery: TaskQuery
   settingsSection: SettingsSection
   paletteOpen: boolean
   prompt: PromptKind | null
@@ -265,7 +266,7 @@ type Ui = Pick<
   | 'memberId'
   | 'channelId'
   | 'focus'
-  | 'taskFilter'
+  | 'taskQuery'
   | 'settingsSection'
   | 'paletteOpen'
   | 'prompt'
@@ -314,7 +315,7 @@ export function WorkspaceProvider({
   const [gitTreeState, setGitTreeState] = useState<LoadState>({ status: 'loading' })
   const [gitFiles, setGitFiles] = useState<GitFileCache>({})
   const [connection, setConnection] = useState<ConnectionStatus>('connecting')
-  const [ui, setUi] = useState<UiState>(initialUi)
+  const [ui, setUi] = useState<UiState>(() => ({ ...initialUi, taskQuery: loadTaskQuery() }))
   const [gitFolder, setGitFolder] = useState<FolderState>({ status: 'loading' })
   const [gitChanges, setGitChanges] = useState<GitChange[]>([])
   // reloadGitFile needs to know which paths are deleted without changing identity.
@@ -774,8 +775,12 @@ export function WorkspaceProvider({
       case 'open-pr':
         openPr(action.number)
         return
-      case 'set-filter':
-        setUi((prev) => ({ ...prev, taskFilter: action.filter, taskId: null }))
+      case 'set-task-query':
+        setUi((prev) => {
+          const taskQuery = { ...prev.taskQuery, ...action.patch }
+          saveTaskQuery(taskQuery)
+          return { ...prev, taskQuery }
+        })
         return
       case 'set-settings-section':
         setUi((prev) => ({ ...prev, settingsSection: action.section }))
@@ -1122,7 +1127,7 @@ export function WorkspaceProvider({
       memberId: ui.memberId,
       channelId: ui.channelId,
       focus: ui.focus,
-      taskFilter: ui.taskFilter,
+      taskQuery: ui.taskQuery,
       settingsSection: ui.settingsSection,
       paletteOpen: ui.paletteOpen,
       prompt: ui.prompt,
@@ -1196,7 +1201,7 @@ export function useWorkspace(): Store {
     memberId: ui.memberId,
     channelId: ui.channelId,
     focus: ui.focus,
-    taskFilter: ui.taskFilter,
+    taskQuery: ui.taskQuery,
     settingsSection: ui.settingsSection,
     paletteOpen: ui.paletteOpen,
     prompt: ui.prompt,

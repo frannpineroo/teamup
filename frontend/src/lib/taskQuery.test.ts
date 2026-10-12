@@ -1,0 +1,80 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import type { Task } from '../types'
+import { DEFAULT_QUERY, isFiltered, loadTaskQuery, queryTasks, saveTaskQuery, type TaskQuery } from './taskQuery'
+
+function t(id: string, o: Partial<Task> = {}): Task {
+  return {
+    id,
+    seq: Number(id.slice(1)),
+    title: id,
+    description: '',
+    status: 'backlog',
+    progress: 0,
+    participantIds: [],
+    files: [],
+    checklist: [],
+    conversation: [],
+    activity: [],
+    changes: [],
+    tests: [],
+    priority: 'none',
+    labelIds: [],
+    updatedAt: '2026-01-01T00:00:00Z',
+    ...o,
+  }
+}
+const ctx = { me: 'user-1', labelIds: new Set(['l1', 'l2']) }
+const ids = (tasks: Task[]) => tasks.map((x) => x.id)
+
+describe('queryTasks', () => {
+  const tasks = [
+    t('t1', { title: 'Login', status: 'in_progress', labelIds: ['l1'], participantIds: ['user-1'], priority: 'low', dueDate: '2026-07-10', updatedAt: '2026-01-03T00:00:00Z' }),
+    t('t2', { title: 'Docs', description: 'write the login guide', labelIds: ['l2'], priority: 'urgent', updatedAt: '2026-01-01T00:00:00Z' }),
+    t('t3', { title: 'Deploy', participantIds: ['user-2'], priority: 'high', dueDate: '2026-07-02', updatedAt: '2026-01-02T00:00:00Z' }),
+  ]
+  const q = (o: Partial<TaskQuery>) => ({ ...DEFAULT_QUERY, ...o })
+
+  it('sorts by updated, priority, due date and number', () => {
+    expect(ids(queryTasks(tasks, q({}), ctx))).toEqual(['t1', 't3', 't2'])
+    expect(ids(queryTasks(tasks, q({ sort: 'priority' }), ctx))).toEqual(['t2', 't3', 't1'])
+    expect(ids(queryTasks(tasks, q({ sort: 'due' }), ctx))).toEqual(['t3', 't1', 't2'])
+    expect(ids(queryTasks(tasks, q({ sort: 'number' }), ctx))).toEqual(['t3', 't2', 't1'])
+  })
+
+  it('searches title, #seq and description', () => {
+    expect(ids(queryTasks(tasks, q({ search: 'login' }), ctx))).toEqual(['t1', 't2'])
+    expect(ids(queryTasks(tasks, q({ search: '#3' }), ctx))).toEqual(['t3'])
+  })
+
+  it('filters by status, labels and assignee', () => {
+    expect(ids(queryTasks(tasks, q({ status: 'in_progress' }), ctx))).toEqual(['t1'])
+    expect(ids(queryTasks(tasks, q({ labelIds: ['l1', 'l2'] }), ctx))).toEqual(['t1', 't2'])
+    expect(ids(queryTasks(tasks, q({ assignee: 'me' }), ctx))).toEqual(['t1'])
+    expect(ids(queryTasks(tasks, q({ assignee: 'unassigned' }), ctx))).toEqual(['t2'])
+    expect(ids(queryTasks(tasks, q({ assignee: 'user-2' }), ctx))).toEqual(['t3'])
+  })
+
+  it('ignores labels that no longer exist', () => {
+    expect(ids(queryTasks(tasks, q({ labelIds: ['gone'] }), ctx))).toEqual(['t1', 't3', 't2'])
+  })
+
+  it('knows when it is filtered', () => {
+    expect(isFiltered(DEFAULT_QUERY)).toBe(false)
+    expect(isFiltered(q({ sort: 'priority', layout: 'board' }))).toBe(false)
+    expect(isFiltered(q({ search: 'x' }))).toBe(true)
+  })
+})
+
+describe('task query preference', () => {
+  beforeEach(() => localStorage.clear())
+
+  it('round-trips everything but the search', () => {
+    saveTaskQuery({ ...DEFAULT_QUERY, layout: 'board', sort: 'due', search: 'x', labelIds: ['l1'] })
+    expect(loadTaskQuery()).toEqual({ ...DEFAULT_QUERY, layout: 'board', sort: 'due', labelIds: ['l1'] })
+  })
+
+  it('falls back to the default on garbage', () => {
+    localStorage.setItem('teamup.taskQuery', '{"layout":"grid","sort":42')
+    expect(loadTaskQuery()).toEqual(DEFAULT_QUERY)
+  })
+})
