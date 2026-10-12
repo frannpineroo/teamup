@@ -1037,7 +1037,7 @@ export function WorkspaceProvider({
   const uiValue = useMemo<Ui | null>(() => {
     // Gate on `currentUserId` (stable) rather than the `currentUser` object -- that object
     // is rebuilt whenever `workspace.members` changes, including every presence tick.
-    // Composer hosts (`Chat`, `ContextPanel`) subscribe only to UiContext, so this memo
+    // Composer hosts (`Conversation`, `ChannelPanel`) subscribe only to UiContext, so this memo
     // must stay referentially stable across presence or those hosts would recreate the
     // slotted composer elements.
     if (boot.status !== 'ready' || !currentUserId || !currentUser) return null

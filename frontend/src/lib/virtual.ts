@@ -1,8 +1,8 @@
 /**
  * Windowing for long lists: render only the rows that intersect the viewport.
  *
- * The list sits inside a scroll container marked `data-scroll-root` (`.main`, `.tree`,
- * `.code-view`, the palette list). Rows may have different heights: each is measured once it
+ * The list sits inside a scroll container marked `data-scroll-root` (`.main`, `.right-body`,
+ * `.file-view`, conversations). Rows may have different heights: each is measured once it
  * is rendered and the estimate is used until then. Sizes are keyed by `getKey`, not by
  * index, so a row that moves (a new chat message, a filtered list) keeps its measurement.
  */

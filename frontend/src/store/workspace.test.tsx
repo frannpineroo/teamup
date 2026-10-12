@@ -263,7 +263,7 @@ describe('WorkspaceProvider', () => {
     expect(latest!.workspace.fileContents[broken]?.content).not.toBe('')
   })
 
-  it('exposes connection live after subscribe and shows the titlebar chip', async () => {
+  it('exposes connection live after subscribe and shows no connection notice', async () => {
     await freshClient()
     const { WorkspaceProvider, useWorkspace } = await import('./workspace')
     const { TestSession } = await import('../test/testSession')
@@ -331,8 +331,8 @@ describe('WorkspaceProvider', () => {
     }
   })
 
-  // useWorkspace consumers (product): App, Sidebar, ContextPanel, Overlays,
-  // Overview, Tasks, Project, Team, Activity, TaskDetail.
+  // useWorkspace consumers (product): App, Sidebar, RightPanel, Overlays,
+  // Overview, Tasks, Team, TaskDetail, FileView.
   // Store stays in workspace.tsx — extracting it to types.ts would not help this
   // baseline (no context split yet; that is corte 7.6).
   it('does not re-render Sidebar or Overview when set-chat-draft fires (7.6 inverts the 7.5 baseline)', async () => {

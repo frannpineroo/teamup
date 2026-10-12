@@ -152,12 +152,14 @@ de terminal, que no abría el menú); lo demás queda para fases siguientes:
       Files), filtros Status y Sort, board kanban por estado con drag & drop para cambiar el
       estado, tarjetas como `tasks.jpg`. Agregar prioridad, etiquetas y fecha límite a las
       tareas (`shared/entities.md`, migración, store, ops) y mostrarlas en las tarjetas.
-- [ ] **R3 · Project y explorer:** el panel derecho pasa a ser el explorer de archivos, como
-      el sidebar secundario de VS Code (árbol con guías de indentación, estado git a la
-      derecha, `•••` en hover). Después, botones de git en ese panel (pull, push, PR, …);
-      absorbe el rediseño de las vistas de git de la 6b.
-- [ ] **R4 · Team, Overview, Activity, Home:** pasar esas vistas al estilo nuevo. El chat
-      del equipo tiene un diseño propio, no toma el de `agent-chat.jpg`.
+- [x] **R3 · Project y explorer:** hecho por el shell único
+      (`docs/superpowers/specs/2026-10-11-shell-unico-design.md`): panel derecho con Files
+      (explorer con guías y M/A/D) y Git (branch, Pull/Push, Changes, PRs); Project ya no
+      existe. Quedan el `•••` por fila del explorer y acciones nuevas de git (crear PR,
+      stash, discard).
+- [ ] **R4 · Team, Overview, Home:** pasar esas vistas al estilo nuevo (Activity ya no
+      existe: lo que hace el equipo llega como notificaciones). El chat del equipo tiene un
+      diseño propio, no toma el de `agent-chat.jpg`.
 - [ ] **Personalization, más adelante:** elegir colores de acento (el R1 usa gris, como
       opencode); idioma, notificaciones, abrir al iniciar el sistema y buscar actualizaciones
       (de `settings.jpg`).
