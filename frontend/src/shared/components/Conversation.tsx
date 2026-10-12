@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { startsGroup } from '../../lib/chatGroups'
 import { mentionQuery, mentionToken, parseMentions } from '../../lib/mentions'
 import { displayName, relativeTime } from '../../lib/names'
 import { useChatDraft, useComposerFocus } from '../../store/composer'
@@ -87,13 +88,13 @@ export function Conversation({ threadIds, messages, draftKey, label, emptyText, 
         message={messages[i]}
         author={index.membersById.get(messages[i].authorId)}
         mine={messages[i].authorId === currentUserId}
+        first={startsGroup(messages[i - 1], messages[i])}
       />
     ),
     [messages, index, currentUserId],
   )
   return (
     <section className="direct-chat">
-      <h2>Messages</h2>
       <div className="direct-thread" ref={listRef}>
         {messages.length === 0 && <div className="empty">{emptyText}</div>}
         <VirtualList count={messages.length} getKey={key} estimateSize={estimate} renderRow={render} />
@@ -115,17 +116,23 @@ export function Conversation({ threadIds, messages, draftKey, label, emptyText, 
   )
 }
 
-function ChatMessage({ message, author, mine }: { message: Message; author?: Member; mine: boolean }) {
+/** One message; `first` opens a group and shows avatar, name and time, the rest of the group
+ * shows only the body. */
+function ChatMessage({ message, author, mine, first }: { message: Message; author?: Member; mine: boolean; first: boolean }) {
   const { dispatch } = useUi()
   const [editing, setEditing] = useState(false)
   const [body, setBody] = useState(message.body)
 
   return (
-    <article className={`chat-msg${mine ? ' mine' : ''}`}>
-      {author && <Avatar member={author} />}
+    <article className={`chat-msg${mine ? ' mine' : ''}${first ? '' : ' cont'}`}>
+      {first && author ? <Avatar member={author} /> : <span aria-hidden />}
       <div>
-        <b>{author ? displayName(author) : message.authorId}</b>
-        <time>{relativeTime(message.at)}</time>
+        {first && (
+          <>
+            <b>{author ? displayName(author) : message.authorId}</b>
+            <time>{relativeTime(message.at)}</time>
+          </>
+        )}
         {editing ? (
           <form
             className="chat-edit"

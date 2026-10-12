@@ -1,7 +1,7 @@
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bootWorkspace, freshClient } from '../test/boot'
-import { agent, user } from '../test/builders'
+import { agent, task, thread, user } from '../test/builders'
 import { page } from '../test/pages'
 
 vi.mock('../client', async () => (await import('../test/fakeClient')).clientMockFactory())
@@ -24,10 +24,45 @@ describe('Team', () => {
     expect(screen.queryByLabelText('Agent name')).toBeNull()
   })
 
-  it('agents show no pause, stop or resume controls', async () => {
+  it('an agent shows only the header: no controls, no note, no chat', async () => {
     await bootWorkspace({ agents: [agent('agent-1')] }, team, { role: 'owner', memberId: 'agent-1' })
     expect(screen.queryByRole('button', { name: /pause|stop|resume/i })).toBeNull()
-    expect(screen.getByText('Agent runs arrive in phase 6.')).toBeTruthy()
+    expect(screen.queryByText('Agent runs arrive in phase 6.')).toBeNull()
+    expect(screen.queryByRole('textbox', { name: /Message/ })).toBeNull()
+  })
+
+  it('a person shows a one-line header with what they work on, linked to the task', async () => {
+    const booted = await bootWorkspace(
+      { users: [user('user-1', 'Fran'), user('user-2', 'Ana')], tasks: [task('task-12', { seq: 12, title: 'Login' })] },
+      team,
+      { memberId: 'user-2' },
+    )
+    act(() =>
+      booted.client.handlers?.onPresence([
+        { workspaceId: 'ws-1', actorId: 'user-2', actorKind: 'user', state: 'working', activity: 'Working on #12', currentTaskId: 'task-12', updatedAt: '2026-10-01T00:00:00Z' },
+      ]),
+    )
+    const head = await screen.findByRole('banner', { name: 'Ana' })
+    expect(head.textContent).toContain('working')
+    fireEvent.click(within(head).getByRole('button', { name: 'working on #12 Login' }))
+    expect(booted.store.taskId).toBe('task-12')
+    expect(screen.queryByText('Now')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Open task' })).toBeNull()
+    expect(screen.getByRole('textbox', { name: 'Message Ana' })).toBeTruthy()
+  })
+
+  it('my own entry shows only the header', async () => {
+    await bootWorkspace({ users: [user('user-1', 'Fran')] }, team, { memberId: 'user-1' })
+    expect(screen.getByRole('banner', { name: 'Fran' })).toBeTruthy()
+    expect(screen.queryByRole('textbox', { name: /Message/ })).toBeNull()
+  })
+
+  it('a channel shows "# title · N members"', async () => {
+    const GENERAL = 'thread-general-ws-1'
+    const general = { ...thread(GENERAL, 'project'), title: 'General', visibility: 'team' as const }
+    const ctx = await bootWorkspace({ users: [user('user-1', 'Ana'), user('user-2', 'Beto')], threads: [general] }, team)
+    await act(async () => ctx.store.openChannel(GENERAL))
+    expect(screen.getByRole('banner', { name: 'General' }).textContent).toContain('# General · 2 members')
   })
 
   it('the people list shows what a working teammate works on, not their role', async () => {

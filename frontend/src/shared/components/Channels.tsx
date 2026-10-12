@@ -3,6 +3,7 @@ import { GroupMembersDialog } from './GroupDialogs'
 import { useWorkspace } from '../../store/workspace'
 import type { Channel, Member } from '../../types'
 import { Conversation } from './Conversation'
+import { TeamHeader } from './TeamHeader'
 
 export function ChannelPanel({ channel }: { channel: Channel }) {
   const { dispatch, index, currentUserId } = useWorkspace()
@@ -15,22 +16,13 @@ export function ChannelPanel({ channel }: { channel: Channel }) {
     [channel.participantIds, index, currentUserId],
   )
   const [membersOpen, setMembersOpen] = useState(false)
-  const people = channel.participantIds.length
   const send = useCallback(
     (body: string) => dispatch({ type: 'send-message', threadId: channel.id, body }),
     [dispatch, channel.id],
   )
   return (
     <div className="session">
-      <div className="channel-head">
-        <h1>{channel.title}</h1>
-        <p className="lead">{people === 1 ? '1 person' : `${people} people`}</p>
-        {channel.kind === 'group' && (
-          <button className="btn" type="button" onClick={() => setMembersOpen(true)}>
-            Members
-          </button>
-        )}
-      </div>
+      <TeamHeader channel={channel} onMembers={channel.kind === 'group' ? () => setMembersOpen(true) : undefined} />
       {membersOpen && <GroupMembersDialog channel={channel} onClose={() => setMembersOpen(false)} />}
       <Conversation
         threadIds={[channel.id]}

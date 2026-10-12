@@ -122,3 +122,29 @@ describe('typing and live messages', () => {
     expect(screen.queryByText('Beto is typing…')).toBeNull()
   })
 })
+
+describe('message groups', () => {
+  it('shows name and time once per run of one author within 5 minutes', async () => {
+    const msg = (id: string, authorId: string, createdAt: string) => ({ id, threadId: GENERAL, authorId, authorKind: 'user' as const, body: id, createdAt })
+    const ctx = await bootWorkspace(
+      {
+        users,
+        threads: [general],
+        messages: [
+          msg('m1', 'user-2', '2026-01-01T10:00:00Z'),
+          msg('m2', 'user-2', '2026-01-01T10:01:00Z'),
+          msg('m3', 'user-2', '2026-01-01T10:04:00Z'),
+          msg('m4', 'user-3', '2026-01-01T10:04:30Z'),
+          msg('m5', 'user-2', '2026-01-01T10:05:00Z'),
+        ],
+      },
+      team,
+    )
+    await act(async () => ctx.store.openChannel(GENERAL))
+    const names = [...document.querySelectorAll('.chat-msg b')].map((b) => b.textContent)
+    expect(names).toEqual(['Beto', 'Bea', 'Beto'])
+    expect(document.querySelectorAll('.chat-msg time')).toHaveLength(3)
+    expect(screen.getByText('m2')).toBeTruthy()
+  })
+})
+

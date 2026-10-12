@@ -25,7 +25,6 @@ export function TeamList() {
     }
   }, [workspace.id, membershipVersion])
   const people = workspace.members.filter((m) => m.kind === 'human')
-  const agents = workspace.members.filter((m) => m.kind === 'agent')
   const liveCount = workspace.members.filter((m) => isOnline(m.state)).length
   const picked = (id: string) => !channelId && memberId === id
 
@@ -63,18 +62,6 @@ export function TeamList() {
           <UnreadBadge unread={unread.byMember[member.id]} />
         </button>
       ))}
-
-      <h2>Agents</h2>
-      {agents.map((member) => (
-        <button key={member.id} type="button" className={`person-row${picked(member.id) ? ' on' : ''}`} onClick={() => openMember(member.id)}>
-          <Presence member={member} />
-          <div>
-            <b>{displayName(member)}</b>
-            <div className="mute">{member.activity}</div>
-          </div>
-        </button>
-      ))}
-      {agents.length === 0 && <div className="empty">No agents yet.</div>}
     </nav>
   )
 }

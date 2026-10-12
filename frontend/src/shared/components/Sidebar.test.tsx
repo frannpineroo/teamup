@@ -79,12 +79,13 @@ describe('Sidebar by view', () => {
     expect(doing.getByRole('button', { name: /Login/ }).className).toContain('on')
   })
 
-  it('Team lists Groups, People and Agents', async () => {
+  it('Team lists Groups and People, no Agents', async () => {
     const general = { ...thread('thread-general-ws-1', 'project'), title: 'General', visibility: 'team' as const }
     const ctx = await bootSidebar({ users: [user('user-1', 'Fran'), user('user-2', 'Ana')], agents: [agent('agent-1', 'Claude')], threads: [general] })
     act(() => ctx.store.openView('team'))
     const list = within(screen.getByRole('navigation', { name: 'Conversations' }))
-    expect(list.getAllByRole('heading').map((h) => h.textContent)).toEqual([expect.stringMatching(/^Groups/), expect.stringMatching(/^People/), 'Agents'])
+    expect(list.getAllByRole('heading').map((h) => h.textContent)).toEqual([expect.stringMatching(/^Groups/), expect.stringMatching(/^People/)])
+    expect(list.queryByRole('button', { name: /Claude/ })).toBeNull()
     expect(list.getByRole('button', { name: 'New group' })).toBeTruthy()
     fireEvent.click(list.getByRole('button', { name: /Ana/ }))
     expect(ctx.store.memberId).toBe('user-2')

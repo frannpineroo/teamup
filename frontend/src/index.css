@@ -1088,10 +1088,12 @@ button:focus-visible {
 }
 
 .team-center {
+  display: flex;
+  flex-direction: column;
   min-height: 100%;
 }
 
-/* Team in the sidebar: groups, people and agents. */
+/* Team in the sidebar: groups and people. */
 .team-side {
   display: flex;
   flex-direction: column;
@@ -1123,27 +1125,35 @@ button:focus-visible {
 }
 
 .session {
-  padding: 28px 32px;
-}
-
-.session .facts {
-  margin-top: 18px;
   display: flex;
   flex-direction: column;
+  flex: 1;
+  padding: 0 32px;
 }
 
-.session .facts > div {
-  display: grid;
-  grid-template-columns: 120px 1fr;
-  gap: 12px;
-  padding: 8px 0;
-  border-top: 1px solid var(--line);
-  color: var(--text-2);
+/* Team's one-line bar; stays on top while the conversation scrolls. */
+.team-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-1);
+  white-space: nowrap;
 }
 
-.session .facts b {
-  color: var(--text-3);
-  font-weight: 500;
+.team-head .btn {
+  margin-left: auto;
+}
+
+.team-head .linkish {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .linkish {
@@ -1290,17 +1300,29 @@ button:focus-visible {
 }
 
 .direct-chat {
-  margin-top: 22px;
-  border-top: 1px solid var(--line);
-  padding-top: 16px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
 }
 
 .direct-thread {
-  margin: 12px 0 14px;
+  flex: 1;
+  margin: 12px 0 0;
+}
+
+/* The composer stays at the bottom while the conversation scrolls. */
+.direct-chat .composer {
+  position: sticky;
+  bottom: 0;
+  background: var(--bg-1);
 }
 
 .direct-thread .vrow {
-  padding-bottom: 16px;
+  padding-bottom: 4px;
+}
+
+.chat-msg:not(.cont) {
+  padding-top: 12px;
 }
 
 .chat-msg {
@@ -1673,17 +1695,6 @@ button:focus-visible {
   text-align: center;
   color: var(--text-3);
   font-weight: 600;
-}
-
-.channel-head {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.channel-head .btn {
-  margin-left: auto;
 }
 
 .channels-head {

@@ -25,8 +25,7 @@ describe('Channels in Team', () => {
     expect(headings[1]).toMatch(/^People/)
     fireEvent.click(within(list).getByRole('button', { name: /General/ }))
     expect(ctx.store.channelId).toBe(GENERAL)
-    expect(screen.getByRole('heading', { level: 1, name: 'General' })).toBeTruthy()
-    expect(screen.getByText('2 people')).toBeTruthy()
+    expect(screen.getByRole('banner', { name: 'General' }).textContent).toContain('2 members')
   })
 
   it('sends a message to General with the thread id', async () => {
@@ -60,6 +59,6 @@ describe('Channels in Team', () => {
     await act(async () => ctx.store.openView('team'))
     expect(ctx.store.channelId).toBe(GENERAL)
     expect(ctx.store.memberId).toBeNull()
-    expect(screen.getByRole('heading', { level: 1, name: 'General' })).toBeTruthy()
+    expect(screen.getByRole('banner', { name: 'General' })).toBeTruthy()
   })
 })
