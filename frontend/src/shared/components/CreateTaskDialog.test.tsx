@@ -58,4 +58,13 @@ describe('Create task', () => {
     expect(screen.queryByRole('dialog', { name: 'Create task' })).toBeNull()
     expect(ops(ctx)).toEqual([])
   })
+
+  it('keeps a checklist item typed but not added yet', async () => {
+    const ctx = await openCreateTask()
+    fireEvent.change(screen.getByLabelText('Task title'), { target: { value: 'Ship' } })
+    fireEvent.change(screen.getByLabelText('New checklist item'), { target: { value: 'Tests' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    const items = ops(ctx).filter((o) => o.op === 'checklist.add')
+    expect(items.map((o) => o.payload)).toEqual([{ taskId: expect.any(String), text: 'Tests', position: 0 }])
+  })
 })

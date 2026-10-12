@@ -1271,8 +1271,10 @@ button:focus-visible {
 
 .toasts {
   position: fixed;
-  left: 16px;
-  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 52px;
+  align-items: center;
   display: flex;
   flex-direction: column;
   gap: 6px;

@@ -53,6 +53,8 @@ export default function App() {
   const reveal = useTerminal((s) => s.reveal)
   const viewRef = useRef(view)
   viewRef.current = view
+  const fileRef = useRef(filePath)
+  fileRef.current = filePath
   const previous = useRef<View>('overview')
   useEffect(() => {
     if (view !== 'terminal') previous.current = view
@@ -66,7 +68,7 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey && e.key === '`')) return
       e.preventDefault()
-      openView(viewRef.current === 'terminal' ? previous.current : 'terminal')
+      openView(viewRef.current === 'terminal' && !fileRef.current ? previous.current : 'terminal')
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)

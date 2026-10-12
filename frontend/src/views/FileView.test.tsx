@@ -47,4 +47,22 @@ describe('a file in the center', () => {
     expect(screen.queryByRole('button', { name: 'Close file' })).toBeNull()
     expect(screen.getByTestId(`terminal-${terminal.getState().tabs[0].id}`).hidden).toBe(false)
   })
+
+  it('clicking the highlighted view closes the file instead of hiding the sidebar', async () => {
+    const ctx = await bootWorkspace({}, app)
+    act(() => ctx.store.openFile('src/app.ts'))
+    await screen.findByRole('heading', { name: 'app.ts' })
+    fireEvent.click(rail().getByRole('button', { name: 'Desk' }))
+    expect(screen.queryByRole('button', { name: 'Close file' })).toBeNull()
+    expect(document.querySelector('aside.sidebar')).not.toBeNull()
+  })
+
+  it('Ctrl+` with a file over Desk shows Desk', async () => {
+    const ctx = await bootWorkspace({}, app)
+    act(() => ctx.store.openFile('src/app.ts'))
+    await screen.findByRole('heading', { name: 'app.ts' })
+    fireEvent.keyDown(window, { key: '`', ctrlKey: true })
+    expect(ctx.store.view).toBe('terminal')
+    expect(screen.queryByRole('button', { name: 'Close file' })).toBeNull()
+  })
 })

@@ -34,7 +34,8 @@ export function CreateTaskDialog({ onClose }: { onClose(): void }) {
         onSubmit={(e) => {
           e.preventDefault()
           if (!title.trim()) return
-          dispatch({ type: 'create-task', title, description, status, assigneeIds: assignees, checklist: items })
+          // An item still in the field counts too: nothing typed is lost.
+          dispatch({ type: 'create-task', title, description, status, assigneeIds: assignees, checklist: [...items, item] })
         }}
       >
         <input autoFocus aria-label="Task title" placeholder="Task title" value={title} onChange={(e) => setTitle(e.target.value)} />

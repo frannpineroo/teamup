@@ -176,6 +176,18 @@ de terminal, que no abría el menú); lo demás queda para fases siguientes:
       a punta de "completar una tarea no cierra su terminal" y "el modo se refleja en el
       sidebar".
 
+- [ ] **Menores de la revisión final del shell único:** el aviso dice "Reconnecting…" al
+      arrancar (el estado inicial es `connecting`); el explorer pierde qué carpetas estaban
+      abiertas al cambiar a Git, cerrar el panel o relinkear; los borrados y carpetas
+      recreadas van al final de su carpeta, fuera del orden alfabético; el picker de Send
+      message separa ids con `split(':')`; en `store/notifications.ts` el updater de
+      `setItems` limpia timers (efecto) y un lote de más de 3 eventos crea timers de más, y
+      las corridas de un agente que inició el propio usuario lo notifican; faltan tests de
+      "los mensajes no notifican" y de un lote grande de eventos viejos; el spec dice que el
+      panel derecho se oculta antes que el sidebar en ventanas angostas y nada lo oculta;
+      `views/Team.tsx` re-exporta `composerRenderCount` (sonda de test); el guard de
+      `views.test.ts` no detecta componentes flecha.
+
 ## 4. Limpieza local (resuelta 2026-09-14)
 
 Se hizo la limpieza que este archivo pedía antes de hacer checkout de la rama:

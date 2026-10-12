@@ -1,5 +1,5 @@
 import { useTerminal } from '../../store/terminal'
-import { useDomain } from '../../store/workspace'
+import { useDomain, useUi } from '../../store/workspace'
 import { icons, UnreadBadge } from './ui'
 import type { View } from '../../types'
 
@@ -11,7 +11,7 @@ const VIEWS: { id: Exclude<View, 'settings'>; label: string; icon: keyof typeof 
 ]
 
 /** The icon rail: views, then the right-panel toggle and Settings at the bottom. Clicking
- * the current view opens or closes the sidebar. */
+ * the current view opens or closes the sidebar; with a file open it closes the file. */
 export function Rail({
   onToggleSidebar,
   panelOpen,
@@ -22,6 +22,7 @@ export function Rail({
   onTogglePanel(): void
 }) {
   const { view, openView, unread } = useDomain()
+  const { filePath } = useUi()
   const running = useTerminal((s) => s.tabs.length > 0)
   const item = (id: View, label: string, icon: keyof typeof icons) => (
     <button
@@ -31,7 +32,8 @@ export function Rail({
       aria-label={label}
       title={label}
       aria-current={view === id ? 'page' : undefined}
-      onClick={() => (view === id ? onToggleSidebar() : openView(id))}
+      // With a file open, the highlighted view sits under it: clicking brings the view back.
+      onClick={() => (view === id && !filePath ? onToggleSidebar() : openView(id))}
     >
       {icons[icon]}
       {id === 'team' && <UnreadBadge unread={unread.total} />}
