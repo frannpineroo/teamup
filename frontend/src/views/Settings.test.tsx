@@ -181,7 +181,7 @@ describe('Settings (R1)', () => {
   it('opens in Personalization with the app and project sections', async () => {
     await bootSettings('owner', null)
     const nav = await screen.findByRole('navigation', { name: 'Settings sections' })
-    expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Personalization', 'Account', 'General', 'Members', 'Invitations', 'Danger zone'])
+    expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Personalization', 'Account', 'General', 'Labels', 'Members', 'Invitations', 'Danger zone'])
     expect(within(nav).getByRole('button', { name: 'Personalization' }).getAttribute('aria-current')).toBe('page')
     expect(screen.getByRole('heading', { name: 'Personalization' })).toBeTruthy()
   })

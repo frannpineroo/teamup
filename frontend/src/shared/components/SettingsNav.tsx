@@ -26,6 +26,7 @@ export function SettingsNav() {
       {item('account', 'Account')}
       <h2 title={name}>{name}</h2>
       {item('general', 'General')}
+      {item('labels', 'Labels')}
       {item('members', 'Members')}
       {canAdmin && item('invitations', 'Invitations')}
       {workspaceRole === 'owner' && item('danger', 'Danger zone')}

@@ -8,6 +8,7 @@ import { Members } from '../shared/components/settings/Members'
 import { LeaveProject } from '../shared/components/settings/LeaveProject'
 import { DangerZone } from '../shared/components/settings/DangerZone'
 import { Invitations } from '../shared/components/settings/Invitations'
+import { Labels } from '../shared/components/settings/Labels'
 
 /** App settings, then the open project's; the section is picked in the sidebar. Opens in
  * Personalization. */
@@ -29,6 +30,7 @@ export function Settings() {
             <ThisComputer folder={gitFolder} />
           </>
         )}
+        {section === 'labels' && <Labels canAdmin={canAdmin} />}
         {section === 'members' && (
           <>
             <Members workspaceId={workspace.id} myRole={workspaceRole} myId={currentUserId} />
