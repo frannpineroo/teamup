@@ -1,0 +1,19 @@
+import type { TaskStatus } from '../types'
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** Today's date on this device, as YYYY-MM-DD. */
+export function todayLocal(now = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+}
+
+/** A due date before today on a task that is not completed. */
+export function isOverdue(task: { dueDate?: string; status: TaskStatus }, today = todayLocal()): boolean {
+  return Boolean(task.dueDate) && task.status !== 'completed' && task.dueDate! < today
+}
+
+export function shortDate(date: string): string {
+  const [, m, d] = date.split('-').map(Number)
+  return `${MONTHS[m - 1]} ${d}`
+}

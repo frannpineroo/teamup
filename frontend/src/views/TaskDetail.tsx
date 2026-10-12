@@ -1,4 +1,7 @@
 import { WorkingOnThis, WorkOnThis } from '../shared/components/WorkOnThis'
+import { DuePill } from '../shared/components/DuePill'
+import { PriorityPill } from '../shared/components/PriorityPill'
+import { TaskLabels } from '../shared/components/TaskLabels'
 import { useWorkspace } from '../store/workspace'
 import { Bar, MemberChip, StatusBadge, TestMark } from '../shared/components/ui'
 import type { Task, TaskStatus } from '../types'
@@ -51,6 +54,8 @@ export function TaskDetail({ task }: { task: Task }) {
                 }
               }}
             />
+            <PriorityPill priority={task.priority} onChange={(priority) => dispatch({ type: 'set-priority', taskId: task.id, priority })} />
+            <DuePill task={task} onChange={(dueDate) => dispatch({ type: 'set-due', taskId: task.id, dueDate })} />
             <WorkOnThis key={task.id} task={task} />
             {task.pr && (
               <button className="pill" type="button" onClick={() => openPr(task.pr!.number)}>
@@ -58,6 +63,7 @@ export function TaskDetail({ task }: { task: Task }) {
               </button>
             )}
           </div>
+          <TaskLabels task={task} />
         </div>
         <div style={{ textAlign: 'right' }}>
           <Bar value={task.progress} />

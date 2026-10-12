@@ -49,3 +49,13 @@ describe('R1 palette', () => {
     expect(ratio(token('bg'), token('accent'))).toBeGreaterThanOrEqual(4.5)
   })
 })
+
+describe('label colors (R2)', () => {
+  for (const color of ['gray', 'red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink']) {
+    it(`--label-${color} meets AA as text on every raised surface`, () => {
+      for (const surface of ['bg-1', 'bg-2', 'bg-3']) {
+        expect(ratio(token(`label-${color}`), token(surface)), `${color} on ${surface}`).toBeGreaterThanOrEqual(4.5)
+      }
+    })
+  }
+})

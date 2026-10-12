@@ -13,6 +13,14 @@
   --agent: #6d9aa6;
   --live: #3cba7c;
   --danger: #c96b5d;
+  --label-gray: #a3a3a3;
+  --label-red: #f08a8a;
+  --label-orange: #f0a060;
+  --label-yellow: #e6c75a;
+  --label-green: #5cc98f;
+  --label-blue: #7aa7f5;
+  --label-purple: #b39af5;
+  --label-pink: #ef8cc4;
   --rail: 44px;
   --sidebar: 240px;
   --context: 332px;
@@ -2149,3 +2157,15 @@ button:focus-visible {
 .check-row {
   min-height: 26px;
 }
+
+/* R2: priority, due date and labels */
+.label-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border: 1px solid var(--line-2); border-radius: 999px; font-size: 11px; color: var(--chip-color, var(--text-2)); }
+.label-chip button { color: var(--text-3); padding: 0 2px; }
+.label-list { display: inline-flex; flex-wrap: wrap; gap: 4px; list-style: none; margin: 0; padding: 0; }
+.priority-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--dot-color); }
+.pill.overdue, .due.overdue { color: var(--danger); }
+.label-picker { display: grid; gap: 4px; min-width: 200px; }
+.label-picker-list { max-height: 200px; overflow: auto; display: grid; gap: 2px; }
+.menu-pop { position: absolute; z-index: 20; background: var(--bg-2); border: 1px solid var(--line-2); border-radius: 8px; padding: 4px; display: grid; }
+.menu-pop [role='menuitem'] { text-align: left; padding: 4px 8px; border-radius: 4px; }
+.menu-pop [role='menuitem']:hover { background: var(--bg-3); }

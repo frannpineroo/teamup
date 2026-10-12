@@ -64,7 +64,7 @@ type Action =
   | { type: 'set-filter'; filter: TaskStatus | 'all' }
   | { type: 'set-palette'; open: boolean }
   | { type: 'set-settings-section'; section: SettingsSection }
-  | { type: 'set-prompt'; prompt: PromptKind | null }
+  | { type: 'set-prompt'; prompt: PromptKind | null; status?: TaskStatus }
   | { type: 'focus-composer' }
   | { type: 'toast'; text: string }
   | { type: 'dismiss-toast'; id: string }
@@ -135,6 +135,8 @@ type UiState = {
   settingsSection: SettingsSection
   paletteOpen: boolean
   prompt: PromptKind | null
+  /** The status Create task opens with (the + of a board column or tree group). */
+  newTaskStatus: TaskStatus
   toasts: Toast[]
 }
 
@@ -149,6 +151,7 @@ const initialUi: UiState = {
   settingsSection: 'personalization',
   paletteOpen: false,
   prompt: null,
+  newTaskStatus: 'backlog',
   toasts: [],
 }
 
@@ -166,6 +169,7 @@ type Store = {
   settingsSection: SettingsSection
   paletteOpen: boolean
   prompt: PromptKind | null
+  newTaskStatus: TaskStatus
   toasts: Toast[]
   composerFocus: number
   currentUserId: Id
@@ -265,6 +269,7 @@ type Ui = Pick<
   | 'settingsSection'
   | 'paletteOpen'
   | 'prompt'
+  | 'newTaskStatus'
   | 'toasts'
   | 'dispatch'
 >
@@ -779,7 +784,7 @@ export function WorkspaceProvider({
         setUi((prev) => ({ ...prev, paletteOpen: action.open, prompt: action.open ? null : prev.prompt }))
         return
       case 'set-prompt':
-        setUi((prev) => ({ ...prev, prompt: action.prompt, paletteOpen: false }))
+        setUi((prev) => ({ ...prev, prompt: action.prompt, paletteOpen: false, newTaskStatus: action.status ?? 'backlog' }))
         return
       case 'focus-composer':
         composerApi.bumpComposerFocus()
@@ -1121,6 +1126,7 @@ export function WorkspaceProvider({
       settingsSection: ui.settingsSection,
       paletteOpen: ui.paletteOpen,
       prompt: ui.prompt,
+      newTaskStatus: ui.newTaskStatus,
       toasts: ui.toasts,
       dispatch: stableDispatch,
     }
@@ -1194,6 +1200,7 @@ export function useWorkspace(): Store {
     settingsSection: ui.settingsSection,
     paletteOpen: ui.paletteOpen,
     prompt: ui.prompt,
+    newTaskStatus: ui.newTaskStatus,
     toasts: ui.toasts,
     composerFocus: useComposerFocus(),
   }

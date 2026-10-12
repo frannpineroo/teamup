@@ -11,6 +11,7 @@ export function Overlays() {
   const {
     paletteOpen,
     prompt,
+    newTaskStatus,
     dispatch,
     workspace,
     taskId,
@@ -29,7 +30,7 @@ export function Overlays() {
 
       {prompt === 'new-group' && <NewGroupDialog onClose={() => dispatch({ type: 'set-prompt', prompt: null })} />}
 
-      {prompt === 'create-task' && <CreateTaskDialog onClose={() => dispatch({ type: 'set-prompt', prompt: null })} />}
+      {prompt === 'create-task' && <CreateTaskDialog initialStatus={newTaskStatus} onClose={() => dispatch({ type: 'set-prompt', prompt: null })} />}
 
       {prompt === 'assign-person' && currentTask && (
         <Picker

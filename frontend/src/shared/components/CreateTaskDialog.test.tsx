@@ -67,4 +67,25 @@ describe('Create task', () => {
     const items = ops(ctx).filter((o) => o.op === 'checklist.add')
     expect(items.map((o) => o.payload)).toEqual([{ taskId: expect.any(String), text: 'Tests', position: 0 }])
   })
+
+  it('sends priority, due date and labels (new ones created first)', async () => {
+    const ctx = await openCreateTask()
+    fireEvent.change(screen.getByLabelText('Task title'), { target: { value: 'Login' } })
+    fireEvent.change(screen.getByLabelText('Priority'), { target: { value: 'urgent' } })
+    fireEvent.change(screen.getByLabelText('Due date'), { target: { value: '2026-07-02' } })
+    const search = screen.getByLabelText('Search labels')
+    fireEvent.change(search, { target: { value: 'Docs' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create “Docs”' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+    const all = ops(ctx)
+    expect(all.map((o) => o.op)).toEqual(['label.create', 'task.create'])
+    expect(all[1].payload).toMatchObject({ priority: 'urgent', dueDate: '2026-07-02', labelIds: [all[0].entityId] })
+  })
+
+  it('opens with the status it was asked for', async () => {
+    const ctx = await openCreateTask()
+    await act(async () => ctx.store.dispatch({ type: 'set-prompt', prompt: null }))
+    await act(async () => ctx.store.dispatch({ type: 'set-prompt', prompt: 'create-task', status: 'review' }))
+    expect((screen.getByLabelText('Status') as HTMLSelectElement).value).toBe('review')
+  })
 })
