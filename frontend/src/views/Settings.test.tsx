@@ -200,7 +200,7 @@ describe('Settings (R1)', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Tabs' }))
     expect(terminal.getState().layout).toBe('tabs')
     expect(localStorage.getItem('teamup.terminalLayout')).toBe('tabs')
-    expect(screen.getByRole('radio', { name: 'Tabs' }).getAttribute('aria-checked')).toBe('true')
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Tabs' }).getAttribute('aria-checked')).toBe('true'))
   })
 
   it('shows the account and logs out', async () => {
