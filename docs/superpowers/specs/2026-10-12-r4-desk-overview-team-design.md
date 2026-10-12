@@ -78,8 +78,8 @@ Branches, en ese orden. Componentes nuevos en `shared/components`: `ConnectedLis
   - Devuelve como mucho `limit` ramas: `{ name, remote, current, author, committedAt }`, con
     `name` igual que en `AllBranches` (`main`, `origin/feature`).
   - `AllBranches` no cambia.
-- Frontend: las 5 primeras. Cada fila: nombre, autor y edad corta del último commit
-  (`now`, `5m`, `2h`, `3d`, `4w`, `1y`; helper puro en `lib/`). La rama actual va marcada (`on`) y
+- Frontend: las 5 primeras. Cada fila: nombre, autor y edad del último commit con
+  `relativeTime` de `lib/names` (`just now`, `5m`, `2h`, `3d`), el mismo formato del chat. La rama actual va marcada (`on`) y
   click sobre ella no hace nada. Click en otra rama: `useGitActions().checkout(name)`, el
   mismo flujo que `BranchPicker` (una rama `origin/x` crea la `x` local que la sigue); el
   toast de éxito es el de siempre.
@@ -155,7 +155,6 @@ Branches, en ese orden. Componentes nuevos en `shared/components`: `ConnectedLis
 
 **Frontend (vitest)**
 
-- Edad corta: límites de cada unidad.
 - `ConnectedList`: filtra al usuario actual, a los agentes y a los offline; línea de tarea o
   actividad; click abre Team en esa persona; vacío.
 - `RecentBranches`: muestra 5 en orden, marca la actual, click hace checkout, la actual no,
