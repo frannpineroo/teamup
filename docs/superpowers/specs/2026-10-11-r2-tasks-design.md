@@ -206,8 +206,9 @@ prioridad reusa `--danger` para `urgent` y tokens existentes para el resto).
 
 ## Errores y bordes
 
-- **Op rechazada** (`forbidden` o `bad_request`): el cambio optimista se revierte como hoy y
-  aparece un toast con el mensaje. Una tarjeta soltada vuelve a su columna.
+- **Op rechazada** (`forbidden` o `bad_request`): como hoy, el desktop descarta la op y pide
+  un resync; el snapshot nuevo revierte el cambio optimista (una tarjeta soltada vuelve a su
+  columna). No se agrega un aviso propio.
 - **Etiqueta borrada por otro** mientras está puesta o filtrada: desaparece de los chips y del
   filtro Label; si era la única elegida, el filtro vuelve a todas.
 - **Dos personas crean el mismo nombre a la vez:** el server rechaza la segunda
@@ -223,8 +224,10 @@ prioridad reusa `--danger` para `urgent` y tokens existentes para el resto).
 
 **Server**
 
-- `storetest`: `labels` con nombre único sin mayúsculas; cascade al borrar etiqueta y al
-  borrar tarea; `priority` y `due_date` se guardan y se leen. Pasa en `memstore` y `pgstore`.
+- `storetest`: `labels` con nombre único sin mayúsculas; borrar una etiqueta borra sus
+  `task_labels`; `priority` y `due_date` se guardan y se leen. Pasa en `memstore` y
+  `pgstore`. (No hay op para borrar tareas; el cascade desde `tasks` solo lo usa el borrado
+  del proyecto.)
 - `ops_test`: `task.create` y `task.update` con `priority`, `dueDate` y `labelIds`; prioridad
   y fecha inválidas; `dueDate: ""` borra; `label.create` con color por defecto y nombre
   repetido; `label.update` y `label.delete` de un member responden `forbidden`;
