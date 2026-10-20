@@ -134,6 +134,8 @@ type UiState = {
   filePath: string | null
   memberId: string | null
   channelId: string | null
+  prId: string | null
+  prTarget: MessageAnchor | null
   focus: Focus
   taskQuery: TaskQuery
   settingsSection: SettingsSection
@@ -150,6 +152,8 @@ const initialUi: UiState = {
   filePath: null,
   memberId: null,
   channelId: null,
+  prId: null,
+  prTarget: null,
   focus: { type: 'project' },
   taskQuery: DEFAULT_QUERY,
   settingsSection: 'account',
@@ -168,6 +172,8 @@ type Store = {
   filePath: string | null
   memberId: string | null
   channelId: string | null
+  prId: string | null
+  prTarget: MessageAnchor | null
   focus: Focus
   taskQuery: TaskQuery
   settingsSection: SettingsSection
@@ -191,7 +197,7 @@ type Store = {
   openFile: (path: string) => void
   closeFile: () => void
   openMember: (id: string) => void
-  openPr: (n: number) => void
+  openPr: (n: number, target?: MessageAnchor) => void
   toast: (text: string) => void
   gitTree: LoadState
   reloadGitTree: () => void
@@ -268,6 +274,8 @@ type Ui = Pick<
   | 'filePath'
   | 'memberId'
   | 'channelId'
+  | 'prId'
+  | 'prTarget'
   | 'focus'
   | 'taskQuery'
   | 'settingsSection'
@@ -724,13 +732,10 @@ export function WorkspaceProvider({
     setUi((prev) => ({ ...prev, view: 'team', channelId: id, memberId: null, filePath: null, focus: { type: 'channel', id }, paletteOpen: false, prompt: null }))
   })
 
-  const openPr = useStableCallback((number: number) => {
+  const openPr = useStableCallback((number: number, target?: MessageAnchor) => {
     const pr = Object.values(entities.pullRequests).find((p) => p.number === number)
-    if (pr?.taskId) {
-      setUi((prev) => ({ ...prev, view: 'tasks', taskId: pr.taskId!, filePath: null, focus: { type: 'pr', number }, paletteOpen: false, prompt: null }))
-      return
-    }
-    setUi((prev) => ({ ...prev, focus: { type: 'pr', number }, paletteOpen: false }))
+    if (!pr) return
+    setUi((prev) => ({ ...prev, view: 'reviews', prId: pr.id, prTarget: target ?? null, filePath: null, focus: { type: 'pr', number }, paletteOpen: false, prompt: null }))
   })
 
   // --- linking this workspace to a clone (Project's link screen) --------------------------
@@ -953,6 +958,9 @@ export function WorkspaceProvider({
         ]
         if (entities.tasks[action.taskId]?.status !== 'review') ops.push(makeOp(author(), 'task.update', action.taskId, { status: 'review' }))
         mutate(ops)
+        const id = ops[0].entityId
+        const number = Object.values(entities.pullRequests).reduce((max, p) => Math.max(max, p.number), 0) + 1
+        setUi((prev) => ({ ...prev, view: 'reviews', prId: id, prTarget: null, filePath: null, focus: { type: 'pr', number }, prompt: null }))
         return
       }
       case 'update-pr':
@@ -1171,6 +1179,8 @@ export function WorkspaceProvider({
       filePath: ui.filePath,
       memberId: ui.memberId,
       channelId: ui.channelId,
+      prId: ui.prId,
+      prTarget: ui.prTarget,
       focus: ui.focus,
       taskQuery: ui.taskQuery,
       settingsSection: ui.settingsSection,
@@ -1245,6 +1255,8 @@ export function useWorkspace(): Store {
     filePath: ui.filePath,
     memberId: ui.memberId,
     channelId: ui.channelId,
+    prId: ui.prId,
+    prTarget: ui.prTarget,
     focus: ui.focus,
     taskQuery: ui.taskQuery,
     settingsSection: ui.settingsSection,

@@ -14,6 +14,7 @@ import { Database } from './views/Database'
 import { Desk } from './views/Desk'
 import { FileView } from './views/FileView'
 import { Overview } from './views/Overview'
+import { Reviews } from './views/Reviews'
 import { Settings } from './views/Settings'
 import { Tasks } from './views/Tasks'
 import { Team } from './views/Team'
@@ -24,6 +25,7 @@ const MemoSidebar = memo(Sidebar)
 const MemoOverview = memo(Overview)
 const MemoRightPanel = memo(RightPanel)
 const MemoTasks = memo(Tasks)
+const MemoReviews = memo(Reviews)
 const MemoTeam = memo(Team)
 const MemoDatabase = memo(Database)
 const MemoSettings = memo(Settings)
@@ -91,6 +93,7 @@ export default function App() {
             <>
               {view === 'overview' && <MemoOverview />}
               {view === 'tasks' && <MemoTasks />}
+              {view === 'reviews' && <MemoReviews />}
               {view === 'team' && <MemoTeam />}
               {view === 'database' && <MemoDatabase />}
               {view === 'settings' && <MemoSettings />}

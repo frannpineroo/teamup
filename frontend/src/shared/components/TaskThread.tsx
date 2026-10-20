@@ -26,7 +26,7 @@ export function TaskThread({ task }: { task: Task }) {
             <div className="mute">
               <b>{author ? displayName(author) : m.authorId}</b> · {time(m.at)}
               {m.anchor && task.pr && (
-                <button type="button" className="anchor-link" onClick={() => openPr(task.pr!.number)}>
+                <button type="button" className="anchor-link" onClick={() => openPr(task.pr!.number, m.anchor)}>
                   {m.anchor.filePath}:{m.anchor.line}
                 </button>
               )}
