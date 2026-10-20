@@ -4,6 +4,7 @@ import { createTerminalRouter } from '../client/terminalEvents'
 import type {
   AgentClis,
   DbSchemaRead,
+  PrCompare,
   GitBranchRef,
   GitRecentBranch,
   GitDiffLine,
@@ -175,6 +176,13 @@ export class FakeClient implements WorkspaceClient {
       { name: 'feature-login', remote: false, current: false, author: 'Ana', committedAt: '2026-01-01T00:00:00Z' },
       { name: 'main', remote: false, current: true, author: 'Fran', committedAt: '2025-12-31T00:00:00Z' },
     ]),
+    compare: vi.fn(async (_base: string, _branch: string): Promise<PrCompare> => ({
+      mergeBase: 'b'.repeat(40),
+      headSha: 'a'.repeat(40),
+      files: [{ path: 'src/login.ts', kind: 'modified', additions: 2, deletions: 1 }],
+    })),
+    defaultBase: vi.fn(async () => 'main'),
+    isMerged: vi.fn(async (_headSha: string, _base: string) => false),
     schema: vi.fn(async (_stamp: string): Promise<DbSchemaRead> => ({
       stamp: 's1',
       unchanged: false,

@@ -509,6 +509,8 @@ Git is desktop only: the desktop reads the device's own clone.
 ```ts
 type WorkspaceFolder = { path: string; state: 'none' | 'linked' | 'missing'; branch: string }
 type GitChange = { path: string; kind: 'modified' | 'added' | 'deleted' }
+type PrFile = { path: string; kind: 'modified' | 'added' | 'deleted'; additions: number | null; deletions: number | null } // null counts: binary
+type PrCompare = { mergeBase: string; headSha: string; files: PrFile[] }
 type GitSync = { upstream: string; ahead: number; behind: number; detached: boolean; hasRemote: boolean }
 type GitBranchRef = { name: string; remote: boolean; current: boolean }
 
@@ -531,13 +533,17 @@ interface GitPort {
   pull(): Promise<void>                            // fast-forward only
   commit(paths: string[], message: string): Promise<void> // only these paths
   push(): Promise<void>                            // publishes with -u origin when there is no upstream
+  compare(base: string, branch: string): Promise<PrCompare> // origin/<branch> vs its merge base with origin/<base>; no fetch
+  defaultBase(): Promise<string>                   // origin/HEAD, else main, else master, else ''
+  isMerged(headSha: string, base: string): Promise<boolean> // headSha already in origin/<base>
 }
 ```
 
 The link lives in the local `device_workspaces` table and never reaches the server. The
 bridge answers Git calls for the workspace whose snapshot the frontend loaded last. Bridge
 error codes: `not_linked` (no folder, or it is missing), `not_a_repo`, `git_missing`,
-`destination_exists`, `clone_failed` (message is git's), `bad_request`, `not_found`.
+`destination_exists`, `clone_failed` (message is git's), `bad_request`, `not_found`,
+`branch_not_pushed` (no `origin/<branch>`), `unknown_ref` (no `origin/<base>`).
 
 Writes run the system `git` in the linked clone, like clone: the user's credentials,
 hooks, commit signing and identity apply, and git never prompts (a missing credential is an

@@ -31,6 +31,7 @@ import {
   type GitBranchRef,
   type GitRecentBranch,
   type DbSchemaRead,
+  type PrCompare,
   type GitFileNode,
   type GitPort,
   type GitStatus,
@@ -68,6 +69,9 @@ type BridgeApi = {
   GitAllBranches(): Promise<GitBranchRef[]>
   GitRecentBranches(limit: number): Promise<GitRecentBranch[]>
   GitSchema(stamp: string): Promise<DbSchemaRead>
+  GitCompare(base: string, branch: string): Promise<PrCompare>
+  GitDefaultBase(): Promise<string>
+  GitIsMerged(headSha: string, base: string): Promise<boolean>
   GitCheckout(name: string): Promise<WorkspaceFolder>
   GitCreateBranch(name: string): Promise<WorkspaceFolder>
   GitPull(): Promise<void>
@@ -301,6 +305,9 @@ export class BridgeClient implements WorkspaceClient {
     allBranches: () => viaBridge(this.api.GitAllBranches()),
     recentBranches: (limit) => viaBridge(this.api.GitRecentBranches(limit)),
     schema: (stamp) => viaBridge(this.api.GitSchema(stamp)),
+    compare: (base, branch) => viaBridge(this.api.GitCompare(base, branch)),
+    defaultBase: () => viaBridge(this.api.GitDefaultBase()),
+    isMerged: (headSha, base) => viaBridge(this.api.GitIsMerged(headSha, base)),
     checkout: (name) => viaBridge(this.api.GitCheckout(name)),
     createBranch: (name) => viaBridge(this.api.GitCreateBranch(name)),
     pull: () => viaBridge(this.api.GitPull()),

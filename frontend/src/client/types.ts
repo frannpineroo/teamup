@@ -124,6 +124,10 @@ export type GitDiffLine = {
 
 export type GitChange = { path: string; kind: 'modified' | 'added' | 'deleted' }
 
+export type PrFile = { path: string; kind: 'modified' | 'added' | 'deleted'; additions: number | null; deletions: number | null }
+
+export type PrCompare = { mergeBase: string; headSha: string; files: PrFile[] }
+
 export type GitStatus = {
   staged: string[]
   unstaged: string[]
@@ -178,6 +182,12 @@ export type GitPort = {
   recentBranches(limit: number): Promise<GitRecentBranch[]>
   /** Schema from the clone's SQL migrations and schema.prisma. */
   schema(stamp: string): Promise<DbSchemaRead>
+  /** A pull request's files: origin/<branch> against its merge base with origin/<base>. No fetch. */
+  compare(base: string, branch: string): Promise<PrCompare>
+  /** origin's default branch; '' when it cannot tell. */
+  defaultBase(): Promise<string>
+  /** Whether headSha is already in origin/<base>. */
+  isMerged(headSha: string, base: string): Promise<boolean>
   /** A local branch, or origin/<x>, which creates the local x that tracks it. */
   checkout(name: string): Promise<WorkspaceFolder>
   createBranch(name: string): Promise<WorkspaceFolder>

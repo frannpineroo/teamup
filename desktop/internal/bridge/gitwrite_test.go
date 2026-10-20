@@ -180,3 +180,31 @@ func TestGitWritesNeedALinkedFolder(t *testing.T) {
 	assertCode(t, err, "not_linked")
 	assertCode(t, b.GitPush(), "not_linked")
 }
+
+func TestGitCompareThroughTheBridge(t *testing.T) {
+	b, _, mate := linkedClone(t)
+	sh(t, mate, "switch", "-c", "feat")
+	if err := os.WriteFile(filepath.Join(mate, "f.txt"), []byte("f\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sh(t, mate, "add", "-A")
+	sh(t, mate, "commit", "-m", "f")
+	sh(t, mate, "push", "-u", "origin", "feat")
+	if err := b.GitFetch(); err != nil {
+		t.Fatal(err)
+	}
+	cmp, err := b.GitCompare("main", "feat")
+	if err != nil || len(cmp.Files) != 1 || cmp.Files[0].Path != "f.txt" {
+		t.Fatalf("compare = %+v, %v", cmp, err)
+	}
+	if base, err := b.GitDefaultBase(); err != nil || base != "main" {
+		t.Fatalf("default base = %q, %v", base, err)
+	}
+	if merged, err := b.GitIsMerged(cmp.HeadSha, "main"); err != nil || merged {
+		t.Fatalf("merged = %v, %v", merged, err)
+	}
+	_, err = b.GitCompare("main", "ghost")
+	assertCode(t, err, "branch_not_pushed")
+	_, err = b.GitCompare("ghost", "feat")
+	assertCode(t, err, "unknown_ref")
+}

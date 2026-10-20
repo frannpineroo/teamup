@@ -295,6 +295,22 @@ func (b *Bridge) GitHead() (string, error) {
 	})
 }
 
+// GitCompare reads a pull request's files: origin/<branch> against its merge base with
+// origin/<base>. It does not fetch.
+func (b *Bridge) GitCompare(base, branch string) (*gitsvc.PrCompare, error) {
+	return read(b, func(ctx context.Context, s *gitsvc.Service) (*gitsvc.PrCompare, error) {
+		return s.Compare(ctx, base, branch)
+	})
+}
+
+func (b *Bridge) GitDefaultBase() (string, error) {
+	return read(b, func(ctx context.Context, s *gitsvc.Service) (string, error) { return s.DefaultBase(ctx) })
+}
+
+func (b *Bridge) GitIsMerged(headSha, base string) (bool, error) {
+	return read(b, func(ctx context.Context, s *gitsvc.Service) (bool, error) { return s.IsMerged(ctx, headSha, base) })
+}
+
 // gitError maps gitsvc failures onto the bridge's Git codes. Only git's own clone message
 // reaches the page; other local details stay out of it.
 func gitError(err error) error {
@@ -312,6 +328,10 @@ func gitError(err error) error {
 		return &Error{Code: "bad_request", Message: "that is not a repository url"}
 	case errors.Is(err, gitsvc.ErrPathOutsideRepo), errors.Is(err, gitsvc.ErrNotDirectory), errors.Is(err, gitsvc.ErrBinaryFile):
 		return &Error{Code: "bad_request", Message: "invalid path"}
+	case errors.Is(err, gitsvc.ErrBranchNotPushed):
+		return &Error{Code: "branch_not_pushed", Message: "the branch is not on origin"}
+	case errors.Is(err, gitsvc.ErrUnknownRef):
+		return &Error{Code: "unknown_ref", Message: "the base branch is not on origin"}
 	case errors.Is(err, gitsvc.ErrNotFound):
 		return &Error{Code: "not_found", Message: "not found"}
 	}
