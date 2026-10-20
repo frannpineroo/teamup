@@ -20,16 +20,32 @@ export function useWorkOnTask(task: Task) {
 
   const open = useCallback(
     async (cli: string, branch: string | null) => {
+      const name = (id: string) => {
+        const m = index.membersById.get(id)
+        return m ? displayName(m) : id
+      }
+      const where = (a: { filePath: string; line: number }) => `${a.filePath}:${a.line}`
+      const pr = task.pr ? index.prsById.get(task.pr.id) : undefined
+      const review =
+        pr && (pr.state === 'open' || pr.state === 'draft')
+          ? {
+              number: pr.number,
+              branch: pr.branch,
+              base: pr.base,
+              verdicts: pr.verdicts.map((v) => ({ reviewer: name(v.actorId), decision: v.decision, ...(v.note ? { note: v.note } : {}), stale: v.stale })),
+              comments: task.conversation
+                .filter((m) => m.anchor && m.anchor.commitSha === pr.headSha)
+                .map((m) => ({ location: where(m.anchor!), author: name(m.authorId), body: m.body })),
+            }
+          : undefined
       const prompt = taskPrompt({
         seq: task.seq,
         title: task.title,
         description: task.description,
         branch,
         checklist: task.checklist,
-        messages: task.conversation.map((m) => {
-          const author = index.membersById.get(m.authorId)
-          return { author: author ? displayName(author) : m.authorId, at: m.at, body: m.body }
-        }),
+        messages: task.conversation.map((m) => ({ author: name(m.authorId), at: m.at, body: m.body, ...(m.anchor ? { location: where(m.anchor) } : {}) })),
+        review,
       })
       await terminal.openTab(cli, 80, 24, { id: task.id, seq: task.seq, prompt }, task.title)
     },

@@ -204,3 +204,24 @@ describe('TaskDetail conversation (fase 12)', () => {
     expect(booted.store.focus).toEqual({ type: 'pr', number: 1 })
   })
 })
+
+describe('Work on this with the review (fase 12)', () => {
+  afterEach(async () => {
+    const { resetTerminalStore } = await import('../store/terminal')
+    resetTerminalStore()
+  })
+
+  it('the prompt carries the open PR review and the line of each anchored message', async () => {
+    const { client } = await openDetail({
+      tasks: [task('task-12', { seq: 12, title: 'Login', branch: 'feat' })],
+      threads: [{ ...thread('thread-task-task-12', 'task'), subjectId: 'task-12', visibility: 'team' }],
+      messages: [{ id: 'm1', threadId: 'thread-task-task-12', authorId: 'user-1', authorKind: 'user', body: 'why?', createdAt: '2026-01-01T00:00:00Z', anchor: { filePath: 'src/a.ts', line: 3, side: 'new', commitSha: 'a'.repeat(40) } }],
+      pullRequests: [pullRequest('pr-1', { taskId: 'task-12' })],
+    })
+    await pick()
+    await vi.waitFor(() => expect(client.terminal.open).toHaveBeenCalled())
+    const [, , , opened] = client.terminal.open.mock.lastCall!
+    expect(opened!.prompt).toContain('## Review (PR #1, feat → main)')
+    expect(opened!.prompt).toContain('src/a.ts:3 — ')
+  })
+})

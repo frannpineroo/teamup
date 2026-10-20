@@ -25,7 +25,14 @@ export type TaskPromptInput = {
   description: string
   branch: string | null
   checklist: { text: string; done: boolean }[]
-  messages: { author: string; at: string; body: string }[]
+  messages: { author: string; at: string; body: string; location?: string }[]
+  review?: {
+    number: number
+    branch: string
+    base: string
+    verdicts: { reviewer: string; decision: 'accepted' | 'rejected'; note?: string; stale: boolean }[]
+    comments: { location: string; author: string; body: string }[]
+  }
 }
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -47,10 +54,19 @@ export function taskPrompt(input: TaskPromptInput): string {
   if (input.checklist.length > 0) {
     out.push('## Checklist', ...input.checklist.map((c) => `- [${c.done ? 'x' : ' '}] ${c.text}`), '')
   }
+  if (input.review) {
+    const r = input.review
+    out.push(`## Review (PR #${r.number}, ${r.branch} → ${r.base})`)
+    for (const v of r.verdicts) {
+      const what = v.decision === 'accepted' ? 'approved' : `changes requested${v.note ? ` — ${v.note}` : ''}`
+      out.push(`- ${v.reviewer}: ${what}${v.stale ? ' (previous version)' : ''}`)
+    }
+    out.push(...r.comments.map((c) => `- ${c.location} — ${c.author}: ${body(c.body)}`), '')
+  }
   if (input.messages.length > 0) {
     const recent = input.messages.slice(-MAX_MESSAGES)
     out.push(input.messages.length > MAX_MESSAGES ? `## Recent conversation (last ${MAX_MESSAGES} messages)` : '## Recent conversation')
-    out.push(...recent.map((m) => `- ${m.author} (${localTime(m.at)}): ${body(m.body)}`), '')
+    out.push(...recent.map((m) => `- ${m.author} (${localTime(m.at)}): ${m.location ? `${m.location} — ` : ''}${body(m.body)}`), '')
   }
   out.push(TASK_INSTRUCTION, '')
   return out.join('\n')

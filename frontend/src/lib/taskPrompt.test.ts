@@ -68,4 +68,34 @@ describe('taskPrompt', () => {
     const at = new Date(2026, 8, 30, 9, 5).toISOString()
     expect(taskPrompt({ ...base, messages: [{ author: 'A', at, body: 'b' }] })).toContain('- A (2026-09-30 09:05): b')
   })
+
+  it('adds the review before the conversation', () => {
+    const out = taskPrompt({
+      seq: 7, title: 'Login', description: '', branch: 'feat', checklist: [],
+      messages: [
+        { author: 'Ana', at: '2026-01-02T10:00:00Z', body: 'use a constant', location: 'src/a.ts:42' },
+        { author: 'Bruno', at: '2026-01-02T11:00:00Z', body: 'ok' },
+      ],
+      review: {
+        number: 3, branch: 'feat', base: 'main',
+        verdicts: [
+          { reviewer: 'Ana', decision: 'rejected', note: 'fix the check', stale: false },
+          { reviewer: 'Carla', decision: 'accepted', stale: true },
+        ],
+        comments: [{ location: 'src/a.ts:42', author: 'Ana', body: 'use a constant' }],
+      },
+    })
+    const review = out.indexOf('## Review (PR #3, feat → main)')
+    expect(review).toBeGreaterThan(-1)
+    expect(review).toBeLessThan(out.indexOf('## Recent conversation'))
+    expect(out).toContain('- Ana: changes requested — fix the check')
+    expect(out).toContain('- Carla: approved (previous version)')
+    expect(out).toContain('- src/a.ts:42 — Ana: use a constant')
+    expect(out).toMatch(/- Ana \([^)]+\): src\/a\.ts:42 — use a constant/)
+    expect(out).toMatch(/- Bruno \([^)]+\): ok/)
+  })
+
+  it('has no review block without a review', () => {
+    expect(taskPrompt({ seq: 1, title: 't', description: '', branch: null, checklist: [], messages: [] })).not.toContain('## Review')
+  })
 })
