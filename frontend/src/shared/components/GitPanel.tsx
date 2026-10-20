@@ -56,7 +56,7 @@ export function GitPanel({ branch }: { branch: string }) {
       {git.error && <GitErrorBanner error={git.error} onDismiss={git.dismissError} onPull={() => void git.pull()} />}
       <div className="git-top">
         {branchTask && openPrReason === '' && (
-          <Button variant="primary" size="sm" icon={icons.review} onClick={() => setOpening(branchTask)}>
+          <Button size="sm" icon={icons.review} onClick={() => setOpening(branchTask)}>
             Open PR
           </Button>
         )}
@@ -68,6 +68,9 @@ export function GitPanel({ branch }: { branch: string }) {
           onCreate={(name) => void git.createBranch(name)}
           onFetch={git.fetch}
         />
+        <span className="git-upstream mute" title={upstream || 'no upstream'}>
+          {upstream ? `↑${git.sync!.ahead} ↓${git.sync!.behind}` : 'no upstream'}
+        </span>
         <Button
           variant="ghost"
           size="sm"
@@ -78,14 +81,6 @@ export function GitPanel({ branch }: { branch: string }) {
           disabled={Boolean(git.busy) || !git.sync?.hasRemote}
           onClick={() => void git.fetch()}
         />
-      </div>
-      <div className="git-upstream mute">
-        <span>→ {upstream || 'no upstream'}</span>
-        {upstream && (
-          <span>
-            ↑{git.sync!.ahead} ↓{git.sync!.behind}
-          </span>
-        )}
       </div>
       <textarea
         className="git-message"

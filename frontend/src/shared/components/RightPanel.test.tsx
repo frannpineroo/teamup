@@ -345,7 +345,7 @@ describe('Right panel tabs', () => {
   it('has Files and Git tabs, Files first, and remembers the last one', async () => {
     await bootWith(() => {})
     const files = await screen.findByRole('tab', { name: 'Files' })
-    expect(screen.getByRole('tablist', { name: 'Right panel' })).toBeTruthy()
+    expect(screen.getByRole('tablist', { name: 'Panel' })).toBeTruthy()
     expect(files.getAttribute('aria-selected')).toBe('true')
     openTab('Git')
     expect(screen.getByRole('tab', { name: 'Git' }).getAttribute('aria-selected')).toBe('true')

@@ -2394,3 +2394,47 @@ button:focus-visible {
 .home-settings { display: flex; flex: 1; min-height: 0; }
 .home-settings > nav { width: var(--sidebar); padding: 20px; background: var(--bg-side); }
 .home-settings > .settings { flex: 1; }
+
+/* Shared macOS shell primitives. */
+.row { min-height: var(--row); display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: var(--radius); font-size: 15px; }
+.row:hover { background: var(--hover); }
+.row.on { background: var(--sel); }
+.section-head { display: flex; align-items: center; gap: 8px; color: var(--text-3); font-size: 13px; font-weight: 500; }
+.section-head > .count { margin-left: auto; }
+.segmented { display: flex; gap: 2px; background: var(--hover); padding: 3px; border-radius: 9px; }
+.segmented > button { padding: 5px 12px; color: var(--text-2); border-radius: 7px; }
+.segmented > button[aria-selected="true"], .segmented > button.on { background: var(--sel); color: var(--text); }
+.pill-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border: 1px solid var(--line-2); border-radius: 999px; color: var(--text-2); }
+.state-icon { display: inline-block; width: 15px; height: 15px; flex: none; border-radius: 50%; border: 1.6px dashed var(--text-3); }
+.state-icon.in_progress { border-style: solid; border-color: var(--amber); background: conic-gradient(var(--amber) 40%, transparent 0); }
+.state-icon.review { border-style: solid; border-color: var(--blue); background: conic-gradient(var(--blue) 75%, transparent 0); }
+.state-icon.completed { border: 0; color: var(--green); }
+.state-icon.completed::after { content: '✓'; }
+.rail { width: 56px; padding-top: 8px; }
+:root { --rail: 56px; --sidebar: 268px; }
+.rail > button { width: 38px; height: 38px; border-radius: 10px; }
+.sidebar { background: var(--bg-side); border-right: 1px solid var(--line); }
+.sidebar-head { padding: 16px 10px 10px; gap: 2px; }
+.project-switcher-btn { font-size: 19px; }
+.project-switcher-btn b { font-weight: 600; }
+.side-section { margin: 12px 10px; }
+.side-section-body { border: 0; padding-left: 0; }
+.side-section-head { margin-bottom: 6px; }
+.side-section-body > button, .settings-nav > button { min-height: var(--row); border-radius: var(--radius); }
+.right-panel { background: var(--bg-side); border-left: 1px solid var(--line); }
+.right-tabs { margin: 12px; border-bottom: 0; }
+.right-tabs > button { flex: 1; border-bottom: 0; }
+.git-message { background: color-mix(in srgb, var(--bg) 70%, var(--sel)); border-radius: 10px; }
+.git-mark.modified { color: var(--amber); }
+.git-mark.added { color: var(--green); }
+.git-mark.deleted { color: var(--danger); }
+.toasts { top: 52px; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); }
+.toast { background: var(--bg-side); border-radius: 10px; border: 1px solid var(--green); box-shadow: 0 8px 24px #0003; }
+.toast.error { border-color: var(--danger); }
+.notifications { bottom: 16px; right: 16px; }
+.notification { background: var(--bg-side); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px #0003; }
+.modal, .palette { border-radius: 14px; box-shadow: 0 20px 70px #0006; background: var(--bg-side); }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.project-menu, .branch-menu, .cli-menu { background: var(--bg-side); border-radius: 10px; box-shadow: 0 12px 32px #0004; }
+
+.git-upstream { margin: 0; white-space: nowrap; font-size: 12px; }

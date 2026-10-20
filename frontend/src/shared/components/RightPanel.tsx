@@ -77,7 +77,7 @@ export function RightPanel() {
 
   return (
     <aside className="panel right-panel">
-      <div className="right-tabs" role="tablist" aria-label="Right panel">
+      <div className="right-tabs segmented" role="tablist" aria-label="Panel">
         <button type="button" role="tab" aria-selected={tab === 'files'} onClick={() => pick('files')}>
           Files
         </button>
