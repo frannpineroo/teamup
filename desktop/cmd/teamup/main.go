@@ -148,7 +148,7 @@ func run() error {
 		URL:    "/",
 		Mac: application.MacWindow{
 			TitleBar:                application.MacTitleBarHiddenInset,
-			InvisibleTitleBarHeight: 40,
+			InvisibleTitleBarHeight: 52,
 			Backdrop:                application.MacBackdropNormal,
 		},
 	})

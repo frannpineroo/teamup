@@ -4,7 +4,7 @@
   --line-2: #363636;
   --text-2: #a3a3a3;
   --text: #ececec;
-  --text-3: #8b8b8b;
+  --text-3: #8f8f8f;
   --agent: #6d9aa6;
   --danger: #e5534b;
   --label-gray: #a3a3a3;
@@ -1778,7 +1778,7 @@ button:focus-visible {
   flex-direction: column;
   gap: 6px;
   z-index: 30;
-  top: 52px;
+  top: 64px;
   bottom: auto;
   left: 50%;
   right: auto;
@@ -3441,10 +3441,11 @@ button:focus-visible {
   stroke-linejoin: round;
 }
 
+/* 52px: the height of macOS's unified toolbar, so the traffic lights and our buttons share a center line. */
 .titlebar {
-  height: 40px;
-  flex: 0 0 40px;
-  padding: 0 12px 0 78px;
+  height: 52px;
+  flex: 0 0 52px;
+  padding: 0 12px 0 84px;
   display: flex;
   align-items: center;
   background: var(--bg-rail);
@@ -3497,12 +3498,6 @@ button:focus-visible {
   box-shadow: 0 12px 40px rgb(0 0 0 / 0.267);
 }
 
-.profile-popup button {
-  width: 100%;
-  text-align: left;
-  padding: 8px;
-  border-radius: 8px;
-}
 
 .profile-popup button:hover {
   background: var(--hover);
@@ -4332,6 +4327,9 @@ button:focus-visible {
 }
 
 .menu-pop button, .cli-menu button, .branch-menu button, .profile-popup button {
+  width: 100%;
+  padding: 8px;
+  border-radius: 8px;
   text-align: left;
   justify-content: flex-start;
   min-height: 32px;

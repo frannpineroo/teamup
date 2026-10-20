@@ -9,7 +9,7 @@ const palette = (selector: string) => {
 }
 
 function luminance(hex: string): number {
-  if (hex.length === 4) hex = '#' + [...hex.slice(1)].map(c => c + c).join('')
+  if (hex.length === 4) hex = '#' + hex.slice(1).split('').map((c) => c + c).join('')
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
   const f = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
   return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)

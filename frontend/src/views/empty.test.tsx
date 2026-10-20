@@ -18,7 +18,7 @@ describe('Overview with real data', () => {
   it('Overview shows the header and the three empty sections, and no presence cards', async () => {
     await bootWorkspace({ users: [user('user-1'), user('user-2', 'Ana')] }, overview)
     expect(screen.getByRole('heading', { name: 'Workspace' })).toBeTruthy()
-    expect(screen.getByText('0 online · 0 in motion')).toBeTruthy()
+    expect(screen.getByText('0 online · 0 in motion · main')).toBeTruthy()
     expect(screen.getByText('No open tasks assigned to you.')).toBeTruthy()
     expect(screen.getByText('Nothing due this week.')).toBeTruthy()
     expect(screen.getByText('No tasks in motion.')).toBeTruthy()
