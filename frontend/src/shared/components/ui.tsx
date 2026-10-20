@@ -50,71 +50,34 @@ export function MemberChip({
 }
 
 export const icons = {
-  refresh: (
-    <svg viewBox="0 0 16 16">
-      <path d="M12.5 6.5A4.6 4.6 0 0 0 4 5.2M3.5 9.5A4.6 4.6 0 0 0 12 10.8M4 2.6v2.8h2.8M12 13.4v-2.8H9.2" />
-    </svg>
-  ),
-  chevron: (
-    <svg viewBox="0 0 16 16">
-      <path d="M4.5 6.5L8 10l3.5-3.5" />
-    </svg>
-  ),
-  review: (
-    <svg viewBox="0 0 16 16">
-      <circle cx="4.5" cy="4" r="1.5" />
-      <circle cx="4.5" cy="12" r="1.5" />
-      <circle cx="11.5" cy="12" r="1.5" />
-      <path d="M4.5 5.5v5M11.5 10.5V7.5a2 2 0 0 0-2-2H7.5M8.8 4.2L7.5 5.5l1.3 1.3" />
-    </svg>
-  ),
-  desk: (
-    <svg viewBox="0 0 16 16">
-      <rect x="2.5" y="3" width="11" height="10" rx="1.5" />
-      <path d="M5 6.5l2 1.5-2 1.5M8.5 10h2.5" />
-    </svg>
-  ),
-  settings: (
-    <svg viewBox="0 0 16 16">
-      <circle cx="8" cy="8" r="2" />
-      <path d="M8 2.5v1.6M8 11.9v1.6M2.5 8h1.6M11.9 8h1.6M4.1 4.1l1.1 1.1M10.8 10.8l1.1 1.1M4.1 11.9l1.1-1.1M10.8 5.2l1.1-1.1" />
-    </svg>
-  ),
-  overview: (
-    <svg viewBox="0 0 16 16">
-      <circle cx="8" cy="8" r="5.2" />
-      <path d="M8 4.8v3.2l2 1.2" />
-    </svg>
-  ),
-  tasks: (
-    <svg viewBox="0 0 16 16">
-      <path d="M3.5 4.5h9M3.5 8h9M3.5 11.5h6" />
-    </svg>
-  ),
-  panel: (
-    <svg viewBox="0 0 16 16">
-      <rect x="2" y="3" width="12" height="10" rx="1.5" />
-      <path d="M10 3v10" />
-    </svg>
-  ),
-  team: (
-    <svg viewBox="0 0 16 16">
-      <circle cx="6" cy="6.2" r="2" />
-      <circle cx="10.4" cy="6.6" r="1.6" />
-      <path d="M3.2 12.2c.4-2 1.8-3 2.8-3s2.4 1 2.8 3M9 9.4c1 0 2.2.7 2.7 2.4" />
-    </svg>
-  ),
-  database: (
-    <svg viewBox="0 0 16 16">
-      <ellipse cx="8" cy="4" rx="5" ry="2" />
-      <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2" />
-    </svg>
-  ),
-  chat: (
-    <svg viewBox="0 0 16 16">
-      <path d="M3.2 3.6h9.6v7.2H7.4L4.2 13V10.8H3.2z" />
-    </svg>
-  ),
+  refresh: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M20 10a8 8 0 0 0-14-4L3 9m0-6v6h6M4 14a8 8 0 0 0 14 4l3-3m0 6v-6h-6" /></svg>,
+  chevron: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>,
+  review: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><circle cx="6" cy="5" r="3" /><circle cx="6" cy="19" r="3" /><circle cx="18" cy="19" r="3" /><path d="M6 8v8M9 5h5a4 4 0 0 1 4 4v7m-7-14 3 3-3 3" /></svg>,
+  desk: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="3" /><path d="m7 8 4 4-4 4m6 0h4" /></svg>,
+  settings: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="6" /><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2" /></svg>,
+  overview: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l4 2" /></svg>,
+  tasks: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6h12M9 12h12M9 18h9M3 6h1M3 12h1M3 18h1" /></svg>,
+  panel: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M16 4v16" /></svg>,
+  team: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><circle cx="8" cy="7" r="4" /><path d="M16 3a4 4 0 0 1 0 8" /><path d="M3 21v-2a5 5 0 0 1 10 0v2m3-9a4 4 0 0 1 5 4v5" /></svg>,
+  database: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><ellipse cx="12" cy="6" rx="8" ry="3" /><path d="M4 6v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0" /></svg>,
+  chat: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 4h16v13H9l-5 4Z" /></svg>,
+  plus: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14M5 12h14" /></svg>,
+  search: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><circle cx="10" cy="10" r="7" /><path d="m16 16 5 5" /></svg>,
+  bell: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M5 17h14l-2-3V9a5 5 0 0 0-10 0v5Zm5 3h4" /></svg>,
+  filter: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6h16M7 12h10M10 18h4" /></svg>,
+  tag: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><circle cx="7" cy="7" r="1" /><path d="M3 3h8l10 10-8 8L3 11Z" /></svg>,
+  person: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="6" r="4" /><path d="M4 21v-2a8 8 0 0 1 16 0v2" /></svg>,
+  clock: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>,
+  branch: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><circle cx="6" cy="4" r="3" /><circle cx="6" cy="20" r="3" /><circle cx="18" cy="20" r="3" /><path d="M6 7v10m3-12h5a4 4 0 0 1 4 4v8" /></svg>,
+  pr: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><circle cx="6" cy="5" r="3" /><circle cx="6" cy="19" r="3" /><circle cx="18" cy="19" r="3" /><path d="M6 8v8m12 0V9a4 4 0 0 0-4-4h-2m2-3-3 3 3 3" /></svg>,
+  sidebarLeft: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M9 4v16" /></svg>,
+  sidebarRight: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M15 4v16" /></svg>,
+  terminal: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="3" /><path d="m7 8 4 4-4 4m6 0h4" /></svg>,
+  list: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1" /></svg>,
+  board: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M8 4v16m8-16v16" /></svg>,
+  priority: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M5 19v-4m7 4V9m7 10V3" /></svg>,
+  check: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 4 4L19 6" /></svg>,
+  chevronDown: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>,
 }
 
 export function TestMark({ status }: { status: string }) {
