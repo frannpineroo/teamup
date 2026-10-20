@@ -108,10 +108,10 @@ export function GitPanel({ branch }: { branch: string }) {
       />
       {prs.length > 0 && (
         <section className="git-prs" aria-label="Pull requests">
-          <h2>Pull requests</h2>
+          <div className="section-head">Pull requests<span className="count">{prs.length}</span></div>
           {prs.map((pr) => (
-            <button key={pr.number} type="button" className="side-row-main" onClick={() => openPr(pr.number)}>
-              <b>PR #{pr.number}</b>
+            <button key={pr.number} type="button" className="row git-pr-row" onClick={() => openPr(pr.number)}>
+              <span>PR #{pr.number}</span>
               <span className="mute">{pr.state}</span>
             </button>
           ))}

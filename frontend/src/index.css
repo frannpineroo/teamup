@@ -317,7 +317,6 @@ button:focus-visible {
   background: var(--bg-side);
   border-right: 1px solid var(--line);
   overflow-x: hidden;
-  min-width: 0;
   width: 100%;
   height: 100%;
 }
@@ -415,6 +414,7 @@ button:focus-visible {
   align-items: center;
   border-radius: 10px;
   min-height: 40px;
+  min-width: 0;
 }
 
 .side-row:hover {
@@ -497,10 +497,6 @@ button:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.branch-row b {
-  min-width: 0;
 }
 
 .side-section-body .git-error {
@@ -1067,11 +1063,13 @@ button:focus-visible {
 
 .right-tabs {
   display: flex;
-  gap: 14px;
-  padding: 0 12px;
+  gap: 2px;
+  padding: 3px;
   flex: 0 0 auto;
   margin: 12px;
   border-bottom: 0;
+  align-self: flex-start;
+  height: 34px;
 }
 
 .right-tabs button {
@@ -1091,14 +1089,6 @@ button:focus-visible {
   min-height: 0;
   overflow: auto;
   padding: 10px 8px 20px;
-}
-
-.files-head {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 10px;
 }
 
 .git-prs {
@@ -2032,6 +2022,8 @@ button:focus-visible {
 
 .branch-picker {
   position: relative;
+  flex: 1;
+  min-width: 0;
 }
 
 .branch-picker > .branch {
@@ -2109,6 +2101,8 @@ button:focus-visible {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-wrap: nowrap;
+  min-width: 0;
 }
 
 .git-top .branch-picker {
@@ -2122,6 +2116,7 @@ button:focus-visible {
   margin: 0;
   white-space: nowrap;
   font-size: 12px;
+  flex: none;
 }
 
 .git-message {
@@ -2228,6 +2223,8 @@ button:focus-visible {
   gap: 6px;
   padding: 2px 4px;
   border-radius: 4px;
+  min-height: 32px;
+  min-width: 0;
 }
 
 .changes-list li.on {
@@ -3650,8 +3647,13 @@ button:focus-visible {
 }
 
 .right-tabs > button {
-  flex: 1;
+  flex: none;
   border-bottom: 0;
+  width: 32px;
+  height: 28px;
+  padding: 5px 7px;
+  display: grid;
+  place-items: center;
 }
 
 .toast.error {
@@ -3975,10 +3977,6 @@ button:focus-visible {
 * { transition: none !important; }
 }
 
-
-
-
-
 @media (max-width: 720px) {
 .start-cols {
     grid-template-columns: 1fr;
@@ -4005,3 +4003,82 @@ button:focus-visible {
 .resize-handle.left { left: -3px; }
 .resize-handle.right { right: -3px; }
 .resize-handle:hover, .resize-handle.dragging { background: var(--blue); opacity: .5; }
+
+.sidebar .row {
+  width: 100%;
+  min-width: 0;
+}
+
+.side-row-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.branch-row {
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  white-space: nowrap;
+  font-weight: 400;
+}
+
+.branch-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.branch-row svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.branch-row .side-row-meta {
+  flex: none;
+  margin-left: auto;
+}
+
+.branch-current {
+  display: inline-flex;
+  color: var(--text-2);
+}
+
+.right-tabs svg {
+  width: 18px;
+  height: 18px;
+}
+
+.branch {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 400;
+}
+
+.git-panel input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--blue);
+}
+
+.git-pr-row {
+  min-height: 32px;
+  font-size: 13px;
+}
+
+.git-prs .section-head {
+  margin: 12px 0 6px;
+}
+
+.section-head .count {
+  margin-left: auto;
+}

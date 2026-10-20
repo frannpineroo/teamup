@@ -17,21 +17,40 @@ import { Button } from './Button'
 export function Sidebar() {
   const { view, dispatch, workspace, openMember } = useDomain()
   const tabs = useTerminal((state) => state.tabs)
+  const working = workspace.members.filter((member) => member.state === 'working')
   return (
     <aside className="sidebar" data-view={view}>
       <div className="sidebar-head">
         <ProjectSwitcher />
-        <Button variant="ghost" size="sm" iconOnly aria-label="Search" title="Search ⌘K" icon={icons.search} onClick={() => dispatch({ type: 'set-palette', open: true })} />
+        <Button
+          variant="ghost"
+          size="sm"
+          iconOnly
+          aria-label="Search"
+          title="Search ⌘K"
+          icon={icons.search}
+          onClick={() => dispatch({ type: 'set-palette', open: true })}
+        />
       </div>
 
       {view === 'terminal' && (
         <>
-          <SideSection id="desk-terminals" title="Terminals">
-            {tabs.map((tab) => <button key={tab.id} className="row" onClick={() => terminal.select(tab.id)}>{icons.terminal}{tab.name}</button>)}
-          </SideSection>
-          <SideSection id="desk-working" title="Working now">
-            {workspace.members.filter((member) => member.state === 'working').map((member) => <button key={member.id} className="row" onClick={() => openMember(member.id)}><i className="dot live" />{displayName(member)}</button>)}
-          </SideSection>
+          {tabs.length > 0 && <SideSection id="desk-terminals" title="Terminals">
+            {tabs.map((tab) => (
+              <button key={tab.id} className="row" onClick={() => terminal.select(tab.id)}>
+                {icons.terminal}
+                <span className="side-row-label">{tab.name}</span>
+              </button>
+            ))}
+          </SideSection>}
+          {working.length > 0 && <SideSection id="desk-working" title="Working now">
+            {working.map((member) => (
+              <button key={member.id} className="row" onClick={() => openMember(member.id)}>
+                <i className="dot live" />
+                <span className="side-row-label">{displayName(member)}</span>
+              </button>
+            ))}
+          </SideSection>}
           <RecentBranches />
         </>
       )}

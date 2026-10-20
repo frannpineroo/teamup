@@ -29,8 +29,10 @@ describe('RecentBranches', () => {
     await waitFor(() => expect(screen.getByRole('region', { name: 'Recent branches' })).toBeTruthy())
     expect(client.git.recentBranches).toHaveBeenCalledWith(5)
     const rows = section().getAllByRole('button', { name: /feature-login|main/ })
-    expect(rows.map((r) => r.textContent?.split('Ana')[0].split('Fran')[0])).toEqual(['feature-login', 'main'])
-    expect(rows[0].textContent).toContain('Ana')
+    expect(rows.map((r) => r.querySelector('.branch-name')?.textContent)).toEqual(['feature-login', 'main'])
+    expect(rows[0].textContent).not.toContain('Ana')
+    expect(rows[0].getAttribute('title')).toContain('Ana')
+    expect(rows[1].querySelector('.branch-current svg')).toBeTruthy()
     expect(rows[1].getAttribute('aria-current')).toBe('true')
   })
 
@@ -67,4 +69,14 @@ describe('RecentBranches', () => {
     await act(async () => {})
     expect(screen.queryByRole('region', { name: 'Recent branches' })).toBeNull()
   })
+})
+
+
+it('keeps a long branch name in one truncatable row', async () => {
+  const name = 'x'.repeat(60)
+  await boot(client => client.git.recentBranches.mockResolvedValue([{ name, current: true, remote: false, author: 'Ana', committedAt: '2026-10-20T12:00:00Z' }]))
+  const row = await screen.findByRole('button', { name: new RegExp(name) })
+  expect(row.classList.contains('row')).toBe(true)
+  expect(row.querySelector('.branch-name')?.textContent).toBe(name)
+  expect(row.getAttribute('title')).toContain('Ana')
 })

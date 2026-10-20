@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { bootWorkspace, freshClient } from '../../test/boot'
-import { task } from '../../test/builders'
+import { pullRequest, task } from '../../test/builders'
 import type { FakeClient } from '../../test/fakeClient'
 
 vi.mock('../../client', async () => (await import('../../test/fakeClient')).clientMockFactory())
@@ -75,4 +75,13 @@ describe('GitPanel Open PR (fase 12)', () => {
     const item = screen.getByRole('menuitem', { name: /Open PR/ })
     expect(item.textContent).toContain('Not a task branch')
   })
+})
+
+
+it('uses a section heading with a count for pull requests', async () => {
+  await bootWorkspace({ pullRequests: [pullRequest('pr1')] }, panel)
+  const heading = screen.getByText('Pull requests')
+  expect(heading.classList.contains('section-head')).toBe(true)
+  expect(heading.querySelector('.count')?.textContent).toBe('1')
+  expect(screen.queryByRole('heading', { name: 'Pull requests' })).toBeNull()
 })

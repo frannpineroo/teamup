@@ -32,7 +32,9 @@ export function FileTree({
   const tree = useMemo(() => withDeleted(root, deleted), [root, deleted])
   const dirty = useMemo(() => changedDirs(Object.keys(kinds)), [kinds])
   const rows = useMemo(
-    () => flattenTree(tree, (node, depth) => (depth < DEFAULT_OPEN_DEPTH) !== toggled.has(node.path)),
+    () => flattenTree(tree, (node, depth) => (!node.name || depth < DEFAULT_OPEN_DEPTH) !== toggled.has(node.path))
+      .filter(({ node }) => Boolean(node.name))
+      .map((row) => ({ ...row, depth: tree.name ? row.depth : Math.max(0, row.depth - 1) })),
     [tree, toggled],
   )
   const estimateSize = useCallback(() => TREE_ROW, [])
@@ -58,7 +60,7 @@ export function FileTree({
             <TreeRowButton
               node={node}
               depth={depth}
-              open={(depth < DEFAULT_OPEN_DEPTH) !== toggled.has(node.path)}
+              open={(depth < (tree.name ? DEFAULT_OPEN_DEPTH : 0)) !== toggled.has(node.path)}
               selected={selected === node.path}
               kind={kinds[node.path]}
               dirty={dirty.has(node.path)}

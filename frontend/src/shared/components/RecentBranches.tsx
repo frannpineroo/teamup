@@ -5,6 +5,7 @@ import { relativeTime } from '../../lib/names'
 import { useGitActions } from '../../store/gitActions'
 import { useDomain } from '../../store/workspace'
 import { GitErrorBanner } from './GitErrorBanner'
+import { icons } from './ui'
 import { SideSection } from './SideSection'
 
 const LIMIT = 5
@@ -38,19 +39,22 @@ export function RecentBranches() {
   return (
     <SideSection id="desk-branches" title="Recent branches">
       {rows.map((b) => (
-        <div key={b.name} className={b.current ? 'side-row on' : 'side-row'}>
+        <div key={b.name} className="side-row">
           <button
             type="button"
-            className="side-row-main branch-row"
+            className="row branch-row"
+            title={`${b.author} · ${new Date(b.committedAt).toLocaleString()}`}
             aria-current={b.current ? 'true' : undefined}
             disabled={git.busy !== null}
             onClick={() => {
               if (!b.current) void git.checkout(b.name)
             }}
           >
-            <b>{b.name}</b>
+            {icons.branch}
+            <span className="branch-name">{b.name}</span>
+            {b.current && <span className="branch-current" aria-label="Current branch">{icons.check}</span>}
             <span className="side-row-meta mute">
-              {b.author} · {relativeTime(b.committedAt)}
+              {relativeTime(b.committedAt)}
             </span>
           </button>
         </div>

@@ -186,27 +186,30 @@ describe('Right panel with a linked folder', () => {
     expect(screen.getByText('Deleted in your working copy.')).toBeTruthy()
   })
 
-  it('shows the branch and reloads on Refresh and on window focus', async () => {
+  it('shows the branch and reloads on window focus', async () => {
     const { client } = await bootWith(linked)
-    await screen.findByRole('button', { name: 'Refresh' })
+    await screen.findByRole('tab', { name: 'Files' })
     openTab('Git')
     expect(await screen.findByText('feature-x')).toBeTruthy()
     openTab('Files')
     const folders = client.git.folder.mock.calls.length
     const statuses = client.git.status.mock.calls.length
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Refresh' })))
-    await waitFor(() => expect(client.git.folder.mock.calls.length).toBe(folders + 1))
     await act(async () => window.dispatchEvent(new Event('focus')))
-    await waitFor(() => expect(client.git.folder.mock.calls.length).toBe(folders + 2))
-    await waitFor(() => expect(client.git.status.mock.calls.length).toBe(statuses + 2))
+    await waitFor(() => expect(client.git.folder.mock.calls.length).toBe(folders + 1))
+    await waitFor(() => expect(client.git.status.mock.calls.length).toBe(statuses + 1))
   })
 
-  it('Relink folder returns to the link screen, and Cancel comes back', async () => {
+  it('uses compact icon tabs without manual file actions', async () => {
     await bootWith(linked)
-    await act(async () => fireEvent.click(await screen.findByRole('button', { name: 'Relink folder' })))
-    expect(screen.getByText('Link this project to your local repository')).toBeTruthy()
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' })))
-    expect(await screen.findByRole('button', { name: 'Relink folder' })).toBeTruthy()
+    for (const name of ['Files', 'Git']) {
+      const tab = await screen.findByRole('tab', { name })
+      expect(tab.querySelector('svg')).toBeTruthy()
+      expect(tab.getAttribute('title')).toBe(name)
+      expect(tab.textContent?.trim()).toBe('')
+    }
+    expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Relink folder' })).toBeNull()
+    expect(document.querySelector('.tree-row button')?.textContent?.trim()).not.toBe('▾')
   })
 
   it('a focus reload keeps the tree and the open file on screen while it refreshes', async () => {

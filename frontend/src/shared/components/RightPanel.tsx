@@ -4,6 +4,7 @@ import { useDomain, useUi } from '../../store/workspace'
 import { FileTree } from './FileTree'
 import { GitPanel } from './GitPanel'
 import { LinkRepo } from './LinkRepo'
+import { icons } from './ui'
 import { Button } from './Button'
 
 /** Right-hand panel: the project's files and its git state, in two tabs. With no linked
@@ -12,7 +13,6 @@ export function RightPanel() {
   const { workspace, openFile, gitTree, reloadGitTree, gitFolder, gitChanges, reloadGit } = useDomain()
   const { filePath } = useUi()
   const [tab, setTab] = useState<RightTab>(loadRightTab)
-  const [relinking, setRelinking] = useState(false)
   const kinds = useMemo(() => Object.fromEntries(gitChanges.map((c) => [c.path, c.kind])), [gitChanges])
   const pick = (next: RightTab) => {
     setTab(next)
@@ -35,21 +35,13 @@ export function RightPanel() {
         </Button>
       </div>
     )
-  } else if (relinking || gitFolder.folder.state !== 'linked') {
-    body = <LinkRepo missing={gitFolder.folder.state === 'missing'} onCancel={relinking ? () => setRelinking(false) : undefined} />
+  } else if (gitFolder.folder.state !== 'linked') {
+    body = <LinkRepo missing={gitFolder.folder.state === 'missing'} />
   } else if (tab === 'git') {
     body = <GitPanel branch={gitFolder.folder.branch} />
   } else {
     body = (
       <>
-        <div className="files-head">
-          <Button type="button" onClick={reloadGit}>
-            Refresh
-          </Button>
-          <Button type="button" onClick={() => setRelinking(true)}>
-            Relink folder
-          </Button>
-        </div>
         {gitTree.status === 'loading' && (
           <div className="tree-state" role="status">
             Loading files…
@@ -78,11 +70,11 @@ export function RightPanel() {
   return (
     <aside className="panel right-panel">
       <div className="right-tabs segmented" role="tablist" aria-label="Panel">
-        <button type="button" role="tab" aria-selected={tab === 'files'} onClick={() => pick('files')}>
-          Files
+        <button type="button" role="tab" aria-label="Files" title="Files" aria-selected={tab === 'files'} onClick={() => pick('files')}>
+          {icons.files}
         </button>
-        <button type="button" role="tab" aria-selected={tab === 'git'} onClick={() => pick('git')}>
-          Git
+        <button type="button" role="tab" aria-label="Git" title="Git" aria-selected={tab === 'git'} onClick={() => pick('git')}>
+          {icons.branch}
         </button>
       </div>
       <div className="right-body" data-scroll-root>

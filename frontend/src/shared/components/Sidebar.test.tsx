@@ -39,9 +39,10 @@ describe('Sidebar (R1)', () => {
 
   it('Desk shows Terminals, Working now and Recent branches; the other views do not', async () => {
     const ctx = await bootSidebar()
-    expect(screen.getByRole('region', { name: 'Working now' })).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Working now' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Terminals' })).toBeNull()
     await screen.findByRole('region', { name: 'Recent branches' })
-    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Terminals', 'Working now', 'Recent branches'])
+    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Recent branches'])
     act(() => ctx.store.openView('tasks'))
     expect(screen.queryByRole('region', { name: 'Working now' })).toBeNull()
     expect(screen.queryByRole('region', { name: 'Recent branches' })).toBeNull()
