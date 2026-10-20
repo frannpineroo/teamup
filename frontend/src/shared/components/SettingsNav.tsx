@@ -23,6 +23,7 @@ export function SettingsNav() {
     <nav className="settings-nav" aria-label="Settings sections">
       <h2>App</h2>
       {item('account', 'Account')}
+      {item('appearance', 'Appearance')}
       <h2 title={name}>{name}</h2>
       {item('general', 'General')}
       {item('labels', 'Labels')}

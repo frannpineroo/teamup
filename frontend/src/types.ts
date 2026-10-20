@@ -5,7 +5,7 @@ export type { LabelColor, MessageAnchor, PrState, TaskPriority }
 export type View = 'terminal' | 'overview' | 'tasks' | 'reviews' | 'team' | 'database' | 'settings'
 
 /** The sections of Settings: the app's first, then the open project's. */
-export type SettingsSection = 'account' | 'general' | 'labels' | 'members' | 'invitations' | 'danger'
+export type SettingsSection = 'appearance' | 'account' | 'general' | 'labels' | 'members' | 'invitations' | 'danger'
 
 export type MemberKind = 'human' | 'agent'
 

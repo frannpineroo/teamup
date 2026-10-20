@@ -1,5 +1,6 @@
 import { useSession } from '../store/session'
 import { useDomain, useUi } from '../store/workspace'
+import { Appearance } from '../shared/components/settings/Appearance'
 import { Account } from '../shared/components/settings/Account'
 import { ProjectForm } from '../shared/components/settings/ProjectForm'
 import { ThisComputer } from '../shared/components/settings/ThisComputer'
@@ -21,6 +22,7 @@ export function Settings() {
     <section className="settings" data-testid="settings">
       <div className="settings-body">
         {section === 'account' && <Account />}
+        {section === 'appearance' && <Appearance />}
         {section === 'general' && (
           <>
             <h1>General</h1>

@@ -181,7 +181,7 @@ describe('Settings (R1)', () => {
   it('opens in Account with the app and project sections', async () => {
     await bootSettings('owner', null)
     const nav = await screen.findByRole('navigation', { name: 'Settings sections' })
-    expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Account', 'General', 'Labels', 'Members', 'Invitations', 'Danger zone'])
+    expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Account', 'Appearance', 'General', 'Labels', 'Members', 'Invitations', 'Danger zone'])
     expect(within(nav).getByRole('button', { name: 'Account' }).getAttribute('aria-current')).toBe('page')
     expect(screen.getByRole('heading', { name: 'Account' })).toBeTruthy()
   })
@@ -216,5 +216,19 @@ describe('Settings (R1)', () => {
     ;(sessionApi.signOut as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('keychain locked'))
     fireEvent.click(screen.getByRole('button', { name: 'Log out' }))
     expect(await screen.findByText('keychain locked')).toBeTruthy()
+  })
+})
+
+
+describe('Appearance', () => {
+  it('saves and applies the selected theme', async () => {
+    localStorage.removeItem('teamup.theme')
+    await bootSettings('owner', 'Appearance')
+    expect((screen.getByRole('radio', { name: 'System' }) as HTMLInputElement).checked).toBe(true)
+    fireEvent.click(screen.getByRole('radio', { name: 'Light' }))
+    expect(document.documentElement.dataset.theme).toBe('light')
+    expect(localStorage.getItem('teamup.theme')).toBe('light')
+    localStorage.removeItem('teamup.theme')
+    delete document.documentElement.dataset.theme
   })
 })

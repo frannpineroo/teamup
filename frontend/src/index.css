@@ -1,18 +1,19 @@
-:root {
-  --bg: #0a0a0a;
-  --bg-1: #111111;
-  --bg-2: #181818;
-  --bg-3: #202020;
+:root,
+[data-theme="dark"] {
+  --bg: #1b1b1b;
+  --bg-1: var(--bg-side);
+  --bg-2: var(--hover);
+  --bg-3: var(--sel);
   --line: #262626;
   --line-2: #363636;
-  --text: #e6e6e6;
+  --text: #ececec;
   --text-2: #a3a3a3;
-  --text-3: #8a8a8a;
-  --accent: #d4d4d4;
+  --text-3: #6e6e6e;
+  --accent: var(--text);
   --accent-2: #525252;
   --agent: #6d9aa6;
-  --live: #3cba7c;
-  --danger: #c96b5d;
+  --live: var(--green);
+  --danger: #e5534b;
   --label-gray: #a3a3a3;
   --label-red: #f08a8a;
   --label-orange: #f0a060;
@@ -21,11 +22,39 @@
   --label-blue: #7aa7f5;
   --label-purple: #b39af5;
   --label-pink: #ef8cc4;
+  --bg-side: #171717;
+  --bg-rail: #141414;
+  --hover: #262626;
+  --sel: #2c2c2c;
+  --amber: #e3b341;
+  --blue: #4c8dff;
+  --green: #3fb97f;
+  --radius: 10px;
+  --row: 40px;
+  color-scheme: dark;
   --rail: 44px;
   --sidebar: 240px;
   --context: 332px;
-  --mono: 'IBM Plex Mono', ui-monospace, monospace;
-  --font: var(--mono);
+  --mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --bg-side: #f3f3f5;
+  --bg-rail: #eaeaec;
+  --hover: #e9e9ec;
+  --sel: #dfdfe3;
+  --line: #dedee2;
+  --line-2: #c9c9cf;
+  --text: #1d1d1f;
+  --text-2: #55555a;
+  --text-3: #8e8e93;
+  --amber: #946900;
+  --blue: #2563d9;
+  --green: #208052;
+  --danger: #c7352e;
 }
 
 * {
@@ -41,7 +70,7 @@ body,
   background: var(--bg);
   color: var(--text);
   font-family: var(--font);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
 }
@@ -1280,7 +1309,7 @@ button:focus-visible {
 }
 
 .pr-state {
-  font-family: var(--mono);
+  font-family: var(--font);
   font-size: 11px;
   color: var(--accent);
 }
@@ -1618,7 +1647,7 @@ button:focus-visible {
 
 .git-mark {
   margin-left: 6px;
-  font-family: var(--mono);
+  font-family: var(--font);
   font-size: 11px;
 }
 
@@ -2190,7 +2219,7 @@ button:focus-visible {
 
 .schema-table text {
   fill: var(--text-2);
-  font-family: var(--mono);
+  font-family: var(--font);
   font-size: 12px;
 }
 
@@ -2335,3 +2364,6 @@ button:focus-visible {
 .pr-outdated { margin: 6px 0; padding: 0 0 4px; }
 .pr-outdated h3 { margin: 6px 10px; font-size: 12px; color: var(--text-3); }
 .pr-outdated .pr-comment { margin-left: 10px; }
+
+.appearance-options { border: 0; padding: 0; display: flex; gap: 20px; }
+.appearance-options label { display: flex; align-items: center; gap: 8px; }
