@@ -219,6 +219,9 @@ Anotados al cerrar la fase 9 (`docs/superpowers/specs/2026-10-12-fase-9-der-desi
 - [ ] **Revisión de código, más adelante (fase 12):** diff lado a lado, resolver hilos de
       comentarios, sugerencias de código, revisores asignados o mínimo de aprobaciones,
       detectar merges por squash o rebase, crear o sincronizar la PR en GitHub/GitLab.
+- [ ] **Login con email y con GitHub** (pedido al diseñar el R5): además del login actual.
+- [ ] **Atajos de teclado** (pedido al diseñar el R5): ⌘K abre el menú de opciones, ⌘D divide
+      la pantalla en varias terminales, ⌘E esconde el sidebar.
 - [ ] **Lotes no atómicos en el outbox del desktop (revisión final de la fase 12):** si el
       server rechaza un lote, `syncsvc` reintenta op por op y descarta solo las rechazadas;
       los efectos cruzados que el spec manda "en el mismo lote" pueden quedar a medias (el
