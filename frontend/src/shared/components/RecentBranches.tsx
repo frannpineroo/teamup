@@ -36,7 +36,7 @@ export function RecentBranches() {
 
   if (!rows || rows.length === 0) return null
   return (
-    <SideSection id="desk-branches" title="Branches">
+    <SideSection id="desk-branches" title="Recent branches">
       {rows.map((b) => (
         <div key={b.name} className={b.current ? 'side-row on' : 'side-row'}>
           <button

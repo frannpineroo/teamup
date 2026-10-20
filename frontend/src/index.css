@@ -2438,3 +2438,13 @@ button:focus-visible {
 .project-menu, .branch-menu, .cli-menu { background: var(--bg-side); border-radius: 10px; box-shadow: 0 12px 32px #0004; }
 
 .git-upstream { margin: 0; white-space: nowrap; font-size: 12px; }
+
+.desk-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px; overflow: auto; }
+.desk-empty-icon svg { width: 44px; height: 44px; color: var(--text-3); }
+.desk-empty h1 { font-size: 28px; font-weight: 500; letter-spacing: -.02em; margin: 20px 0; }
+.desk-cli-actions { display: flex; gap: 10px; }
+.desk-pickup { width: min(680px, 100%); margin-top: 48px; }
+.desk-pickup h2 { margin: 0 10px 12px; }
+.desk-task { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.desk-task .mute { margin-right: 8px; }
+.side-section .row svg { width: 18px; height: 18px; }

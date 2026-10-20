@@ -1,5 +1,7 @@
 import { useDomain } from '../../store/workspace'
-import { ConnectedList } from './ConnectedList'
+import { useTerminal, terminal } from '../../store/terminal'
+import { SideSection } from './SideSection'
+import { displayName } from '../../lib/names'
 import { ProjectSwitcher } from './ProjectSwitcher'
 import { RecentBranches } from './RecentBranches'
 import { ReviewList } from './ReviewList'
@@ -13,7 +15,8 @@ import { Button } from './Button'
 /** The one sidebar: project and Search on top, then what the current view lists. Overview
  * has no sidebar; App does not mount it there. */
 export function Sidebar({ onCollapse }: { onCollapse(): void }) {
-  const { view, dispatch } = useDomain()
+  const { view, dispatch, workspace, openMember } = useDomain()
+  const tabs = useTerminal((state) => state.tabs)
   return (
     <aside className="sidebar" data-view={view}>
       <div className="sidebar-head">
@@ -24,7 +27,12 @@ export function Sidebar({ onCollapse }: { onCollapse(): void }) {
 
       {view === 'terminal' && (
         <>
-          <ConnectedList />
+          <SideSection id="desk-terminals" title="Terminals">
+            {tabs.map((tab) => <button key={tab.id} className="row" onClick={() => terminal.select(tab.id)}>{icons.terminal}{tab.name}</button>)}
+          </SideSection>
+          <SideSection id="desk-working" title="Working now">
+            {workspace.members.filter((member) => member.state === 'working').map((member) => <button key={member.id} className="row" onClick={() => openMember(member.id)}><i className="dot live" />{displayName(member)}</button>)}
+          </SideSection>
           <RecentBranches />
         </>
       )}

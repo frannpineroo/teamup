@@ -88,7 +88,7 @@ export default function App() {
         <MemoRail onToggleSidebar={toggleSidebar} />
         {showSidebar && <MemoSidebar onCollapse={collapseSidebar} />}
         <main className="main" data-scroll-root>
-          <MemoDesk visible={view === 'terminal' && !filePath} />
+          <MemoDesk empty="project" visible={view === 'terminal' && !filePath} />
           {filePath ? (
             <FileView />
           ) : (

@@ -38,14 +38,14 @@ describe('Sidebar (R1)', () => {
     expect(screen.queryByText('Repository')).toBeNull()
   })
 
-  it('Desk shows Connected then Branches; the other views do not', async () => {
+  it('Desk shows Terminals, Working now and Recent branches; the other views do not', async () => {
     const ctx = await bootSidebar()
-    expect(screen.getByRole('region', { name: 'Connected · 0' })).toBeTruthy()
-    await screen.findByRole('region', { name: 'Branches' })
-    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Connected · 0', 'Branches'])
+    expect(screen.getByRole('region', { name: 'Working now' })).toBeTruthy()
+    await screen.findByRole('region', { name: 'Recent branches' })
+    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Terminals', 'Working now', 'Recent branches'])
     act(() => ctx.store.openView('tasks'))
-    expect(screen.queryByRole('region', { name: /^Connected/ })).toBeNull()
-    expect(screen.queryByRole('region', { name: 'Branches' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Working now' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Recent branches' })).toBeNull()
   })
 
   it('collapses the whole sidebar', async () => {
@@ -58,10 +58,10 @@ describe('Sidebar (R1)', () => {
 describe('Sidebar by view', () => {
   beforeEach(() => localStorage.clear())
 
-  it('Desk has no Terminals section and nothing of the other views', async () => {
+  it('Desk has a Terminals section and nothing of the other views', async () => {
     const { terminal } = await bootSidebar()
     await act(() => terminal.openTab(''))
-    expect(screen.queryByRole('region', { name: 'Terminals' })).toBeNull()
+    expect(screen.getByRole('region', { name: 'Terminals' })).toBeTruthy()
     expect(screen.queryByRole('navigation', { name: 'Conversations' })).toBeNull()
   })
 

@@ -1,4 +1,5 @@
 import { useCloseTerminal } from '../shared/components/CloseTerminal'
+import { DeskEmpty } from '../shared/components/DeskEmpty'
 import { Start } from '../shared/components/Start'
 import { TerminalTabs, type StartTab } from '../shared/components/TerminalTabs'
 import { TerminalView } from '../shared/components/TerminalView'
@@ -8,7 +9,7 @@ import { Button } from '../shared/components/Button'
 /** Desk: where the user works. Full-size terminals, or Start when none is open. Stays
  * mounted while another view is up so every xterm keeps its session and scrollback. `start`
  * adds Home's fixed Start tab; while it is on, Start shows under the tabs. */
-export function Desk({ visible, start }: { visible: boolean; start?: StartTab }) {
+export function Desk({ visible, start, empty = 'start' }: { visible: boolean; start?: StartTab; empty?: 'start' | 'project' }) {
   const tabs = useTerminal((s) => s.tabs)
   const activeId = useTerminal((s) => s.activeId)
   const error = useTerminal((s) => s.error)
@@ -33,7 +34,7 @@ export function Desk({ visible, start }: { visible: boolean; start?: StartTab })
         </div>
       )}
       {tabs.length === 0 ? (
-        <Start />
+        empty === 'project' ? <DeskEmpty /> : <Start />
       ) : (
         <>
           <TerminalTabs onClose={close.request} start={start} />
