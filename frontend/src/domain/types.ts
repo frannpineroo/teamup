@@ -25,7 +25,7 @@ export type ThreadVisibility = 'private' | 'team' | 'org'
 export type ThreadRole = 'owner' | 'watcher'
 export type ContextKind = 'file' | 'mcp'
 export type ReviewDecisionKind = 'accepted' | 'rejected'
-export type PrState = 'open' | 'draft' | 'merged'
+export type PrState = 'open' | 'draft' | 'merged' | 'closed'
 
 export type User = {
   id: Id
@@ -167,7 +167,16 @@ export type PullRequest = {
   state: PrState
   authorId: Id
   taskId?: Id | null
+  branch: string
+  base: string
+  headSha: string
+  createdAt: Timestamp
+  updatedAt: Timestamp
 }
+
+/** Pins a message to one line of a pull request's diff: "new" counts lines of the head,
+ * "old" of the merge base. */
+export type MessageAnchor = { filePath: string; line: number; side: 'old' | 'new'; commitSha: string }
 
 export type Thread = {
   id: Id
@@ -214,6 +223,7 @@ export type Message = {
   body: string
   createdAt: Timestamp
   editedAt?: Timestamp | null
+  anchor?: MessageAnchor | null
 }
 
 export type WorkEvent = {
@@ -231,7 +241,8 @@ export type WorkEvent = {
 export type ReviewDecision = {
   id: Id
   workspaceId: Id
-  filePath: string
+  prId?: Id | null
+  filePath?: string | null
   commitSha: string
   decision: ReviewDecisionKind
   actorId: Id

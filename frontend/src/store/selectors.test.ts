@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { applyOps } from '../domain/apply'
 import { fromSnapshot } from '../domain/snapshot'
 import { viewerFor } from '../domain/visibility'
-import { agent, item, serverOp, snapshotDTO, task, thread, user } from '../test/builders'
+import { agent, item, pullRequest, serverOp, snapshotDTO, task, thread, user } from '../test/builders'
 import { buildChannels, buildUnread, buildWorkspace, createWorkspaceBuilder, directThreadId, generalThreadId, visibleChatIds } from './selectors'
 
 const viewer = { userId: 'user-1', orgRole: 'owner' as const }
@@ -12,15 +12,7 @@ function entitiesWith(overrides: Parameters<typeof snapshotDTO>[0] = {}) {
   return fromSnapshot(snapshotDTO(overrides), viewer)
 }
 
-const pr = (number: number, taskId: string | null) => ({
-  id: `pr-${number}`,
-  workspaceId: 'ws-1',
-  number,
-  title: `PR ${number}`,
-  state: 'open' as const,
-  authorId: 'user-1',
-  taskId,
-})
+const pr = (number: number, taskId: string | null) => pullRequest(`pr-${number}`, { number, title: `PR ${number}`, taskId })
 
 describe('workspace index', () => {
   it('indexes members, tasks and pull requests by id', () => {
@@ -51,8 +43,8 @@ describe('workspace index', () => {
 
     expect(t.participantIds).toEqual(['user-2'])
     expect(index.membersById.get(t.participantIds[0])?.name).toBe('user-2')
-    expect(t.pr).toEqual({ number: 3, title: 'PR 3', state: 'open', authorId: 'user-1', taskId: 'task-1' })
-    expect(index.prsByTaskId.get('task-1')).toEqual(t.pr)
+    expect(t.pr).toEqual({ id: 'pr-3', number: 3, state: 'open' })
+    expect(index.prsByTaskId.get('task-1')?.id).toBe(t.pr?.id)
   })
 
   it('one-shot buildWorkspace matches the builder output', () => {

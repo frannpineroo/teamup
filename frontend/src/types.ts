@@ -1,6 +1,6 @@
-import type { LabelColor, TaskPriority } from './domain/types'
+import type { LabelColor, MessageAnchor, PrState, TaskPriority } from './domain/types'
 
-export type { LabelColor, TaskPriority }
+export type { LabelColor, MessageAnchor, PrState, TaskPriority }
 
 export type View = 'terminal' | 'overview' | 'tasks' | 'team' | 'database' | 'settings'
 
@@ -75,6 +75,7 @@ export type Message = {
   authorId: string
   body: string
   at: string
+  anchor?: MessageAnchor
 }
 
 export type ActivityEvent = {
@@ -98,13 +99,26 @@ export type TestResult = {
   status: TestStatus
 }
 
+/** A reviewer's latest decision; stale when it was made on another head. */
+export type ReviewVerdict = { actorId: string; decision: 'accepted' | 'rejected'; note?: string; commitSha: string; at: string; stale: boolean }
+
 export type PullRequest = {
+  id: string
   number: number
   title: string
-  state: 'open' | 'draft' | 'merged'
+  state: PrState
   authorId: string
   taskId?: string
+  branch: string
+  base: string
+  headSha: string
+  updatedAt: string
+  verdicts: ReviewVerdict[]
+  comments: number
 }
+
+/** What a task knows of its pull request; the full one is index.prsById. */
+export type PrRef = { id: string; number: number; state: PrState }
 
 export type Task = {
   id: string
@@ -121,7 +135,7 @@ export type Task = {
   labelIds: string[]
   updatedAt: string
   files: string[]
-  pr?: PullRequest
+  pr?: PrRef
   checklist: { id: string; text: string; done: boolean }[]
   conversation: Message[]
   activity: ActivityEvent[]

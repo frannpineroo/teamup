@@ -18,6 +18,7 @@ import type {
   Id,
   Label,
   Message,
+  PullRequest,
   Task,
   Thread,
   ThreadParticipant,
@@ -39,10 +40,6 @@ function pushOrdered<T>(list: T[] | undefined, item: T): T[] {
 
 function actorName(entities: Entities, actorId: Id): string {
   return entities.users[actorId]?.name ?? entities.agents[actorId]?.name ?? 'Someone'
-}
-
-function fileName(path: string): string {
-  return path.split('/').pop() ?? path
 }
 
 function statusLabel(status: string): string {
@@ -94,16 +91,23 @@ export function deriveEvent(entities: Entities, op: AnyOp): WorkEvent | null {
         filePath: null,
       }
     }
+    case 'pr.create': {
+      const pr = entities.pullRequests[op.entityId]
+      if (!pr) return null
+      return { ...base, verb: 'pr.opened', text: `opened PR #${pr.number} “${pr.title}”`, taskId: pr.taskId ?? null, filePath: null }
+    }
+    case 'pr.update': {
+      const payload = op.payload as Op<'pr.update'>['payload']
+      const pr = entities.pullRequests[op.entityId]
+      if (!pr || (payload.state !== 'merged' && payload.state !== 'closed')) return null
+      return { ...base, verb: `pr.${payload.state}`, text: `${payload.state} PR #${pr.number} “${pr.title}”`, taskId: pr.taskId ?? null, filePath: null }
+    }
     case 'review.decide': {
       const payload = op.payload as Op<'review.decide'>['payload']
-      const verbText = payload.decision === 'accepted' ? 'accepted' : 'rejected'
-      return {
-        ...base,
-        verb: 'file.reviewed',
-        text: `${verbText} changes in ${fileName(payload.filePath)}`,
-        taskId: null,
-        filePath: payload.filePath,
-      }
+      const pr = entities.pullRequests[payload.prId]
+      if (!pr) return null
+      const text = payload.decision === 'accepted' ? `approved PR #${pr.number}` : `requested changes on PR #${pr.number}`
+      return { ...base, verb: 'pr.reviewed', text, taskId: pr.taskId ?? null, filePath: null }
     }
     case 'agent.run.start': {
       const payload = op.payload as Op<'agent.run.start'>['payload']
@@ -490,6 +494,7 @@ function applyMessageCreate(entities: Entities, op: Op<'message.create'>): Entit
     authorKind: op.payload.authorKind ?? op.actorKind,
     body: op.payload.body,
     createdAt: op.at,
+    anchor: op.payload.anchor ?? null,
   }
   const ids = entities.messageIdsByThread[threadId] ?? []
   if (ids.includes(message.id)) return entities
@@ -527,18 +532,74 @@ function applyMessageUpdate(entities: Entities, op: Op<'message.update'>): Entit
   }
 }
 
+function isOpenPr(pr: PullRequest): boolean {
+  return pr.state === 'open' || pr.state === 'draft'
+}
+
+function nextPrNumber(entities: Entities): number {
+  return Object.values(entities.pullRequests).reduce((max, p) => Math.max(max, p.number), 0) + 1
+}
+
+function applyPrCreate(entities: Entities, op: Op<'pr.create'>): Entities {
+  if (entities.pullRequests[op.entityId]) return entities
+  const p = op.payload
+  const pr: PullRequest = {
+    id: op.entityId,
+    workspaceId: entities.workspace.id,
+    number: nextPrNumber(entities),
+    title: p.title.trim(),
+    state: p.draft ? 'draft' : 'open',
+    authorId: op.actorId,
+    taskId: p.taskId,
+    branch: p.branch.trim(),
+    base: p.base.trim(),
+    headSha: p.headSha,
+    createdAt: op.at,
+    updatedAt: op.at,
+  }
+  return { ...entities, pullRequests: { ...entities.pullRequests, [pr.id]: pr } }
+}
+
+function applyPrUpdate(entities: Entities, op: Op<'pr.update'>): Entities {
+  const pr = entities.pullRequests[op.entityId]
+  if (!pr) return entities
+  const next: PullRequest = {
+    ...pr,
+    ...(op.payload.title !== undefined ? { title: op.payload.title.trim() } : {}),
+    ...(op.payload.state ? { state: op.payload.state } : {}),
+    updatedAt: op.at,
+  }
+  return { ...entities, pullRequests: { ...entities.pullRequests, [pr.id]: next } }
+}
+
+/** A push moves the head of the branch's open pull request, like the server does. */
+function applyGitPush(entities: Entities, op: Op<'git.push'>): Entities {
+  const { branch, headSha } = op.payload
+  let changed = false
+  const pullRequests = { ...entities.pullRequests }
+  for (const pr of Object.values(entities.pullRequests)) {
+    if (pr.branch === branch && isOpenPr(pr) && pr.headSha !== headSha) {
+      pullRequests[pr.id] = { ...pr, headSha, updatedAt: op.at }
+      changed = true
+    }
+  }
+  return changed ? { ...entities, pullRequests } : entities
+}
+
 function applyReviewDecide(entities: Entities, op: Op<'review.decide'>): Entities {
+  if (entities.reviewDecisions.some((d) => d.id === op.entityId)) return entities
   return {
     ...entities,
     reviewDecisions: [
       {
         id: op.entityId,
         workspaceId: entities.workspace.id,
-        filePath: op.payload.filePath,
+        prId: op.payload.prId,
+        filePath: null,
         commitSha: op.payload.commitSha,
         decision: op.payload.decision,
         actorId: op.actorId,
-        note: op.payload.note ?? null,
+        note: op.payload.note?.trim() || null,
         createdAt: op.at,
       },
       ...entities.reviewDecisions,
@@ -626,11 +687,17 @@ export function applyOp(entities: Entities, op: AnyOp): Entities {
     case 'message.update':
       next = applyMessageUpdate(next, op as Op<'message.update'>)
       break
+    case 'pr.create':
+      next = applyPrCreate(next, op as Op<'pr.create'>)
+      break
+    case 'pr.update':
+      next = applyPrUpdate(next, op as Op<'pr.update'>)
+      break
     case 'review.decide':
       next = applyReviewDecide(next, op as Op<'review.decide'>)
       break
     case 'git.push':
-      // A push changes no entity; it only narrates.
+      next = applyGitPush(next, op as Op<'git.push'>)
       break
     default:
       // Agent-run ops are accepted by the schema but have no UI surface until phase 6.

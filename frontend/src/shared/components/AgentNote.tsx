@@ -28,12 +28,6 @@ export function AgentNote({ file }: { file: ProjectFile }) {
         <Button type="button" onClick={() => toast('Reviewing this change in place')}>
           Review changes
         </Button>
-        <Button variant="primary" type="button" onClick={() => dispatch({ type: 'accept-file', path: file.path })}>
-          Accept
-        </Button>
-        <Button variant="danger" type="button" onClick={() => dispatch({ type: 'reject-file', path: file.path })}>
-          Reject
-        </Button>
       </div>
     </div>
   )

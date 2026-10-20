@@ -2,7 +2,7 @@
 import type { Session, SnapshotDTO } from '../client/types'
 import type { Op, OpName, OpPayloads } from '../domain/ops'
 import { entityTypeFor } from '../domain/ops'
-import type { Agent, ChecklistItem, OrgRole, Task, Thread, User } from '../domain/types'
+import type { Agent, ChecklistItem, OrgRole, PullRequest, Task, Thread, User } from '../domain/types'
 
 export const at = '2026-01-01T00:00:00Z'
 
@@ -62,6 +62,13 @@ export function agent(id: string, name = id): Agent {
 
 export function thread(id: string, kind: Thread['kind'], createdBy = 'user-1'): Thread {
   return { id, workspaceId: 'ws-1', kind, subjectId: null, title: null, visibility: 'private', createdBy, createdAt: at }
+}
+
+export function pullRequest(id: string, overrides: Partial<PullRequest> = {}): PullRequest {
+  return {
+    id, workspaceId: 'ws-1', number: 1, title: id, state: 'open', authorId: 'user-1', taskId: null,
+    branch: 'feat', base: 'main', headSha: 'a'.repeat(40), createdAt: at, updatedAt: at, ...overrides,
+  }
 }
 
 export function task(id: string, overrides: Partial<Task> = {}): Task {

@@ -5,7 +5,7 @@
  * work without a second code path for "remote" changes.
  */
 
-import type { ActorKind, ContextKind, Id, LabelColor, ReviewDecisionKind, TaskPriority, TaskStatus, ThreadKind, ThreadVisibility, Timestamp } from './types'
+import type { ActorKind, ContextKind, Id, LabelColor, MessageAnchor, PrState, ReviewDecisionKind, TaskPriority, TaskStatus, ThreadKind, ThreadVisibility, Timestamp } from './types'
 
 export type OpName =
   | 'task.create'
@@ -34,6 +34,8 @@ export type OpName =
   | 'thread.delete'
   | 'message.create'
   | 'message.update'
+  | 'pr.create'
+  | 'pr.update'
   | 'review.decide'
   | 'agent.run.start'
   | 'agent.run.update'
@@ -93,14 +95,11 @@ export type OpPayloads = {
   'thread.context.remove': { kind: ContextKind; value: string }
   'thread.config.update': Partial<{ agentId: Id; model: string; branch: string }>
   'thread.read': { lastReadAt: Timestamp }
-  'message.create': { threadId: Id; body: string; authorKind?: ActorKind }
+  'message.create': { threadId: Id; body: string; authorKind?: ActorKind; anchor?: MessageAnchor }
   'message.update': { body: string }
-  'review.decide': {
-    filePath: string
-    commitSha: string
-    decision: ReviewDecisionKind
-    note?: string | null
-  }
+  'pr.create': { taskId: Id; title: string; branch: string; base: string; headSha: string; draft?: boolean }
+  'pr.update': Partial<{ title: string; state: PrState }>
+  'review.decide': { prId: Id; commitSha: string; decision: ReviewDecisionKind; note?: string | null }
   'agent.run.start': { agentId: Id; taskId?: Id | null; threadId?: Id | null }
   'agent.run.update': { status: string; error?: string | null }
   /** Sent by the desktop for each push it reads from the clone's reflog. */
@@ -150,6 +149,8 @@ const ENTITY_BY_OP: Record<OpName, string> = {
   'thread.delete': 'thread',
   'message.create': 'message',
   'message.update': 'message',
+  'pr.create': 'pullRequest',
+  'pr.update': 'pullRequest',
   'review.decide': 'reviewDecision',
   'agent.run.start': 'agentRun',
   'agent.run.update': 'agentRun',

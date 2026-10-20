@@ -6,7 +6,7 @@
  */
 
 import type { GitFileNode } from '../client/types'
-import type { Entities, Id, Presence } from '../domain/types'
+import type { Entities, Id, PrState, Presence } from '../domain/types'
 import { canSeeThread, viewerFor, type Viewer } from '../domain/visibility'
 import type {
   ActivityEvent,
@@ -20,6 +20,7 @@ import type {
   ProjectFile,
   Label,
   PullRequest,
+  ReviewVerdict,
   Task,
   TestResult,
   Unread,
@@ -50,7 +51,50 @@ function toActivityEvent(e: Entities['events'][number]): ActivityEvent {
 }
 
 function toMessage(m: Entities['messages'][Id]): Message {
-  return { id: m.id, authorId: m.authorId, body: m.body, at: m.createdAt }
+  return { id: m.id, authorId: m.authorId, body: m.body, at: m.createdAt, ...(m.anchor ? { anchor: m.anchor } : {}) }
+}
+
+const isOpenState = (s: PrState) => s === 'open' || s === 'draft'
+
+/** The pull request a task shows: its open or draft one, else its newest. */
+export function currentPrOf<T extends { state: PrState; number: number }>(prs: T[]): T | undefined {
+  return prs.find((p) => isOpenState(p.state)) ?? [...prs].sort((a, b) => b.number - a.number)[0]
+}
+
+/** Open, not mine, and I have no decision on its current head. */
+export function needsReview(pr: PullRequest, viewerId: Id): boolean {
+  return pr.state === 'open' && pr.authorId !== viewerId && !pr.verdicts.some((v) => v.actorId === viewerId && !v.stale)
+}
+
+function buildPullRequest(entities: Entities, pr: Entities['pullRequests'][Id]): PullRequest {
+  const latest = new Map<Id, ReviewVerdict>()
+  for (const d of entities.reviewDecisions) {
+    // Newest first: the first one per reviewer is the one that counts.
+    if (d.prId !== pr.id || latest.has(d.actorId)) continue
+    latest.set(d.actorId, {
+      actorId: d.actorId,
+      decision: d.decision,
+      ...(d.note ? { note: d.note } : {}),
+      commitSha: d.commitSha,
+      at: d.createdAt,
+      stale: d.commitSha !== pr.headSha,
+    })
+  }
+  const messageIds = pr.taskId ? (entities.messageIdsByThread[taskThreadId(pr.taskId)] ?? []) : []
+  return {
+    id: pr.id,
+    number: pr.number,
+    title: pr.title,
+    state: pr.state,
+    authorId: pr.authorId,
+    ...(pr.taskId ? { taskId: pr.taskId } : {}),
+    branch: pr.branch,
+    base: pr.base,
+    headSha: pr.headSha,
+    updatedAt: pr.updatedAt,
+    verdicts: [...latest.values()],
+    comments: messageIds.filter((id) => entities.messages[id]?.anchor).length,
+  }
 }
 
 function threadMessages(entities: Entities, threadId: Id | undefined): Message[] {
@@ -123,7 +167,7 @@ export function buildTask(entities: Entities, taskId: Id, lookups?: TaskLookups)
   const task = entities.tasks[taskId]
   if (!task) return undefined
   const threadId = taskThreadId(task.id)
-  const pr = lookups ? lookups.pr : Object.values(entities.pullRequests).find((p) => p.taskId === task.id)
+  const pr = lookups ? lookups.pr : currentPrOf(Object.values(entities.pullRequests).filter((p) => p.taskId === task.id))
   const taskEvents = lookups ? lookups.events : entities.events.filter((e) => e.taskId === task.id)
   const checklist = (entities.checklistByTask[task.id] ?? [])
     .map((id) => entities.checklistItems[id])
@@ -144,7 +188,7 @@ export function buildTask(entities: Entities, taskId: Id, lookups?: TaskLookups)
     labelIds: entities.labelsByTask[task.id] ?? [],
     updatedAt: task.updatedAt,
     files: entities.filesByTask[task.id] ?? [],
-    pr: pr ? toLegacyPr(pr) : undefined,
+    pr: pr ? { id: pr.id, number: pr.number, state: pr.state } : undefined,
     checklist,
     conversation: threadMessages(entities, threadId),
     activity: taskEvents.map(toActivityEvent),
@@ -156,10 +200,6 @@ export function buildTask(entities: Entities, taskId: Id, lookups?: TaskLookups)
     })),
     tests: (entities.testsByTask[task.id] ?? []).map((t): TestResult => ({ name: t.name, status: t.status })),
   }
-}
-
-function toLegacyPr(p: Entities['pullRequests'][Id]): PullRequest {
-  return { number: p.number, title: p.title, state: p.state, authorId: p.authorId, taskId: p.taskId ?? undefined }
 }
 
 /** Chat threads the viewer is allowed to see, in creation order — same rule the server
@@ -348,6 +388,7 @@ export type WorkspaceIndex = {
   tasksById: ReadonlyMap<Id, Task>
   labelsById: ReadonlyMap<Id, Label>
   prsByTaskId: ReadonlyMap<Id, PullRequest>
+  prsById: ReadonlyMap<Id, PullRequest>
 }
 
 type TaskMemo = { inputs: readonly unknown[]; task: Task }
@@ -378,6 +419,23 @@ function taskInputs(entities: Entities, task: Entities['tasks'][Id], lookups: Ta
   ]
 }
 
+/** Each task's current pull request (`currentPrOf`). */
+function currentPrByTask<T extends { taskId?: Id | null; state: PrState; number: number }>(prs: T[]): Map<Id, T> {
+  const byTask = new Map<Id, T[]>()
+  for (const p of prs) {
+    if (!p.taskId) continue
+    const list = byTask.get(p.taskId)
+    if (list) list.push(p)
+    else byTask.set(p.taskId, [p])
+  }
+  const out = new Map<Id, T>()
+  for (const [taskId, list] of byTask) {
+    const pr = currentPrOf(list)
+    if (pr) out.set(taskId, pr)
+  }
+  return out
+}
+
 /** A `buildWorkspace` that remembers the last `Task` it built per task id, so an op on one
  * task, or a presence tick, does not rebuild the view model of the rest. */
 export function createWorkspaceBuilder() {
@@ -389,10 +447,7 @@ export function createWorkspaceBuilder() {
     presence: Record<Id, Presence>,
     git: GitCache,
   ): { workspace: Workspace; index: WorkspaceIndex } {
-    const prByTaskId = new Map<Id, Entities['pullRequests'][Id]>()
-    for (const p of Object.values(entities.pullRequests)) {
-      if (p.taskId && !prByTaskId.has(p.taskId)) prByTaskId.set(p.taskId, p)
-    }
+    const prByTaskId = currentPrByTask(Object.values(entities.pullRequests))
     const eventsByTaskId = new Map<Id, Entities['events']>()
     for (const e of entities.events) {
       if (!e.taskId) continue
@@ -428,11 +483,10 @@ export function createWorkspaceBuilder() {
       .map((id) => entities.labels[id])
       .filter(Boolean)
       .map((l): Label => ({ id: l.id, name: l.name, color: l.color }))
-    const pullRequests = Object.values(entities.pullRequests).map(toLegacyPr)
-    const prsByTaskId = new Map<Id, PullRequest>()
-    for (const pr of pullRequests) {
-      if (pr.taskId && !prsByTaskId.has(pr.taskId)) prsByTaskId.set(pr.taskId, pr)
-    }
+    const pullRequests = Object.values(entities.pullRequests)
+      .map((p) => buildPullRequest(entities, p))
+      .sort((a, b) => b.number - a.number)
+    const prsByTaskId = currentPrByTask(pullRequests)
 
     const workspace: Workspace = {
       id: entities.workspace.id,
@@ -455,6 +509,7 @@ export function createWorkspaceBuilder() {
       tasksById: new Map(tasks.map((t) => [t.id, t])),
       labelsById: new Map(labels.map((l) => [l.id, l])),
       prsByTaskId,
+      prsById: new Map(pullRequests.map((p) => [p.id, p])),
     }
     return { workspace, index }
   }

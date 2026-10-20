@@ -97,9 +97,6 @@ type Action =
   | { type: 'move-checklist-item'; taskId: string; itemId: string; toIndex: number }
   | { type: 'set-status'; taskId: string; status: TaskStatus }
   | { type: 'start-agent'; agentId: string; taskId?: string }
-  | { type: 'review-file'; path: string }
-  | { type: 'accept-file'; path: string }
-  | { type: 'reject-file'; path: string }
   | { type: 'set-chat-draft'; sessionId: string; text: string }
   | { type: 'send-direct'; memberId: string; body: string }
   | { type: 'edit-message'; messageId: string; body: string }
@@ -355,7 +352,6 @@ export function WorkspaceProvider({
       },
     )
   }, [])
-  const headShaRef = useRef('HEAD')
   const clientIdRef = useRef(localId('client'))
   // One-to-one chats this device created that the server has not echoed back yet, by
   // teammate. `mutate` does not apply ops locally, so without this every message sent
@@ -540,9 +536,6 @@ export function WorkspaceProvider({
         })
 
         reloadGit()
-        client.git.head().then((sha) => {
-          if (!cancelledRef.current && gen === bootGenRef.current) headShaRef.current = sha
-        })
         setBoot({ status: 'ready' })
       } catch (err) {
         if (cancelledRef.current || gen !== bootGenRef.current) return
@@ -929,27 +922,6 @@ export function WorkspaceProvider({
         setUi((prev) => ({ ...prev, prompt: null, view: 'team', memberId: action.agentId, focus: { type: 'member', id: action.agentId } }))
         return
       }
-      case 'review-file':
-        openFile(action.path)
-        return
-      case 'accept-file':
-        mutate([
-          makeOp(author(), 'review.decide', localId('rev'), {
-            filePath: action.path,
-            commitSha: headShaRef.current,
-            decision: 'accepted',
-          }),
-        ])
-        return
-      case 'reject-file':
-        mutate([
-          makeOp(author(), 'review.decide', localId('rev'), {
-            filePath: action.path,
-            commitSha: headShaRef.current,
-            decision: 'rejected',
-          }),
-        ])
-        return
       case 'set-chat-draft':
         composerApi.setChatDraft(action.sessionId, action.text)
         return
