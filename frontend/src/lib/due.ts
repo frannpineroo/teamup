@@ -23,3 +23,11 @@ export function addDays(date: string, days: number): string {
   const [y, m, d] = date.split('-').map(Number)
   return todayLocal(new Date(y, m - 1, d + days))
 }
+
+/** Due today through this week's Sunday in local time, excluding completed tasks. */
+export function dueThisWeek(task: { dueDate?: string; status: TaskStatus }, now = new Date()): boolean {
+  if (!task.dueDate || task.status === 'completed') return false
+  const today = todayLocal(now)
+  const sunday = addDays(today, (7 - now.getDay()) % 7)
+  return task.dueDate >= today && task.dueDate <= sunday
+}

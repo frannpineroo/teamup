@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isOverdue, shortDate, todayLocal } from './due'
+import { dueThisWeek, isOverdue, shortDate, todayLocal } from './due'
 
 describe('due dates', () => {
   it('formats today in local time', () => {
@@ -15,4 +15,14 @@ describe('due dates', () => {
     expect(isOverdue({ dueDate: '2026-07-01', status: 'completed' }, '2026-07-02')).toBe(false)
     expect(isOverdue({ status: 'backlog' }, '2026-07-02')).toBe(false)
   })
+})
+
+it('includes today through Sunday using local date-only values', () => {
+  const sunday = new Date(2026, 9, 25, 12)
+  expect(dueThisWeek({ dueDate: '2026-10-25', status: 'backlog' }, sunday)).toBe(true)
+  expect(dueThisWeek({ dueDate: '2026-10-24', status: 'backlog' }, sunday)).toBe(false)
+  expect(dueThisWeek({ dueDate: '2026-10-26', status: 'backlog' }, sunday)).toBe(false)
+  expect(dueThisWeek({ dueDate: '2026-10-25', status: 'review' }, new Date(2026, 9, 21))).toBe(true)
+  expect(dueThisWeek({ dueDate: '2026-10-25', status: 'completed' }, sunday)).toBe(false)
+  expect(dueThisWeek({ status: 'backlog' }, sunday)).toBe(false)
 })

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Task } from '../types'
-import { DEFAULT_QUERY, isFiltered, loadTaskQuery, queryTasks, saveTaskQuery, type TaskQuery } from './taskQuery'
+import { DEFAULT_QUERY, applySavedFilter, savedFilterOf, groupByStatus, isFiltered, loadTaskQuery, queryTasks, saveTaskQuery, type TaskQuery } from './taskQuery'
 
 function t(id: string, o: Partial<Task> = {}): Task {
   return {
@@ -80,5 +80,34 @@ describe('task query preference', () => {
   it('falls back to the default on garbage', () => {
     localStorage.setItem('teamup.taskQuery', '{"layout":"grid","sort":42')
     expect(loadTaskQuery()).toEqual(DEFAULT_QUERY)
+  })
+})
+
+describe('saved filters and grouping', () => {
+  it('applies only assignee and due for each saved filter', () => {
+    const q = { ...DEFAULT_QUERY, search: 'keep', labelIds: ['l1'] }
+    for (const filter of ['all', 'mine', 'week'] as const) {
+      const next = applySavedFilter(q, filter)
+      expect(savedFilterOf(next)).toBe(filter)
+      expect(next.search).toBe('keep')
+      expect(next.labelIds).toEqual(['l1'])
+    }
+    expect(savedFilterOf({ ...q, assignee: 'me', due: 'week' })).toBeNull()
+  })
+  it('groups in review, progress, backlog, completed order, omitting empty groups', () => {
+    expect(groupByStatus([t('t1'), t('t2', { status: 'review' }), t('t3', { status: 'completed' })]).map(g => g.status)).toEqual(['review', 'backlog', 'completed'])
+  })
+  it('loads and saves due and group, falling back for invalid saved values', () => {
+    localStorage.setItem('teamup.taskQuery', JSON.stringify({ due: 'invalid', group: 'invalid' }))
+    expect(loadTaskQuery()).toMatchObject({ due: 'any', group: 'status' })
+    saveTaskQuery({ ...DEFAULT_QUERY, due: 'week', group: 'none' })
+    expect(loadTaskQuery()).toMatchObject({ due: 'week', group: 'none' })
+  })
+  it('filters this week and counts due as an active filter', () => {
+    const date = new Date()
+    const local = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+    const q = { ...DEFAULT_QUERY, due: 'week' as const }
+    expect(queryTasks([t('t1', { dueDate: local }), t('t2')], q, ctx).map(t => t.id)).toEqual(['t1'])
+    expect(isFiltered(q)).toBe(true)
   })
 })
