@@ -4,6 +4,7 @@ import { loadSidebarOpen, saveSidebarOpen } from './lib/sidebarPref'
 import { ConnectionNotice } from './shared/components/ConnectionNotice'
 import { Notifications } from './shared/components/Notifications'
 import { Overlays } from './shared/components/Overlays'
+import { TitleBar } from './shared/components/TitleBar'
 import { Rail } from './shared/components/Rail'
 import { RightPanel } from './shared/components/RightPanel'
 import { Sidebar } from './shared/components/Sidebar'
@@ -82,8 +83,9 @@ export default function App() {
 
   return (
     <div className="app">
+      <TitleBar sidebarOpen={sidebarOpen} onToggleSidebar={toggleSidebar} panelOpen={panelOpen} onTogglePanel={togglePanel} />
       <div className={['body', showSidebar ? '' : 'no-sidebar', panelOpen ? '' : 'no-panel'].filter(Boolean).join(' ')}>
-        <MemoRail onToggleSidebar={toggleSidebar} panelOpen={panelOpen} onTogglePanel={togglePanel} />
+        <MemoRail onToggleSidebar={toggleSidebar} />
         {showSidebar && <MemoSidebar onCollapse={collapseSidebar} />}
         <main className="main" data-scroll-root>
           <MemoDesk visible={view === 'terminal' && !filePath} />

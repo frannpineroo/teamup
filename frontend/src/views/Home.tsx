@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useTerminal } from '../store/terminal'
+import { TitleBar } from '../shared/components/TitleBar'
+import { ProfileMenu } from '../shared/components/ProfileMenu'
+import { Account } from '../shared/components/settings/Account'
+import { Appearance } from '../shared/components/settings/Appearance'
 import { Desk } from './Desk'
 
 /** Home: Start with no project. Its terminals take the whole window as tabs; closing the
@@ -8,6 +12,8 @@ import { Desk } from './Desk'
 export function Home() {
   const count = useTerminal((s) => s.tabs.length)
   const reveal = useTerminal((s) => s.reveal)
+  const [settings, setSettings] = useState(false)
+  const [section, setSection] = useState<'account' | 'appearance'>('account')
   const [showStart, setShowStart] = useState(false)
   useEffect(() => setShowStart(false), [reveal])
   useEffect(() => {
@@ -21,8 +27,18 @@ export function Home() {
   }, [])
   return (
     <div className="home">
+      <TitleBar sidebarOpen={settings} onToggleSidebar={() => setSettings(!settings)} />
+      <div className="home-profile"><ProfileMenu selected={settings} onSettings={() => setSettings(true)} /></div>
+      {settings ? <div className="home-settings">
+        <nav className="settings-nav" aria-label="Settings sections">
+          <button aria-current={section === 'account' ? 'page' : undefined} onClick={() => setSection('account')}>Account</button>
+          <button aria-current={section === 'appearance' ? 'page' : undefined} onClick={() => setSection('appearance')}>Appearance</button>
+        </nav>
+        <section className="settings"><div className="settings-body">{section === 'account' ? <Account /> : <Appearance />}</div></section>
+      </div> : <>
       {/* With no terminals Desk shows Start itself. */}
       <Desk visible start={{ on: count > 0 && showStart, onSelect: () => setShowStart(true) }} />
+      </>}
     </div>
   )
 }

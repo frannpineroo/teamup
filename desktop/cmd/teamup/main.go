@@ -146,6 +146,11 @@ func run() error {
 		Width:  1280,
 		Height: 800,
 		URL:    "/",
+		Mac: application.MacWindow{
+			TitleBar:                application.MacTitleBarHiddenInset,
+			InvisibleTitleBarHeight: 40,
+			Backdrop:                application.MacBackdropNormal,
+		},
 	})
 	win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		if !confirmQuit() {

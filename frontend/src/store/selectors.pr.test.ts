@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { applyOps } from '../domain/apply'
 import { fromSnapshot } from '../domain/snapshot'
 import { pullRequest, serverOp, snapshotDTO, task, user } from '../test/builders'
-import { buildWorkspace, currentPrOf, needsReview } from './selectors'
+import { buildWorkspace, currentPrOf, needsReview, needsReviewCount } from './selectors'
 
 const A = 'a'.repeat(40)
 const B = 'b'.repeat(40)
@@ -55,4 +55,11 @@ describe('pull request view model', () => {
     expect(currentPrOf([{ state: 'merged', number: 1 }, { state: 'closed', number: 4 }])?.number).toBe(4)
     expect(currentPrOf([])).toBeUndefined()
   })
+})
+
+
+it('counts only pull requests needing my review', () => {
+  const prs = buildWorkspace(entities(), {}, git).pullRequests
+  expect(needsReviewCount(prs, 'user-1')).toBe(prs.filter((pr) => needsReview(pr, 'user-1')).length)
+  expect(needsReviewCount(prs, 'user-2')).toBe(0)
 })

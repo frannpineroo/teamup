@@ -34,15 +34,16 @@ describe('shell (R1)', () => {
     localStorage.clear()
   })
 
-  it('has no titlebar, crumbs or fake window buttons', async () => {
+  it('has the native titlebar controls without fake window buttons', async () => {
     await renderApp()
-    expect(document.querySelector('.titlebar, .lights, .crumbs, .connection-dot')).toBeNull()
+    expect(screen.getByRole('banner', { name: 'Title bar' })).toBeTruthy()
+    expect(document.querySelector('.lights, .crumbs, .connection-dot')).toBeNull()
   })
 
   it('rail: Desk, Overview, Tasks, Reviews, Team, then Panel and Settings; marks the current view', async () => {
     await renderApp()
     const names = rail().getAllByRole('button').map((b) => b.getAttribute('aria-label'))
-    expect(names).toEqual(['Desk', 'Overview', 'Tasks', 'Reviews', 'Team', 'Database', 'Panel', 'Settings'])
+    expect(names).toEqual(['Desk', 'Overview', 'Tasks', 'Reviews', 'Team', 'Database', 'Account'])
     expect(rail().getByRole('button', { name: 'Desk' }).getAttribute('aria-current')).toBe('page')
     fireEvent.click(rail().getByRole('button', { name: 'Tasks' }))
     expect(rail().getByRole('button', { name: 'Tasks' }).getAttribute('aria-current')).toBe('page')
@@ -51,7 +52,7 @@ describe('shell (R1)', () => {
 
   it('Panel opens and closes the right panel and remembers it', async () => {
     await renderApp()
-    const panel = rail().getByRole('button', { name: 'Panel' })
+    const panel = within(screen.getByRole('banner', { name: 'Title bar' })).getByRole('button', { name: 'Toggle panel' })
     expect(panel.getAttribute('aria-pressed')).toBe('false')
     expect(document.querySelector('aside.right-panel')).toBeNull()
     fireEvent.click(panel)
@@ -117,7 +118,7 @@ describe('shell (R1)', () => {
     await renderApp()
     expect(document.querySelector('.sidebar')).not.toBeNull()
     expect(document.querySelector('aside.right-panel')).toBeNull()
-    fireEvent.click(rail().getByRole('button', { name: 'Panel' }))
+    fireEvent.click(within(screen.getByRole('banner', { name: 'Title bar' })).getByRole('button', { name: 'Toggle panel' }))
     expect(document.querySelector('aside.right-panel')).not.toBeNull()
   })
 

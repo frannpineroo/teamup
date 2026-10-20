@@ -2376,3 +2376,21 @@ button:focus-visible {
 .button.primary:hover:not(:disabled) { background: #d8d8d8; }
 .button.danger { background: none; color: var(--danger); }
 .button-icon svg, .button.icon-only svg, .icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+.titlebar { height: 40px; flex: 0 0 40px; padding: 0 12px 0 78px; display: flex; align-items: center; background: var(--bg-rail); }
+.titlebar > span { flex: 1; }
+.app, .home { display: flex; flex-direction: column; }
+.body { flex: 1; min-height: 0; height: auto; }
+.home > .desk { flex: 1; min-height: 0; }
+.rail { background: var(--bg-rail); }
+.rail svg { width: 24px; height: 24px; stroke-width: 1.6; }
+.profile-menu { position: relative; }
+.rail .profile-button, .profile-button { width: 30px; height: 30px; border-radius: 50%; background: var(--sel); font-size: 11px; margin: 6px; }
+.profile-popup { position: absolute; z-index: 100; bottom: 44px; left: 6px; min-width: 230px; padding: 12px; display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-side); box-shadow: 0 12px 40px #0004; }
+.profile-popup button { width: 100%; text-align: left; padding: 8px; border-radius: 8px; }
+.profile-popup button:hover { background: var(--hover); }
+.rail-review { position: absolute; top: 5px; right: 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--blue); }
+.home-profile { position: absolute; bottom: 10px; left: 8px; z-index: 10; }
+.home-settings { display: flex; flex: 1; min-height: 0; }
+.home-settings > nav { width: var(--sidebar); padding: 20px; background: var(--bg-side); }
+.home-settings > .settings { flex: 1; }

@@ -1,6 +1,8 @@
 import { useTerminal } from '../../store/terminal'
 import { useDomain, useUi } from '../../store/workspace'
 import { icons, UnreadBadge } from './ui'
+import { ProfileMenu } from './ProfileMenu'
+import { needsReviewCount } from '../../store/selectors'
 import type { View } from '../../types'
 
 const VIEWS: { id: Exclude<View, 'settings'>; label: string; icon: keyof typeof icons }[] = [
@@ -14,16 +16,9 @@ const VIEWS: { id: Exclude<View, 'settings'>; label: string; icon: keyof typeof 
 
 /** The icon rail: views, then the right-panel toggle and Settings at the bottom. Clicking
  * the current view opens or closes the sidebar; with a file open it closes the file. */
-export function Rail({
-  onToggleSidebar,
-  panelOpen,
-  onTogglePanel,
-}: {
-  onToggleSidebar(): void
-  panelOpen: boolean
-  onTogglePanel(): void
-}) {
-  const { view, openView, unread } = useDomain()
+export function Rail({ onToggleSidebar }: { onToggleSidebar(): void }) {
+  const { view, openView, unread, workspace, currentUserId } = useDomain()
+  const reviewCount = needsReviewCount(workspace.pullRequests, currentUserId)
   const { filePath } = useUi()
   const running = useTerminal((s) => s.tabs.length > 0)
   const item = (id: View, label: string, icon: keyof typeof icons) => (
@@ -31,13 +26,14 @@ export function Rail({
       key={id}
       type="button"
       className={view === id ? 'on' : ''}
-      aria-label={label}
+      aria-label={id === 'reviews' && reviewCount > 0 ? 'Reviews, needs your review' : label}
       title={label}
       aria-current={view === id ? 'page' : undefined}
       // With a file open, the highlighted view sits under it: clicking brings the view back.
       onClick={() => (view === id && !filePath ? onToggleSidebar() : openView(id))}
     >
       {icons[icon]}
+      {id === 'reviews' && reviewCount > 0 && <i className="rail-review" aria-hidden />}
       {id === 'team' && <UnreadBadge unread={unread.total} />}
       {id === 'terminal' && running && <i className="rail-live" aria-hidden />}
     </button>
@@ -46,10 +42,7 @@ export function Rail({
     <nav className="rail" aria-label="Views">
       {VIEWS.map((v) => item(v.id, v.label, v.icon))}
       <span className="rail-gap" />
-      <button type="button" className={panelOpen ? 'on' : ''} aria-label="Panel" title="Panel" aria-pressed={panelOpen} onClick={onTogglePanel}>
-        {icons.panel}
-      </button>
-      {item('settings', 'Settings', 'settings')}
+      <ProfileMenu selected={view === 'settings'} onSettings={() => openView('settings')} />
     </nav>
   )
 }

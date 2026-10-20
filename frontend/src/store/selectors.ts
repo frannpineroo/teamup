@@ -66,6 +66,10 @@ export function needsReview(pr: PullRequest, viewerId: Id): boolean {
   return pr.state === 'open' && pr.authorId !== viewerId && !pr.verdicts.some((v) => v.actorId === viewerId && !v.stale)
 }
 
+export function needsReviewCount(prs: PullRequest[], viewerId: string): number {
+  return prs.filter((pr) => needsReview(pr, viewerId)).length
+}
+
 function buildPullRequest(entities: Entities, pr: Entities['pullRequests'][Id]): PullRequest {
   const latest = new Map<Id, ReviewVerdict>()
   for (const d of entities.reviewDecisions) {
