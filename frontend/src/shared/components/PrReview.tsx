@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { client } from '../../client'
 import { errorCode, type PrCompare } from '../../client/types'
+import { useMergeDetection } from '../../store/mergeDetection'
 import { useDomain, useUi } from '../../store/workspace'
 import type { PullRequest } from '../../types'
 import { Button } from './Button'
@@ -11,8 +12,6 @@ import { PrHeader } from './PrHeader'
 
 type Load = { status: 'loading' } | { status: 'ready'; cmp: PrCompare } | { status: 'error'; code: string; message: string }
 
-const afterFetch = () => {} // Tarea 9: merge detection
-
 /** One pull request: fetch, compare against the merge base, and every file's diff. */
 export function PrReview({ pr }: { pr: PullRequest }) {
   const { gitFolder, index, currentUserId } = useDomain()
@@ -21,6 +20,10 @@ export function PrReview({ pr }: { pr: PullRequest }) {
   const missing = gitFolder.status === 'ready' && gitFolder.folder.state === 'missing'
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
+  // By ref: a change in the PR list must not read the diff again.
+  const detect = useMergeDetection()
+  const detectRef = useRef(detect)
+  detectRef.current = detect
 
   useEffect(() => {
     if (!linked) return
@@ -28,7 +31,7 @@ export function PrReview({ pr }: { pr: PullRequest }) {
     setLoad({ status: 'loading' })
     void (async () => {
       await client.git.fetch().catch(() => {})
-      afterFetch()
+      void detectRef.current()
       try {
         const cmp = await client.git.compare(pr.base, pr.branch)
         if (live) setLoad({ status: 'ready', cmp })

@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { client } from '../client'
 import { errorCode, type GitSync } from '../client/types'
+import { useMergeDetection } from './mergeDetection'
 import { useWorkspace } from './workspace'
 
 export type GitBusy = 'pull' | 'push' | 'commit' | 'checkout' | 'fetch' | null
@@ -37,17 +38,19 @@ export function useGitActions(): GitActions {
   const busyRef = useRef<GitBusy>(null)
   const linked = gitFolder.status === 'ready' && gitFolder.folder.state === 'linked'
   const branch = linked ? gitFolder.folder.branch : ''
+  const detect = useMergeDetection()
 
   const reloadSync = useCallback(async () => {
     try {
       const next = await client.git.sync()
       setSync(next)
+      void detect()
       return next
     } catch {
       setSync(null)
       return null
     }
-  }, [])
+  }, [detect])
 
   // Refresh / terminal commits change gitChanges; a checkout changes the branch.
   useEffect(() => {
