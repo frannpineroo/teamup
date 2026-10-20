@@ -51,9 +51,11 @@ describe('Team', () => {
     expect(screen.getByRole('textbox', { name: 'Message Ana' })).toBeTruthy()
   })
 
-  it('my own entry shows only the header', async () => {
+  it('my own entry identifies me and explains the empty view', async () => {
     await bootWorkspace({ users: [user('user-1', 'Fran')] }, team, { memberId: 'user-1' })
     expect(screen.getByRole('banner', { name: 'Fran' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Fran \(you\)/ })).toBeTruthy()
+    expect(screen.getByText('This is you.')).toBeTruthy()
     expect(screen.queryByRole('textbox', { name: /Message/ })).toBeNull()
   })
 

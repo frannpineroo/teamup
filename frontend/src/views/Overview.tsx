@@ -24,10 +24,9 @@ export function Overview() {
         <div>
           <h1>{workspace.name}</h1>
           <p>
-            {online} online · {inMotion.length} in motion
+            {online} online · {inMotion.length} in motion · {workspace.branch}
           </p>
         </div>
-        <span className="mute">{workspace.branch}</span>
       </div>
       {section('My tasks', mine, 'No open tasks assigned to you.')}
       {section('Due soon', dueSoon, 'Nothing due this week.')}

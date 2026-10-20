@@ -7,7 +7,7 @@ import { DuePill } from '../shared/components/DuePill'
 import { PriorityPill } from '../shared/components/PriorityPill'
 import { TaskLabels } from '../shared/components/TaskLabels'
 import { useWorkspace } from '../store/workspace'
-import { Bar, MemberChip, StatusBadge, TestMark } from '../shared/components/ui'
+import { Bar, icons, MemberChip, StatusBadge, TestMark } from '../shared/components/ui'
 import type { Task, TaskStatus } from '../types'
 import { Button } from '../shared/components/Button'
 
@@ -36,20 +36,25 @@ export function TaskDetail({ task }: { task: Task }) {
               }
             }}
           />
+          <div className="task-head-actions">
+            <div className="segmented task-statuses">
+              {NEXT.map((status) => (
+                <Button
+                  key={status}
+                  size="sm"
+                  className={task.status === status ? 'on' : undefined}
+                  onClick={() => dispatch({ type: 'set-status', taskId: task.id, status })}
+                >
+                  <StatusBadge status={status} />
+                </Button>
+              ))}
+            </div>
+            <WorkOnThis key={task.id} task={task} />
+          </div>
           <div className="pills">
-            {NEXT.map((status) => (
-              <Button
-                key={status}
-                size="sm"
-                className={task.status === status ? 'on' : undefined}
-                onClick={() => dispatch({ type: 'set-status', taskId: task.id, status })}
-              >
-                <StatusBadge status={status} />
-              </Button>
-            ))}
             <input
               key={task.branch ?? ''}
-              className="pill"
+              className="pill-chip"
               aria-label="Branch"
               placeholder="branch"
               defaultValue={task.branch ?? ''}
@@ -62,7 +67,6 @@ export function TaskDetail({ task }: { task: Task }) {
             />
             <PriorityPill priority={task.priority} onChange={(priority) => dispatch({ type: 'set-priority', taskId: task.id, priority })} />
             <DuePill task={task} onChange={(dueDate) => dispatch({ type: 'set-due', taskId: task.id, dueDate })} />
-            <WorkOnThis key={task.id} task={task} />
           </div>
           <TaskLabels task={task} />
         </div>
@@ -84,6 +88,15 @@ export function TaskDetail({ task }: { task: Task }) {
           aria-label="Description"
           placeholder="Add a description"
           defaultValue={task.description}
+          ref={(node) => {
+            if (!node) return
+            node.style.height = 'auto'
+            node.style.height = `${node.scrollHeight}px`
+          }}
+          onInput={(event) => {
+            event.currentTarget.style.height = 'auto'
+            event.currentTarget.style.height = `${event.currentTarget.scrollHeight}px`
+          }}
           onBlur={(e) => {
             if (e.target.value !== task.description) {
               dispatch({ type: 'update-task', taskId: task.id, patch: { description: e.target.value } })
@@ -177,15 +190,18 @@ export function TaskDetail({ task }: { task: Task }) {
             </li>
           ))}
         </ul>
-        <input
-          aria-label="Add checklist item"
-          placeholder="Add item"
-          onKeyDown={(e) => {
-            if (e.key !== 'Enter') return
-            dispatch({ type: 'add-checklist-item', taskId: task.id, text: e.currentTarget.value })
-            e.currentTarget.value = ''
-          }}
-        />
+        <label className="checklist-add">
+          <span aria-hidden>{icons.plus}</span>
+          <input
+            aria-label="Add checklist item"
+            placeholder="Add item"
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return
+              dispatch({ type: 'add-checklist-item', taskId: task.id, text: e.currentTarget.value })
+              e.currentTarget.value = ''
+            }}
+          />
+        </label>
       </section>
 
       <section className="block">

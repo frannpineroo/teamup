@@ -10,7 +10,7 @@ import { Button } from './Button'
 
 /** Team in the sidebar: groups (General first), people with their presence, and agents. */
 export function TeamList() {
-  const { workspace, channels, openChannel, unread, openMember, dispatch, membershipVersion } = useDomain()
+  const { workspace, channels, openChannel, unread, openMember, dispatch, membershipVersion, currentUserId } = useDomain()
   const { channelId, memberId } = useUi()
   const [roles, setRoles] = useState<Record<string, OrgRole>>({})
   useEffect(() => {
@@ -51,7 +51,7 @@ export function TeamList() {
             #
           </span>
           <div>
-            <b>{c.title}</b>
+            <span>{c.title}</span>
           </div>
           <UnreadBadge unread={unread.byThread[c.id]} />
         </button>
@@ -65,7 +65,7 @@ export function TeamList() {
         <button key={member.id} type="button" className={`person-row${picked(member.id) ? ' on' : ''}`} onClick={() => openMember(member.id)}>
           <Presence member={member} />
           <div>
-            <b>{displayName(member)}</b>
+            <span>{displayName(member)}{member.id === currentUserId ? ' (you)' : ''}</span>
             <div className="mute">{member.state === 'working' ? member.activity : (roles[member.id] ?? member.activity)}</div>
           </div>
           <UnreadBadge unread={unread.byMember[member.id]} />

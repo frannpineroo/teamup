@@ -54,20 +54,20 @@ export function CliMenu({ anchor, onPick, onClose }: { anchor: HTMLElement; onPi
     <div ref={menu} className="cli-menu" style={style} role="menu" aria-label="New terminal">
       {result.failed && <p className="cli-menu-warn">Could not detect agent CLIs</p>}
       {installed.map((c) => (
-        <button key={c.id} type="button" role="menuitem" onClick={() => onPick(c.id)}>
+        <button key={c.id} type="button" role="menuitem" className="menu-item" onClick={() => onPick(c.id)}>
           {c.name}
         </button>
       ))}
-      <button type="button" role="menuitem" onClick={() => onPick('')}>
+      <button type="button" role="menuitem" className="menu-item" onClick={() => onPick('')}>
         Shell
       </button>
       {missing.map((c) => (
-        <button key={c.id} type="button" role="menuitem" className="cli-missing" onClick={() => onPick(c.id)}>
+        <button key={c.id} type="button" role="menuitem" className="menu-item cli-missing" onClick={() => onPick(c.id)}>
           {c.name}
           <span className="mute">Not installed · opens the install command</span>
         </button>
       ))}
-      <button type="button" role="menuitem" className="cli-refresh" onClick={() => load(true)}>
+      <button type="button" role="menuitem" className="menu-item cli-refresh" onClick={() => load(true)}>
         Detect again
       </button>
     </div>,

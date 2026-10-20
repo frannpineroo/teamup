@@ -15,7 +15,7 @@ export function Home() {
   const [settings, setSettings] = useState(false)
   const [section, setSection] = useState<'account' | 'appearance'>('account')
   const [showStart, setShowStart] = useState(false)
-  useEffect(() => setShowStart(false), [reveal])
+  useEffect(() => { setShowStart(false); setSettings(false) }, [reveal])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey && e.key === '`')) return
@@ -28,14 +28,30 @@ export function Home() {
   return (
     <div className="home">
       <TitleBar />
-      <div className="home-profile"><ProfileMenu selected={settings} onSettings={() => setSettings(true)} /></div>
-      {settings && <div className="home-settings">
-        <nav className="settings-nav" aria-label="Settings sections">
-          <button aria-current={section === 'account' ? 'page' : undefined} onClick={() => setSection('account')}>Account</button>
-          <button aria-current={section === 'appearance' ? 'page' : undefined} onClick={() => setSection('appearance')}>Appearance</button>
-        </nav>
-        <section className="settings"><div className="settings-body">{section === 'account' ? <Account /> : <Appearance />}</div></section>
-      </div>}
+      <div className="home-profile">
+        <ProfileMenu selected={settings} onSettings={() => setSettings(value => !value)} />
+      </div>
+      {settings && (
+        <div className="home-settings">
+          <nav className="settings-nav" aria-label="Settings sections">
+            <button
+              aria-current={section === 'account' ? 'page' : undefined}
+              onClick={() => setSection('account')}
+            >
+              Account
+            </button>
+            <button
+              aria-current={section === 'appearance' ? 'page' : undefined}
+              onClick={() => setSection('appearance')}
+            >
+              Appearance
+            </button>
+          </nav>
+          <section className="settings">
+            <div className="settings-body">{section === 'account' ? <Account /> : <Appearance />}</div>
+          </section>
+        </div>
+      )}
       {/* With no terminals Desk shows Start itself. */}
       <Desk visible={!settings} start={{ on: count > 0 && showStart, onSelect: () => setShowStart(true) }} />
     </div>

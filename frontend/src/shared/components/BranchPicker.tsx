@@ -77,7 +77,7 @@ export function BranchPicker({
           <input autoFocus placeholder="Filter branches" value={filter} onChange={(e) => setFilter(e.target.value)} />
           {!branches && <p className="mute">Loading branches…</p>}
           {shown.map((b) => (
-            <button key={b.name} type="button" role="menuitem" className={b.current ? 'on' : b.remote ? 'remote' : ''} onClick={() => pick(b)}>
+            <button key={b.name} type="button" role="menuitem" className={`menu-item${b.current ? ' on' : b.remote ? ' remote' : ''}`} onClick={() => pick(b)}>
               <span>{b.name}</span>
               {b.remote && <span className="mute">remote</span>}
             </button>

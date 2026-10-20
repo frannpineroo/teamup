@@ -32,7 +32,7 @@ export function Account() {
       </div>
       <div className="settings-block">
         <Button type="button" onClick={() => (liveTabCount(terminal.getState()) > 0 ? setAsking(true) : void go())}>
-          Log out
+          Sign out
         </Button>
         {error && (
           <p className="form-error" role="alert">
@@ -41,7 +41,7 @@ export function Account() {
         )}
       </div>
       {asking && (
-        <ConfirmDialog label="Log out" text="Running terminals will be closed" confirm="Log out" onCancel={() => setAsking(false)} onConfirm={() => void go()} />
+        <ConfirmDialog label="Sign out" text="Running terminals will be closed" confirm="Sign out" onCancel={() => setAsking(false)} onConfirm={() => void go()} />
       )}
     </>
   )

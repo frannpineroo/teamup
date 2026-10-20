@@ -26,6 +26,7 @@ export function MemberSession({ member }: { member: Member }) {
   return (
     <div className="session">
       <TeamHeader member={member} />
+      {member.id === currentUserId && <p className="self-message">This is you.</p>}
       {canChat && (
         <Conversation
           threadIds={directIds}

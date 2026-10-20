@@ -11,24 +11,56 @@ export function ProfileMenu({ onSettings, selected }: { onSettings(): void; sele
     if (!open) return
     ref.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus()
     const close = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { setOpen(false); button.current?.focus() }
+      if (event.key === 'Escape') {
+        setOpen(false)
+        button.current?.focus()
+      }
     }
     const outside = (event: PointerEvent) => {
       if (!ref.current?.contains(event.target as Node)) setOpen(false)
     }
     window.addEventListener('keydown', close)
     window.addEventListener('pointerdown', outside)
-    return () => { window.removeEventListener('keydown', close); window.removeEventListener('pointerdown', outside) }
+    return () => {
+      window.removeEventListener('keydown', close)
+      window.removeEventListener('pointerdown', outside)
+    }
   }, [open])
   const initials = session.user.name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase()
+  const leave = () => {
+    setOpen(false)
+    void signOut().catch((err: unknown) => setError(err instanceof Error ? err.message : 'Sign out failed'))
+  }
   return (
     <div className="profile-menu" ref={ref}>
-      <button ref={button} type="button" className="profile-button" aria-label="Account" aria-haspopup="menu" aria-expanded={open} aria-current={selected ? 'page' : undefined} onClick={() => setOpen(!open)}>{initials}</button>
-      {open && <div className="profile-popup" role="menu" aria-label="Account">
-        <strong>{session.user.name}</strong><span className="mute">{session.user.email}</span>
-        <button role="menuitem" onClick={() => { setOpen(false); onSettings() }}>Settings</button>
-        <button role="menuitem" onClick={() => { setOpen(false); void signOut().catch((err: unknown) => setError(err instanceof Error ? err.message : 'Sign out failed')) }}>Sign out</button>
-      </div>}
+      <button
+        ref={button}
+        type="button"
+        className="profile-button"
+        aria-label="Account"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-current={selected ? 'page' : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        {initials}
+      </button>
+      {open && (
+        <div className="profile-popup" role="menu" aria-label="Account">
+          <span className="profile-name">{session.user.name}</span>
+          <span className="mute">{session.user.email}</span>
+          <button
+            role="menuitem"
+            className="menu-item"
+            onClick={() => { setOpen(false); onSettings() }}
+          >
+            Settings
+          </button>
+          <button role="menuitem" className="menu-item" onClick={leave}>
+            Sign out
+          </button>
+        </div>
+      )}
       {error && <p role="alert">{error}</p>}
     </div>
   )

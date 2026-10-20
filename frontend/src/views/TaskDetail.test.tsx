@@ -225,3 +225,15 @@ describe('Work on this with the review (fase 12)', () => {
     expect(opened!.prompt).toContain('src/a.ts:3 — ')
   })
 })
+
+
+it('keeps work beside the compact statuses and sizes the editable description', async () => {
+  await openDetail()
+  expect(screen.getByRole('textbox', { name: 'Task title' }).classList.contains('task-title-input')).toBe(true)
+  const work = await screen.findByRole('button', { name: 'Work on this' })
+  expect(work.closest('.task-head-actions')?.querySelector('.task-statuses')).toBeTruthy()
+  const description = screen.getByRole('textbox', { name: 'Description' }) as HTMLTextAreaElement
+  Object.defineProperty(description, 'scrollHeight', { configurable: true, value: 140 })
+  fireEvent.input(description, { target: { value: 'Long description' } })
+  expect(description.style.height).toBe('140px')
+})

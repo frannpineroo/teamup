@@ -16,6 +16,7 @@ describe('ProfileMenu', () => {
     expect(account.getAttribute('aria-current')).toBe('page')
     fireEvent.click(account)
     expect(screen.getByRole('menu')).toBeTruthy()
+    for (const item of screen.getAllByRole('menuitem')) expect(item.classList.contains('menu-item')).toBe(true)
     expect(screen.getByText(api.session.user.name)).toBeTruthy()
     expect(screen.getByText(api.session.user.email)).toBeTruthy()
     fireEvent.keyDown(window, { key: 'Escape' })

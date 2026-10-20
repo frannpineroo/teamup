@@ -156,7 +156,7 @@ textarea:focus {
 }
 
 button:focus-visible {
-  outline: 2px solid var(--text);
+  outline: 2px solid var(--blue);
   outline-offset: 1px;
 }
 
@@ -989,9 +989,10 @@ button:focus-visible {
 .task-head {
   display: flex;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   align-items: flex-start;
   margin-bottom: 18px;
+  min-width: 0;
 }
 
 .pills {
@@ -1881,26 +1882,28 @@ button:focus-visible {
 .task-title-input {
   width: 100%;
   background: transparent;
-  border: 1px solid transparent;
+  border: 0;
   border-radius: 6px;
   color: var(--text);
   font: inherit;
-  padding: 2px 4px;
-  font-size: 20px;
-  font-weight: 400;
+  padding: 0;
+  font-size: 24px;
+  font-weight: 600;
   letter-spacing: -0.03em;
+  min-width: 0;
 }
 
 .task-description {
   width: 100%;
   background: transparent;
-  border: 1px solid transparent;
+  border: 0;
   border-radius: 6px;
   font: inherit;
   padding: 2px 4px;
-  min-height: 72px;
-  resize: vertical;
+  min-height: 80px;
+  resize: none;
   color: var(--text-2);
+  overflow: hidden;
 }
 
 .checklist input:not([type='checkbox']) {
@@ -3936,6 +3939,8 @@ button:focus-visible {
   min-height: 32px;
   padding: 0 16px;
   font-size: 14px;
+  width: fit-content;
+  align-self: flex-start;
 }
 
 .start-action.primary:hover {
@@ -4219,4 +4224,136 @@ button:focus-visible {
 .tasks-page > .page-head {
   flex-shrink: 0;
   align-items: center;
+}
+
+.task-head > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.task-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 10px;
+  flex-wrap: nowrap;
+}
+
+.task-statuses .button {
+  height: 28px;
+  padding: 4px 7px;
+  background: transparent;
+  border: 0;
+}
+
+.task-statuses .button.on {
+  background: var(--sel);
+}
+
+.task-statuses .status {
+  font-size: 0;
+  gap: 0;
+}
+
+.task-statuses .status svg {
+  width: 16px;
+  height: 16px;
+}
+
+.task-head-actions .work-on-this {
+  flex: none;
+}
+
+.task-head .pills {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.task-head .pill-chip, .task-head .pill, .task-head .pills > span > .button {
+  height: 30px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: transparent;
+  padding: 4px 10px;
+  font-size: 13px;
+}
+
+.task-head .pill input {
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+}
+
+.task-head input[aria-label="Branch"] {
+  width: 160px;
+  max-width: 100%;
+}
+
+.checklist input:not([type="checkbox"]) {
+  border: 0;
+  background: transparent;
+}
+
+.checklist input[type="checkbox"] {
+  accent-color: var(--blue);
+  width: 14px;
+  height: 14px;
+}
+
+.checklist-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+
+.checklist-add svg {
+  width: 16px;
+  height: 16px;
+  color: var(--text-3);
+}
+
+.checklist-add input {
+  border: 0;
+  background: transparent;
+  flex: 1;
+  min-width: 0;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: left;
+  height: 32px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-weight: 400;
+}
+
+.menu-pop button, .cli-menu button, .branch-menu button, .profile-popup button {
+  text-align: left;
+  justify-content: flex-start;
+  min-height: 32px;
+}
+
+.menu-item:focus-visible, .menu-pop button:focus-visible, .cli-menu button:focus-visible, .branch-menu button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+
+.profile-popup .menu-item {
+  display: flex;
+  width: 100%;
+  height: 32px;
+  text-align: left;
+}
+
+.profile-name {
+  font-weight: 500;
+}
+
+.self-message {
+  padding: 24px 28px;
+  color: var(--text-2);
 }

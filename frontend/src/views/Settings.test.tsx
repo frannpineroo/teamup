@@ -196,7 +196,7 @@ describe('Settings (R1)', () => {
   it('shows the account and logs out', async () => {
     const { sessionApi } = await bootSettings('owner', 'Account')
     expect(screen.getByText(sessionApi.session.user.email)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Log out' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
     await waitFor(() => expect(sessionApi.signOut).toHaveBeenCalled())
   })
 
@@ -204,17 +204,17 @@ describe('Settings (R1)', () => {
     const { sessionApi } = await bootSettings('owner', 'Account')
     const { terminal } = await import('../store/terminal')
     await act(() => terminal.openTab(''))
-    fireEvent.click(screen.getByRole('button', { name: 'Log out' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
     expect(await screen.findByText('Running terminals will be closed')).toBeTruthy()
     expect(sessionApi.signOut).not.toHaveBeenCalled()
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Log out' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Sign out' }))
     await waitFor(() => expect(sessionApi.signOut).toHaveBeenCalled())
   })
 
   it('shows the error when logging out fails', async () => {
     const { sessionApi } = await bootSettings('owner', 'Account')
     ;(sessionApi.signOut as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('keychain locked'))
-    fireEvent.click(screen.getByRole('button', { name: 'Log out' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
     expect(await screen.findByText('keychain locked')).toBeTruthy()
   })
 })
