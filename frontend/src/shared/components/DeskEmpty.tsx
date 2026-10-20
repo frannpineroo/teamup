@@ -24,20 +24,37 @@ export function DeskEmpty() {
   const tasks = pickUpTasks(workspace.tasks, index.prsById, currentUserId)
   return (
     <div className="desk-empty">
-      <span className="desk-empty-icon icon" aria-hidden>{icons.terminal}</span>
-      <h1>What are we working on in {workspace.name}?</h1>
+      <span className="desk-empty-icon icon" aria-hidden>
+        {icons.terminal}
+      </span>
+      <h1>Open a terminal</h1>
+      <p className="desk-empty-subtitle">Start an agent CLI or a shell in this project.</p>
       <div className="desk-cli-actions">
-        {installed.map((cli, i) => <Button key={cli.id} variant={i === 0 ? 'primary' : 'default'} onClick={() => void terminal.openTab(cli.id)}>{cli.name}</Button>)}
+        {installed.map((cli, i) => (
+          <Button
+            key={cli.id}
+            variant={i === 0 ? 'primary' : 'default'}
+            onClick={() => void terminal.openTab(cli.id)}
+          >
+            {cli.name}
+          </Button>
+        ))}
         {clis && <Button onClick={() => void terminal.openTab('')}>Shell</Button>}
       </div>
-      {tasks.length > 0 && <section className="desk-pickup" aria-label="Pick up a task">
-        <h2 className="section-head">Pick up a task</h2>
-        {tasks.map((task) => <div className="row" key={task.id}>
-          <i className={`state-icon ${task.status}`} aria-hidden />
-          <button className="desk-task" onClick={() => openTask(task.id)}><span className="mute">#{task.seq}</span> {task.title}</button>
-          <WorkOnThis task={task} />
-        </div>)}
-      </section>}
+      {tasks.length > 0 && (
+        <section className="desk-pickup" aria-label="Pick up a task">
+          <h2 className="section-head">Pick up a task</h2>
+          {tasks.map((task) => (
+            <div className="row" key={task.id} tabIndex={0}>
+              <i className={`state-icon ${task.status}`} aria-hidden />
+              <button className="desk-task" onClick={() => openTask(task.id)}>
+                <span className="mute">#{task.seq}</span> {task.title}
+              </button>
+              <WorkOnThis task={task} className="row-action" />
+            </div>
+          ))}
+        </section>
+      )}
     </div>
   )
 }

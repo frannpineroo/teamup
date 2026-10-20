@@ -3683,10 +3683,10 @@ button:focus-visible {
 }
 
 .desk-empty h1 {
-  font-size: 28px;
+  font-size: 24px;
   font-weight: 600;
   letter-spacing: -.02em;
-  margin: 20px 0;
+  margin: 20px 0 6px;
 }
 
 .desk-cli-actions {
@@ -4081,4 +4081,20 @@ button:focus-visible {
 
 .section-head .count {
   margin-left: auto;
+}
+
+.desk-empty-subtitle {
+  font-size: 15px;
+  color: var(--text-2);
+  margin: 0 0 24px;
+}
+
+.row-action {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.row:hover .row-action, .row:focus-within .row-action {
+  opacity: 1;
+  pointer-events: auto;
 }

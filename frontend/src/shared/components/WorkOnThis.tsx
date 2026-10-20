@@ -11,7 +11,7 @@ import { Button } from './Button'
 
 /** Opens a terminal tab for this task with the picked CLI, or brings up the one that is
  * already open. Its owner shows as working on the task while that tab lives. */
-export function WorkOnThis({ task }: { task: Task }) {
+export function WorkOnThis({ task, className }: { task: Task; className?: string }) {
   const [supported, setSupported] = useState(false)
   const [menu, setMenu] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
@@ -31,6 +31,7 @@ export function WorkOnThis({ task }: { task: Task }) {
     <span className="work-on-this">
       <Button
         ref={button}
+        className={className}
         size="sm"
         aria-haspopup="menu"
         aria-expanded={menu}
