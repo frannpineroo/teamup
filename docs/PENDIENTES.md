@@ -236,6 +236,16 @@ Anotados al cerrar la fase 9 (`docs/superpowers/specs/2026-10-12-fase-9-der-desi
       test de `IsMerged` con merge commit real; `Compare` sin merge base da un error genérico.
 
 
+## R5 · Rediseño macOS (2026-10-20)
+
+- [ ] Ejecutar las suites de frontend, desktop y server cuando el usuario lo pida
+      explícitamente. Se escribieron y adaptaron los tests del plan, pero no se ejecutaron.
+- [ ] Revisión visual de Home, Desk, Tasks, Reviews, Team, Database y Settings en claro y
+      oscuro, incluidos arrastre de ventana y semáforos. Cualquier revisión en navegador
+      requiere confirmación explícita previa del usuario.
+- [ ] Comprobar el cambio de apariencia System con macOS y la app abierta.
+
+
 ## 4. Limpieza local (resuelta 2026-09-14)
 
 Se hizo la limpieza que este archivo pedía antes de hacer checkout de la rama:
