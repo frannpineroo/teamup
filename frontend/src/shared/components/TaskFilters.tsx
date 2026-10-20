@@ -30,7 +30,7 @@ export function TaskFilters() {
   return (
     <div className="task-filters">
       <input aria-label="Search tasks" placeholder="Search" value={q.search} onChange={(e) => set({ search: e.target.value })} />
-      <select aria-label="Status" value={q.status} onChange={(e) => set({ status: e.target.value as TaskQuery['status'] })}>
+      <select className="pill-chip" aria-label="Status" value={q.status} onChange={(e) => set({ status: e.target.value as TaskQuery['status'] })}>
         {STATUS.map((s) => (
           <option key={s.id} value={s.id}>
             Status: {s.label}
@@ -38,7 +38,7 @@ export function TaskFilters() {
         ))}
       </select>
       <span style={{ position: 'relative' }}>
-        <Button type="button" aria-label="Label" aria-expanded={labelsOpen} onClick={() => setLabelsOpen(!labelsOpen)}>
+        <Button className="pill-chip" type="button" aria-label="Label" aria-expanded={labelsOpen} onClick={() => setLabelsOpen(!labelsOpen)}>
           Label{chosen ? ` · ${chosen}` : ''}
         </Button>
         {labelsOpen && (
@@ -53,7 +53,7 @@ export function TaskFilters() {
           </div>
         )}
       </span>
-      <select aria-label="Assignee" value={q.assignee} onChange={(e) => set({ assignee: e.target.value })}>
+      <select className="pill-chip" aria-label="Assignee" value={q.assignee} onChange={(e) => set({ assignee: e.target.value })}>
         <option value="anyone">Anyone</option>
         <option value="me">Me</option>
         <option value="unassigned">Unassigned</option>
@@ -63,16 +63,14 @@ export function TaskFilters() {
           </option>
         ))}
       </select>
-      <select aria-label="Sort" value={q.sort} onChange={(e) => set({ sort: e.target.value as TaskSort })}>
+      <select className="pill-chip" aria-label="Sort" value={q.sort} onChange={(e) => set({ sort: e.target.value as TaskSort })}>
         {SORT.map((s) => (
           <option key={s.id} value={s.id}>
             Sort: {s.label}
           </option>
         ))}
       </select>
-      <Button variant="primary" type="button" onClick={() => dispatch({ type: 'set-prompt', prompt: 'create-task' })}>
-        New task
-      </Button>
+      <button className="pill-chip" onClick={() => set({ group: q.group === 'status' ? 'none' : 'status' })}>Group: {q.group === 'status' ? 'Status' : 'None'}</button>
     </div>
   )
 }

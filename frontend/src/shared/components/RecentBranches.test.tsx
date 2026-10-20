@@ -19,14 +19,14 @@ async function boot(prepare?: (c: FakeClient) => void) {
   )
 }
 
-const section = () => within(screen.getByRole('region', { name: 'Branches' }))
+const section = () => within(screen.getByRole('region', { name: 'Recent branches' }))
 
 describe('RecentBranches', () => {
   beforeEach(() => localStorage.clear())
 
   it('lists the newest branches in order with author and marks the current one', async () => {
     const { client } = await boot()
-    await waitFor(() => expect(screen.getByRole('region', { name: 'Branches' })).toBeTruthy())
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Recent branches' })).toBeTruthy())
     expect(client.git.recentBranches).toHaveBeenCalledWith(5)
     const rows = section().getAllByRole('button', { name: /feature-login|main/ })
     expect(rows.map((r) => r.textContent?.split('Ana')[0].split('Fran')[0])).toEqual(['feature-login', 'main'])
@@ -57,7 +57,7 @@ describe('RecentBranches', () => {
   it('is hidden without a linked folder', async () => {
     const { client } = await boot((c) => c.git.folder.mockResolvedValue({ path: '', state: 'none', branch: '' }))
     await act(async () => {})
-    expect(screen.queryByRole('region', { name: 'Branches' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Recent branches' })).toBeNull()
     expect(client.git.recentBranches).not.toHaveBeenCalled()
   })
 
@@ -65,6 +65,6 @@ describe('RecentBranches', () => {
     const { client } = await boot((c) => c.git.recentBranches.mockRejectedValue(new Error('boom')))
     await waitFor(() => expect(client.git.recentBranches).toHaveBeenCalled())
     await act(async () => {})
-    expect(screen.queryByRole('region', { name: 'Branches' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Recent branches' })).toBeNull()
   })
 })

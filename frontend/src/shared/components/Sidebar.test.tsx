@@ -28,9 +28,8 @@ describe('Sidebar (R1)', () => {
   it('collapses a section and remembers it', async () => {
     const ctx = await bootSidebar()
     act(() => ctx.store.openView('tasks'))
-    fireEvent.click(screen.getByRole('button', { name: 'Backlog · 0' }))
-    expect(localStorage.getItem('teamup.section.tasks-backlog')).toBe('false')
-    expect(screen.getByRole('button', { name: 'Backlog · 0' }).getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(screen.getByRole('button', { name: 'Labels' }))
+    expect(localStorage.getItem('teamup.section.task-labels')).toBe('false')
   })
 
   it('has no Repository section', async () => {
@@ -65,18 +64,13 @@ describe('Sidebar by view', () => {
     expect(screen.queryByRole('navigation', { name: 'Conversations' })).toBeNull()
   })
 
-  it('Tasks lists the tasks grouped by status and opens one', async () => {
-    const ctx = await bootSidebar({
-      tasks: [task('t1', { seq: 12, title: 'Login', status: 'in_progress' }), task('t2', { seq: 13, title: 'Docs' })],
-    })
+  it('Tasks lists saved filters and recent tasks', async () => {
+    const ctx = await bootSidebar({ tasks: [task('t1', { title: 'Login' })] })
     act(() => ctx.store.openView('tasks'))
-    expect(screen.queryByRole('region', { name: 'Terminals' })).toBeNull()
-    const doing = within(screen.getByRole('region', { name: 'In progress · 1' }))
-    expect(screen.getByRole('region', { name: 'Backlog · 1' })).toBeTruthy()
-    expect(screen.getByRole('region', { name: 'Review · 0' })).toBeTruthy()
-    fireEvent.click(doing.getByRole('button', { name: /Login/ }))
+    expect(screen.getByRole('button', { name: 'All tasks' })).toBeTruthy()
+    act(() => ctx.store.openTask('t1'))
+    fireEvent.click(screen.getByRole('button', { name: /Login/ }))
     expect(ctx.store.taskId).toBe('t1')
-    expect(doing.getByRole('button', { name: /Login/ }).className).toContain('on')
   })
 
   it('Team lists Groups and People, no Agents', async () => {

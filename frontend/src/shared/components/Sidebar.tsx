@@ -7,7 +7,7 @@ import { RecentBranches } from './RecentBranches'
 import { ReviewList } from './ReviewList'
 import { SchemaTableList } from './SchemaTableList'
 import { SettingsNav } from './SettingsNav'
-import { TaskList } from './TaskList'
+import { TaskNav } from './TaskNav'
 import { TeamList } from './TeamList'
 import { icons } from './ui'
 import { Button } from './Button'
@@ -36,7 +36,7 @@ export function Sidebar({ onCollapse }: { onCollapse(): void }) {
           <RecentBranches />
         </>
       )}
-      {view === 'tasks' && <TaskList />}
+      {view === 'tasks' && <TaskNav />}
       {view === 'reviews' && <ReviewList />}
       {view === 'team' && <TeamList />}
       {view === 'database' && <SchemaTableList />}

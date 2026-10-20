@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { taskThreadId } from '../../store/selectors'
 import { displayName } from '../../lib/names'
 import { useWorkspace } from '../../store/workspace'
 import type { Task } from '../../types'
@@ -8,7 +9,10 @@ const time = (iso: string) => new Date(iso).toLocaleString([], { month: 'short',
 
 /** The task's own conversation: comments, review decisions and line comments. */
 export function TaskThread({ task }: { task: Task }) {
-  const { index, dispatch, openPr, workspaceRole } = useWorkspace()
+  const { index, dispatch, openPr, workspaceRole, taskUnread } = useWorkspace()
+  useEffect(() => {
+    if (taskUnread[task.id]?.count > 0) dispatch({ type: 'mark-read', threadIds: [taskThreadId(task.id)] })
+  }, [task.id, task.conversation, taskUnread, dispatch])
   const [body, setBody] = useState('')
   const send = () => {
     if (!body.trim()) return

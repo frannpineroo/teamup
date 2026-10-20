@@ -3,19 +3,16 @@ import { PRIORITIES } from '../../lib/priority'
 import type { TaskPriority } from '../../types'
 import { Button } from './Button'
 
-const DOT: Record<TaskPriority, string> = {
-  urgent: 'var(--danger)',
-  high: 'var(--label-orange)',
-  medium: 'var(--label-yellow)',
-  low: 'var(--text-3)',
-  none: 'transparent',
-}
-
-/** A small colored dot for the priority; nothing for none. */
+/** Neutral priority bars; only urgent carries a warning color. */
 export function PriorityDot({ priority }: { priority: TaskPriority }) {
   if (priority === 'none') return null
   const label = PRIORITIES.find((p) => p.id === priority)!.label
-  return <span className="priority-dot" role="img" aria-label={`${label} priority`} style={{ ['--dot-color' as string]: DOT[priority] }} />
+  const level = priority === 'low' ? 1 : priority === 'medium' ? 2 : 3
+  return <span className={`priority-bars${priority === 'urgent' ? ' urgent' : ''}`} role="img" aria-label={`${label} priority`} data-level={level}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+      <path d="M5 19v-4" />{level >= 2 && <path d="M12 19V9" />}{level >= 3 && <path d="M19 19V3" />}
+    </svg>
+  </span>
 }
 
 /** The priority as a pill that opens a menu of the five levels. */

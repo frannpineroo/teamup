@@ -4,20 +4,20 @@ import { useDomain } from '../../store/workspace'
 import type { Task } from '../../types'
 import { LabelChip } from './LabelChip'
 import { PriorityDot } from './PriorityPill'
-import { Avatar, StatusBadge } from './ui'
+import { Avatar } from './ui'
 
 const MAX_LABELS = 3
 
 /** One task on one line: priority, number, title, labels, people, due date, checklist and
  * status. */
 export const TaskRow = memo(function TaskRow({ task, onOpen }: { task: Task; onOpen: (id: string) => void }) {
-  const { index } = useDomain()
+  const { index, workspace } = useDomain()
   const labels = task.labelIds.map((id) => index.labelsById.get(id)).filter((l) => l !== undefined)
   const people = task.participantIds.map((id) => index.membersById.get(id)).filter((m) => m !== undefined)
   const done = task.checklist.filter((c) => c.done).length
   return (
-    <button className="task-row task-line" type="button" aria-label={`#${task.seq} ${task.title}`} onClick={() => onOpen(task.id)}>
-      <PriorityDot priority={task.priority} />
+    <button className="task-row task-line row" type="button" aria-label={`#${task.seq} ${task.title}`} onClick={() => onOpen(task.id)}>
+      <i className={`state-icon ${task.status}`} aria-hidden />
       <span className="mute">#{task.seq}</span>
       <span className="t-title">{task.title}</span>
       <span className="label-list">
@@ -33,7 +33,9 @@ export const TaskRow = memo(function TaskRow({ task, onOpen }: { task: Task; onO
       </span>
       {task.dueDate && <span className={`due${isOverdue(task) ? ' overdue' : ''}`}>{shortDate(task.dueDate)}</span>}
       {task.checklist.length > 0 && <span className="mute">{`${done}/${task.checklist.length}`}</span>}
-      <StatusBadge status={task.status} />
+      {workspace.members.some(m => m.state === 'working' && m.currentTaskId === task.id) && <span className="task-working">Working now</span>}
+      {task.pr && <span className="mute">PR #{task.pr.number}</span>}
+      <PriorityDot priority={task.priority} />
     </button>
   )
 })

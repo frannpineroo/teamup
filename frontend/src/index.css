@@ -2448,3 +2448,26 @@ button:focus-visible {
 .desk-task { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .desk-task .mute { margin-right: 8px; }
 .side-section .row svg { width: 18px; height: 18px; }
+
+.task-nav { padding: 8px 10px; }
+.task-nav .row { width: 100%; text-align: left; font-size: 14px; }
+.task-nav .row svg { width: 18px; height: 18px; }
+.task-nav .count { margin-left: auto; color: var(--text-3); }
+.task-nav .side-section { margin: 14px 0; }
+.recent-task-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.unread-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--blue); }
+.task-group-head { padding: 16px 10px 6px; color: var(--text-2); }
+.task-group-head h2 { font-size: 13px; font-weight: 500; margin: 0; }
+.task-group-head .button { margin-left: auto; }
+.task-row.task-line { border: 0; min-height: 40px; border-radius: 10px; font-size: 15px; }
+.task-working { color: var(--green); font-size: 12px; }
+.priority-bars { display: inline-flex; color: var(--text-3); width: 16px; height: 16px; }
+.priority-bars svg { width: 16px; height: 16px; }
+.priority-bars.urgent { color: var(--danger); }
+.label-chip { border: 0; background: none; padding: 0; color: var(--text-2); gap: 6px; }
+.label-chip::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--chip-color); }
+.page-head h1 { font-size: 24px; font-weight: 600; }
+.page-head > .button.primary { margin-left: auto; }
+.task-filters { justify-content: flex-start; }
+.task-card { background: var(--bg-side); border: 0; border-radius: 10px; }
+.task-column { border: 0; background: transparent; }

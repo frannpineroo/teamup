@@ -19,6 +19,7 @@ import { emptyEntities, LABEL_COLORS, type Entities, type Id, type Label, type L
 import { viewerFor } from '../domain/visibility'
 import { mentionsUser } from '../lib/mentions'
 import { nid } from '../lib/names'
+import { loadRecentTasks, noteRecentTask } from '../lib/recentTasks'
 import { DEFAULT_QUERY, loadTaskQuery, saveTaskQuery, type TaskQuery } from '../lib/taskQuery'
 import {
   buildChannels,
@@ -46,6 +47,7 @@ import type {
   TaskStatus,
   Toast,
   UnreadIndex,
+  Unread,
   View,
   Workspace,
 } from '../types'
@@ -188,6 +190,8 @@ type Store = {
   channels: Channel[]
   openChannel: (id: string) => void
   /** Unread messages per conversation, per teammate (1:1) and in total. */
+  taskUnread: Record<string, Unread>
+  recentTaskIds: string[]
   unread: UnreadIndex
   currentUser: Member
   canViewAllChats: boolean
@@ -245,6 +249,8 @@ type Domain = Pick<
   | 'channels'
   | 'openChannel'
   | 'unread'
+  | 'taskUnread'
+  | 'recentTaskIds'
   | 'connection'
   | 'dispatch'
   | 'openView'
@@ -318,6 +324,7 @@ export function WorkspaceProvider({
   onLostRef.current = onLost
   const [workspaceRole, setWorkspaceRole] = useState<OrgRole>('guest')
   const [membershipVersion, setMembershipVersion] = useState(0)
+  const [recentTaskIds, setRecentTaskIds] = useState<string[]>(() => loadRecentTasks(wantedId ?? ''))
   const [entities, setEntities] = useState<Entities>(emptyEntities)
   /** Labels this device created whose op has not come back yet: ops apply only on the echo,
    * so without these a second use of a new name before then would create it again. A
@@ -658,6 +665,7 @@ export function WorkspaceProvider({
     () => buildWorkspaceRef.current(entities, presence, { tree: gitTree, files: gitFiles }),
     [entities, presence, gitTree, gitFiles],
   )
+  useEffect(() => { setRecentTaskIds(loadRecentTasks(workspace.id)) }, [workspace.id])
   // Drafts are not part of a chat: composers read them via `useChatDraft`, so a keystroke
   // never changes `DomainContext` (and never re-renders `useDomain()` callers).
   const chatsForDomain = useMemo(
@@ -675,6 +683,14 @@ export function WorkspaceProvider({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [entities.messages, entities.messageIdsByThread, entities.readsByThread, entities.participantsByThread, conversationIds, currentUserId],
   )
+  const taskUnread = useMemo(() => {
+    const taskThreads = workspace.tasks.map(task => taskThreadId(task.id)).filter(id => Boolean(entities.threads[id]))
+    const byThread = buildUnread(entities, taskThreads, currentUserId ?? '', mentionsUser).byThread
+    return Object.fromEntries(workspace.tasks.flatMap(task => {
+      const unread = byThread[taskThreadId(task.id)]
+      return unread ? [[task.id, unread]] : []
+    })) as Record<string, Unread>
+  }, [workspace.tasks, entities.threads, entities.messages, entities.messageIdsByThread, entities.readsByThread, entities.participantsByThread, currentUserId])
   const currentUser = useMemo(
     () => workspace.members.find((m) => m.id === currentUserId) ?? workspace.members[0],
     [workspace.members, currentUserId],
@@ -711,6 +727,8 @@ export function WorkspaceProvider({
   })
 
   const openTask = useStableCallback((id: string) => {
+    if (!index.tasksById.has(id)) return
+    setRecentTaskIds(noteRecentTask(workspace.id, id))
     setUi((prev) => ({ ...prev, view: 'tasks', taskId: id, filePath: null, focus: { type: 'task', id }, paletteOpen: false, prompt: null }))
   })
 
@@ -1109,6 +1127,8 @@ export function WorkspaceProvider({
       channels,
       openChannel,
       unread,
+      taskUnread,
+      recentTaskIds,
       connection,
       dispatch: stableDispatch,
       openView,
@@ -1146,6 +1166,8 @@ export function WorkspaceProvider({
     channels,
     openChannel,
     unread,
+    taskUnread,
+    recentTaskIds,
     connection,
     gitTreeState,
     reloadGitTree,

@@ -1,13 +1,13 @@
 import { clearedQuery, isFiltered, queryTasks } from '../lib/taskQuery'
 import { TaskBoard } from '../shared/components/TaskBoard'
 import { TaskFilters } from '../shared/components/TaskFilters'
-import { TaskRow } from '../shared/components/TaskRow'
+import { TaskGroups } from '../shared/components/TaskGroups'
 import { useDomain, useUi } from '../store/workspace'
 import { TaskDetail } from './TaskDetail'
 import { Button } from '../shared/components/Button'
 
 export function Tasks() {
-  const { workspace, index, currentUserId, openTask } = useDomain()
+  const { workspace, index, currentUserId } = useDomain()
   const { taskId, taskQuery, dispatch } = useUi()
 
   if (taskId) {
@@ -21,7 +21,7 @@ export function Tasks() {
     <div className="page">
       <div className="page-head">
         <h1>Tasks</h1>
-        <div className="tabs" role="tablist" aria-label="Task layout">
+        <div className="tabs segmented" role="tablist" aria-label="Task layout">
           {(['list', 'board'] as const).map((layout) => (
             <button
               key={layout}
@@ -35,6 +35,7 @@ export function Tasks() {
             </button>
           ))}
         </div>
+        <Button variant="primary" onClick={() => dispatch({ type: 'set-prompt', prompt: 'create-task' })}>New task</Button>
       </div>
       <TaskFilters />
       {workspace.tasks.length === 0 && (
@@ -54,7 +55,7 @@ export function Tasks() {
         </div>
       )}
       {taskQuery.layout === 'board' && workspace.tasks.length > 0 && <TaskBoard tasks={rows} status={taskQuery.status} />}
-      {taskQuery.layout === 'list' && rows.map((task) => <TaskRow key={task.id} task={task} onOpen={openTask} />)}
+      {taskQuery.layout === 'list' && <TaskGroups tasks={rows} />}
     </div>
   )
 }

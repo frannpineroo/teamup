@@ -43,7 +43,7 @@ export function TaskBoard({ tasks, status }: { tasks: Task[]; status: TaskStatus
               drop(c.id)
             }}
           >
-            <header className="task-column-head">
+            <header className="task-column-head section-head">
               <b>{c.label}</b>
               <span className="mute">{cards.length}</span>
               <Button
