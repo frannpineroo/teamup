@@ -79,8 +79,8 @@ Anotados al diseñar la fase 6b (`docs/superpowers/specs/2026-09-29-git-desde-te
 - [ ] **Pull requests desde teamup:** crear el PR de la rama actual en GitHub.
 - [ ] **Ramas y tareas:** usar `tasks.branch` para crear la rama de una tarea o mostrarla.
 - [ ] **Descartar cambios de un archivo** y deshacer el último commit.
-- [ ] **Rediseño visual de las vistas de git en Project:** selector de ramas, `↑N ↓N`,
-      Pull/Push, panel de cambios y banner de error funcionan pero se ven mal.
+- [x] **Rediseño visual de las vistas de git en Project:** hecho en la fase 12 (panel Git
+      estilo Orca, botón partido).
 - [ ] **Menores de la revisión final de la 6c:** `isAncestor` toma cualquier error de git
       como force push (y `countBetween` con error da "pushed 0 commits"); `scanPushes` lee el
       workspace activo dos veces (carrera con un cambio de workspace); la lectura corre para
@@ -216,6 +216,10 @@ Anotados al cerrar la fase 9 (`docs/superpowers/specs/2026-10-12-fase-9-der-desi
 - [ ] **Exportar a imagen y minimapa** del diagrama.
 - [ ] **Índices, vistas, enums y `UNIQUE`/`CHECK`:** el parser los ignora y el diagrama no los
       muestra.
+- [ ] **Revisión de código, más adelante (fase 12):** diff lado a lado, resolver hilos de
+      comentarios, sugerencias de código, revisores asignados o mínimo de aprobaciones,
+      detectar merges por squash o rebase, crear o sincronizar la PR en GitHub/GitLab.
+
 
 ## 4. Limpieza local (resuelta 2026-09-14)
 

@@ -38,7 +38,7 @@ este documento no las reemplaza, solo secuencia el trabajo sobre ellas.
 | 9 | Vista en vivo del modelo de datos | 📝 Planeada | ver "Fases planeadas" |
 | 10 | Configuración de la app (workspaces, invitaciones, grupos) | 📝 Planeada | ver "Fases planeadas" |
 | 11 | Contexto de tarea para el agente ("Trabajar en esto") | ✅ Hecha | `fase-11-contexto-agente`, ver `docs/superpowers/specs/2026-10-01-contexto-de-tarea-design.md` |
-| 12 | Revisión de código dentro de teamup | 📝 Planeada | ver "Fases planeadas" |
+| 12 | Revisión de código dentro de teamup | ✅ Hecha | `fase-12-revision`, ver `docs/superpowers/specs/2026-10-12-fase-12-revision-design.md` |
 | 13 | Notificaciones y bandeja | 📝 Planeada | ver "Fases planeadas" |
 | 14 | Búsqueda global | 📝 Planeada | ver "Fases planeadas" |
 
@@ -233,6 +233,13 @@ mensajes del hilo.
 Ver el diff de una PR o rama, comentar por línea y aprobar o pedir cambios, sobre
 `pull_requests` y las review decisions de `shared/entities.md`. Los comentarios quedan en el
 hilo de la tarea para que el agente los pueda leer.
+✅ Hecha. PRs propias de teamup ligadas a tareas (una abierta por tarea), con el diff contra la
+base calculado en el clone tras un fetch. Los comentarios por línea van al hilo de la tarea,
+que ahora se crea con el primer mensaje y se ve en la tarea. Approve y Request changes (con
+nota) quedan fijados al commit. La vista Reviews muestra *Needs your review*. El merge se
+detecta solo con merge commit o fast-forward; squash y rebase se marcan con Mark merged. Work
+on this suma un bloque Review al prompt. La fase trajo además el componente `Button` único y
+el panel Git estilo Orca.
 
 ### Fase 13 — Notificaciones y bandeja
 Notificaciones de macOS por mención, asignación o pedido de review, y una bandeja de "lo que
