@@ -26,19 +26,21 @@ describe('Tasks list (R2)', () => {
       taskLabels: [{ taskId: 't1', labelId: 'l1' }],
       taskAssignees: [{ taskId: 't2', actorId: 'user-1', actorKind: 'user' }],
     })
-    fireEvent.change(screen.getByLabelText('Sort'), { target: { value: 'priority' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Sort' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Priority' }))
     expect(rows()).toEqual(['#2 Docs', '#1 Login'])
     fireEvent.click(screen.getByRole('button', { name: 'Label' }))
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Backend' }))
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Backend' }))
     expect(rows()).toEqual(['#1 Login'])
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Backend' }))
-    fireEvent.change(screen.getByLabelText('Assignee'), { target: { value: 'me' } })
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Backend' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Assignee' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Me' }))
     expect(rows()).toEqual(['#2 Docs'])
   })
 
   it('a filter with no match offers Clear filters', async () => {
     await bootTasks({ tasks: [task('t1', { title: 'Login' })] })
-    fireEvent.change(screen.getByLabelText('Search tasks'), { target: { value: 'zzz' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search' }), { target: { value: 'zzz' } })
     expect(screen.getByText(/No tasks match these filters\./)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
     expect(rows()).toEqual(['#1 Login'])
@@ -51,7 +53,7 @@ describe('Tasks list (R2)', () => {
       taskLabels: [{ taskId: 't1', labelId: 'l1' }],
     })
     fireEvent.click(screen.getByRole('button', { name: 'Label' }))
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Backend' }))
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Backend' }))
     expect(rows()).toEqual(['#1 Login'])
     await act(async () => ctx.client.echo([serverOp('label.delete', 'l1', {}, 9, 'user-2')]))
     expect(rows().sort()).toEqual(['#1 Login', '#2 Docs'])

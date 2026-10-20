@@ -23,14 +23,15 @@ const column = (name: string) => screen.getByRole('region', { name })
 describe('Board (R2)', () => {
   beforeEach(() => localStorage.clear())
 
-  it('shows four columns with counts and the layout is remembered', async () => {
+  it('always shows four columns, without layout, group or status controls', async () => {
     await bootBoard()
-    expect(screen.getByRole('tab', { name: 'Board' }).getAttribute('aria-selected')).toBe('true')
-    expect(within(column('Backlog')).getByText('1')).toBeTruthy()
-    expect(within(column('In progress')).getByText('0')).toBeTruthy()
-    expect(within(column('Review')).getByRole('button', { name: '#2 Docs' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('tab', { name: 'List' }))
-    expect(JSON.parse(localStorage.getItem('teamup.taskQuery')!).layout).toBe('list')
+    for (const name of ['Backlog', 'In progress', 'Review', 'Completed']) expect(column(name)).toBeTruthy()
+    expect(screen.queryByRole('tablist', { name: 'Task layout' })).toBeNull()
+    expect(screen.queryByLabelText('Status')).toBeNull()
+    expect(screen.queryByText(/^Group:/)).toBeNull()
+    const card = screen.getByRole('button', { name: '#1 Login' }).closest('article')!
+    expect(card.classList.contains('task-card')).toBe(true)
+    expect(card.querySelector('.card-action svg')).toBeTruthy()
   })
 
   it('dropping a card on another column moves it; on its own column it does nothing', async () => {
@@ -64,10 +65,4 @@ describe('Board (R2)', () => {
     expect(ctx.store.newTaskStatus).toBe('review')
   })
 
-  it('the Status filter leaves only its column', async () => {
-    await bootBoard()
-    fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'review' } })
-    expect(screen.queryByRole('region', { name: 'Backlog' })).toBeNull()
-    expect(column('Review')).toBeTruthy()
-  })
 })

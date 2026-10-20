@@ -1,11 +1,10 @@
 import { memo, useState } from 'react'
 import { isOverdue, shortDate } from '../../lib/due'
-import { PRIORITIES } from '../../lib/priority'
 import { useDomain } from '../../store/workspace'
 import type { Task, TaskStatus } from '../../types'
 import { LabelChip } from './LabelChip'
 import { PriorityDot } from './PriorityPill'
-import { Avatar } from './ui'
+import { Avatar, icons } from './ui'
 import { Button } from './Button'
 
 const MOVE: { id: TaskStatus; label: string }[] = [
@@ -30,16 +29,9 @@ export const TaskCard = memo(function TaskCard({
   const labels = task.labelIds.map((id) => index.labelsById.get(id)).filter((l) => l !== undefined)
   const people = task.participantIds.map((id) => index.membersById.get(id)).filter((m) => m !== undefined)
   const done = task.checklist.filter((c) => c.done).length
-  const priority = PRIORITIES.find((p) => p.id === task.priority)!
   return (
     <article className="task-card">
       <div className="task-card-top">
-        {task.priority !== 'none' && (
-          <span className="pill">
-            <PriorityDot priority={task.priority} />
-            {priority.label}
-          </span>
-        )}
         <span style={{ position: 'relative', marginLeft: 'auto' }}>
           <Button
             type="button"
@@ -49,7 +41,8 @@ export const TaskCard = memo(function TaskCard({
             aria-label={`Actions for #${task.seq}`}
             aria-expanded={menu}
             onClick={() => setMenu(!menu)}
-            icon="•••"
+            icon={icons.more}
+            className="card-action"
           />
           {menu && (
             <div className="menu-pop" role="menu">
@@ -82,21 +75,22 @@ export const TaskCard = memo(function TaskCard({
         onDragEnd={onDragEnd}
         onClick={() => openTask(task.id)}
       >
-        {labels.length > 0 && (
-          <span className="label-list">
-            {labels.map((l) => (
-              <LabelChip key={l.id} label={l} />
-            ))}
-          </span>
-        )}
-        <b>{task.title}</b>
-        {task.description && <span className="task-card-desc">{task.description}</span>}
+        <span className="task-card-title">{task.title}</span>
         <span className="task-card-foot">
+          <span className="mute">#{task.seq}</span>
+          {labels.length > 0 && (
+            <span className="label-list">
+              {labels.map((l) => (
+                <LabelChip key={l.id} label={l} />
+              ))}
+            </span>
+          )}
           <span className="people">
             {people.map((m) => (
               <Avatar key={m.id} member={m} />
             ))}
           </span>
+          <PriorityDot priority={task.priority} />
           {task.dueDate && <span className={`due${isOverdue(task) ? ' overdue' : ''}`}>{shortDate(task.dueDate)}</span>}
           {task.checklist.length > 0 && <span className="mute">{`${done}/${task.checklist.length}`}</span>}
         </span>

@@ -4,38 +4,29 @@ import { priorityRank } from './priority'
 
 export type TaskSort = 'updated' | 'priority' | 'due' | 'number'
 export type TaskDue = 'any' | 'week'
-export type TaskGroup = 'status' | 'none'
 export type SavedFilter = 'all' | 'mine' | 'week'
-export type TaskLayout = 'list' | 'board'
 /** 'anyone', 'me', 'unassigned' or an actor id. */
 export type AssigneeFilter = string
 export type TaskQuery = {
   due: TaskDue
-  group: TaskGroup
-  layout: TaskLayout
   search: string
-  status: TaskStatus | 'all'
   labelIds: string[]
   assignee: AssigneeFilter
   sort: TaskSort
 }
 
-export const DEFAULT_QUERY: TaskQuery = { due: 'any', group: 'status', layout: 'list', search: '', status: 'all', labelIds: [], assignee: 'anyone', sort: 'updated' }
+export const DEFAULT_QUERY: TaskQuery = { due: 'any', search: '', labelIds: [], assignee: 'anyone', sort: 'updated' }
 
 const KEY = 'teamup.taskQuery'
-const STATUSES = ['all', 'backlog', 'in_progress', 'review', 'completed']
 const SORTS = ['updated', 'priority', 'due', 'number']
 
-/** The saved layout, filters and sort for this device; the search is never saved. */
+/** The saved filters and sort for this device; the search is never saved. */
 export function loadTaskQuery(): TaskQuery {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<TaskQuery>
     return {
-      layout: raw.layout === 'board' ? 'board' : 'list',
       due: raw.due === 'week' ? 'week' : 'any',
-      group: raw.group === 'none' ? 'none' : 'status',
       search: '',
-      status: STATUSES.includes(raw.status as string) ? (raw.status as TaskQuery['status']) : 'all',
       labelIds: Array.isArray(raw.labelIds) ? raw.labelIds.filter((x): x is string => typeof x === 'string') : [],
       assignee: typeof raw.assignee === 'string' && raw.assignee ? raw.assignee : 'anyone',
       sort: SORTS.includes(raw.sort as string) ? (raw.sort as TaskSort) : 'updated',
@@ -55,12 +46,12 @@ export function saveTaskQuery(q: TaskQuery): void {
 }
 
 export function isFiltered(q: TaskQuery): boolean {
-  return q.search.trim() !== '' || q.status !== 'all' || q.labelIds.length > 0 || q.assignee !== 'anyone' || q.due !== 'any'
+  return q.search.trim() !== '' || q.labelIds.length > 0 || q.assignee !== 'anyone' || q.due !== 'any'
 }
 
-/** Resets the filters and the search, keeping the layout and the sort. */
+/** Resets the filters and the search, keeping the sort. */
 export function clearedQuery(q: TaskQuery): TaskQuery {
-  return { ...DEFAULT_QUERY, layout: q.layout, sort: q.sort, group: q.group }
+  return { ...DEFAULT_QUERY, sort: q.sort }
 }
 
 const byUpdated = (a: Task, b: Task) => b.updatedAt.localeCompare(a.updatedAt)
@@ -92,7 +83,6 @@ export function queryTasks(
     .filter((t) => {
       if (q.due === 'week' && !dueThisWeek(t)) return false
       if (search && !`#${t.seq} ${t.title} ${t.description}`.toLowerCase().includes(search)) return false
-      if (q.status !== 'all' && t.status !== q.status) return false
       if (labels.length && !t.labelIds.some((id) => labels.includes(id))) return false
       if (assignee === 'me' && !t.participantIds.includes(ctx.me)) return false
       if (assignee === 'unassigned' && t.participantIds.length > 0) return false

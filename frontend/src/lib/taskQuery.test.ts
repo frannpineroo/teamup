@@ -47,7 +47,6 @@ describe('queryTasks', () => {
   })
 
   it('filters by status, labels and assignee', () => {
-    expect(ids(queryTasks(tasks, q({ status: 'in_progress' }), ctx))).toEqual(['t1'])
     expect(ids(queryTasks(tasks, q({ labelIds: ['l1', 'l2'] }), ctx))).toEqual(['t1', 't2'])
     expect(ids(queryTasks(tasks, q({ assignee: 'me' }), ctx))).toEqual(['t1'])
     expect(ids(queryTasks(tasks, q({ assignee: 'unassigned' }), ctx))).toEqual(['t2'])
@@ -64,7 +63,7 @@ describe('queryTasks', () => {
 
   it('knows when it is filtered', () => {
     expect(isFiltered(DEFAULT_QUERY)).toBe(false)
-    expect(isFiltered(q({ sort: 'priority', layout: 'board' }))).toBe(false)
+    expect(isFiltered(q({ sort: 'priority' }))).toBe(false)
     expect(isFiltered(q({ search: 'x' }))).toBe(true)
   })
 })
@@ -73,8 +72,8 @@ describe('task query preference', () => {
   beforeEach(() => localStorage.clear())
 
   it('round-trips everything but the search', () => {
-    saveTaskQuery({ ...DEFAULT_QUERY, layout: 'board', sort: 'due', search: 'x', labelIds: ['l1'] })
-    expect(loadTaskQuery()).toEqual({ ...DEFAULT_QUERY, layout: 'board', sort: 'due', labelIds: ['l1'] })
+    saveTaskQuery({ ...DEFAULT_QUERY, sort: 'due', search: 'x', labelIds: ['l1'] })
+    expect(loadTaskQuery()).toEqual({ ...DEFAULT_QUERY, sort: 'due', labelIds: ['l1'] })
   })
 
   it('falls back to the default on garbage', () => {
@@ -97,11 +96,11 @@ describe('saved filters and grouping', () => {
   it('groups in review, progress, backlog, completed order, omitting empty groups', () => {
     expect(groupByStatus([t('t1'), t('t2', { status: 'review' }), t('t3', { status: 'completed' })]).map(g => g.status)).toEqual(['review', 'backlog', 'completed'])
   })
-  it('loads and saves due and group, falling back for invalid saved values', () => {
-    localStorage.setItem('teamup.taskQuery', JSON.stringify({ due: 'invalid', group: 'invalid' }))
-    expect(loadTaskQuery()).toMatchObject({ due: 'any', group: 'status' })
-    saveTaskQuery({ ...DEFAULT_QUERY, due: 'week', group: 'none' })
-    expect(loadTaskQuery()).toMatchObject({ due: 'week', group: 'none' })
+  it('ignores legacy layout, group and status while loading the other saved keys', () => {
+    localStorage.setItem('teamup.taskQuery', JSON.stringify({ layout: 'list', group: 'none', status: 'review', due: 'week', assignee: 'me', sort: 'priority' }))
+    const query = loadTaskQuery()
+    expect(query).toEqual({ ...DEFAULT_QUERY, due: 'week', assignee: 'me', sort: 'priority' })
+    for (const key of ['layout', 'group', 'status']) expect(query).not.toHaveProperty(key)
   })
   it('filters this week and counts due as an active filter', () => {
     const date = new Date()

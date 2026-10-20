@@ -62,12 +62,12 @@ describe('shell (R1)', () => {
     expect(document.querySelector('aside.right-panel')).not.toBeNull()
   })
 
-  it('exposes the task status filter as a select (R2)', async () => {
+  it('shows the task search and designed filter buttons', async () => {
     await renderApp()
     fireEvent.click(rail().getByRole('button', { name: 'Tasks' }))
-    const status = screen.getByLabelText('Status') as HTMLSelectElement
-    expect([...status.options].map((o) => o.textContent)).toContain('Status: Backlog')
-    expect(status.value).toBe('all')
+    expect(screen.getByRole('textbox', { name: 'Search' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Sort' })).toBeTruthy()
+    expect(screen.queryByLabelText('Status')).toBeNull()
   })
 
   it('Overview has no sidebar; the other views do', async () => {

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useDomain } from '../../store/workspace'
 import type { Task, TaskStatus } from '../../types'
 import { TaskCard } from './TaskCard'
+import { icons } from './ui'
 import { Button } from './Button'
 
 const COLUMNS: { id: TaskStatus; label: string }[] = [
@@ -13,7 +14,7 @@ const COLUMNS: { id: TaskStatus; label: string }[] = [
 
 /** Tasks in one column per status. Dropping a card on another column changes its status;
  * the order inside a column is the query's sort. */
-export function TaskBoard({ tasks, status }: { tasks: Task[]; status: TaskStatus | 'all' }) {
+export function TaskBoard({ tasks }: { tasks: Task[] }) {
   const { index, dispatch } = useDomain()
   const [dragging, setDragging] = useState<string | null>(null)
   const [over, setOver] = useState<TaskStatus | null>(null)
@@ -25,7 +26,7 @@ export function TaskBoard({ tasks, status }: { tasks: Task[]; status: TaskStatus
   }
   return (
     <div className="task-board">
-      {COLUMNS.filter((c) => status === 'all' || c.id === status).map((c) => {
+      {COLUMNS.map((c) => {
         const cards = tasks.filter((t) => t.status === c.id)
         return (
           <section
@@ -44,7 +45,8 @@ export function TaskBoard({ tasks, status }: { tasks: Task[]; status: TaskStatus
             }}
           >
             <header className="task-column-head section-head">
-              <b>{c.label}</b>
+              <i className={`state-icon ${c.id}`} aria-hidden />
+              <span>{c.label}</span>
               <span className="mute">{cards.length}</span>
               <Button
                 type="button"
@@ -53,7 +55,7 @@ export function TaskBoard({ tasks, status }: { tasks: Task[]; status: TaskStatus
                 iconOnly
                 aria-label={`New task in ${c.label}`}
                 onClick={() => dispatch({ type: 'set-prompt', prompt: 'create-task', status: c.id })}
-                icon="+"
+                icon={icons.plus}
               />
             </header>
             {cards.map((t) => (
