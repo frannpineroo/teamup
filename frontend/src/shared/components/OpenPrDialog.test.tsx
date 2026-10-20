@@ -54,4 +54,10 @@ describe('OpenPrDialog', () => {
     await open((c) => c.git.compare.mockRejectedValueOnce(new ApiError('unknown_ref', 'the base branch is not on origin')))
     await screen.findByText('Base branch not on origin')
   })
+
+  it('refuses a branch with no commits ahead of the base', async () => {
+    await open((c) => c.git.compare.mockResolvedValueOnce({ mergeBase: 'a'.repeat(40), headSha: 'a'.repeat(40), files: [] }))
+    await screen.findByText('No commits ahead of main')
+    expect((screen.getByRole('button', { name: 'Open PR' }) as HTMLButtonElement).disabled).toBe(true)
+  })
 })

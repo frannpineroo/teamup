@@ -8,7 +8,8 @@ import { ConfirmDialog } from './settings/ConfirmDialog'
 import { VerdictChips } from './VerdictChips'
 
 /** Title, branches, state, task, reviewers and the actions the viewer may take. */
-export function PrHeader({ pr, task, commitSha }: { pr: PullRequest; task?: Task; commitSha: string }) {
+/** `held`: origin has commits the PR does not know yet, so a decision would be stale at once. */
+export function PrHeader({ pr, task, commitSha, held = false }: { pr: PullRequest; task?: Task; commitSha: string; held?: boolean }) {
   const { currentUserId, workspaceRole, dispatch, openTask, index } = useDomain()
   const [asking, setAsking] = useState<null | 'changes' | 'merged' | 'close'>(null)
   const canWrite = workspaceRole !== 'guest'
@@ -53,10 +54,10 @@ export function PrHeader({ pr, task, commitSha }: { pr: PullRequest; task?: Task
         <div className="pr-actions">
           {!isAuthor && pr.state === 'open' && (
             <>
-              <Button variant="primary" size="sm" onClick={() => dispatch({ type: 'decide-review', prId: pr.id, decision: 'accepted', commitSha })}>
+              <Button variant="primary" size="sm" disabled={held} onClick={() => dispatch({ type: 'decide-review', prId: pr.id, decision: 'accepted', commitSha })}>
                 Approve
               </Button>
-              <Button size="sm" onClick={() => setAsking('changes')}>
+              <Button size="sm" disabled={held} onClick={() => setAsking('changes')}>
                 Request changes
               </Button>
             </>

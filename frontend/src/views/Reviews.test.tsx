@@ -102,4 +102,11 @@ describe('Reviews', () => {
     await openReviews({ prep: (c) => c.git.compare.mockResolvedValue({ mergeBase: 'b'.repeat(40), headSha: 'd'.repeat(40), files: [] }) })
     expect(await screen.findByText('New commits on origin')).toBeTruthy()
   })
+
+  it('holds decisions while origin has commits the PR does not know yet', async () => {
+    await openReviews({ prep: (c) => c.git.compare.mockResolvedValue({ mergeBase: 'b'.repeat(40), headSha: 'd'.repeat(40), files: [] }) })
+    await screen.findByText('New commits on origin')
+    expect((screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Request changes' }) as HTMLButtonElement).disabled).toBe(true)
+  })
 })

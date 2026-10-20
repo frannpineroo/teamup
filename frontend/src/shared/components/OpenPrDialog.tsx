@@ -27,7 +27,9 @@ export function OpenPrDialog({ task, onClose }: { task: Task; onClose(): void })
       setPhase({ status: 'loading' })
       try {
         const cmp = await client.git.compare(b, branch)
-        setPhase({ status: 'ready', headSha: cmp.headSha })
+        // A head already in the base would be detected as merged at once.
+        if (cmp.headSha === cmp.mergeBase) setPhase({ status: 'error', message: `No commits ahead of ${b}` })
+        else setPhase({ status: 'ready', headSha: cmp.headSha })
       } catch (err) {
         const code = errorCode(err)
         if (code === 'branch_not_pushed') setPhase({ status: 'not-pushed' })

@@ -219,6 +219,18 @@ Anotados al cerrar la fase 9 (`docs/superpowers/specs/2026-10-12-fase-9-der-desi
 - [ ] **Revisión de código, más adelante (fase 12):** diff lado a lado, resolver hilos de
       comentarios, sugerencias de código, revisores asignados o mínimo de aprobaciones,
       detectar merges por squash o rebase, crear o sincronizar la PR en GitHub/GitLab.
+- [ ] **Lotes no atómicos en el outbox del desktop (revisión final de la fase 12):** si el
+      server rechaza un lote, `syncsvc` reintenta op por op y descarta solo las rechazadas;
+      los efectos cruzados que el spec manda "en el mismo lote" pueden quedar a medias (el
+      mensaje "Approved" sin la decisión, la tarea Completed con la PR cerrada). Aislar por
+      grupo de `Mutate` en vez de por op.
+- [ ] **Menores de la revisión final de la 12:** la detección de merge corre también para
+      guests (403 y resync en cada sync) y el Open PR del panel Git no mira el rol; quien
+      pierde la carrera de Open PR cae en "Pick a pull request."; `pr.create` de un actor no
+      usuario da `forbidden` y `api.md` dice `invalid`; falta test de storetest de PR abierta
+      única (memstore acepta una segunda); `PrComment` no muestra la hora; Mark merged manual
+      y el `thread.create` del hilo de tarea usan ids de op al azar (no idempotentes); falta
+      test de `IsMerged` con merge commit real; `Compare` sin merge base da un error genérico.
 
 
 ## 4. Limpieza local (resuelta 2026-09-14)

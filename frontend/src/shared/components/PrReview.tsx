@@ -52,7 +52,7 @@ export function PrReview({ pr }: { pr: PullRequest }) {
 
   return (
     <div className="page pr-review">
-      <PrHeader pr={pr} task={task} commitSha={commitSha} />
+      <PrHeader pr={pr} task={task} commitSha={commitSha} held={load.status === 'ready' && load.cmp.headSha !== pr.headSha} />
       {!linked && <LinkRepo missing={missing} />}
       {linked && load.status === 'loading' && <p className="mute">Loading…</p>}
       {linked && load.status === 'error' && (
