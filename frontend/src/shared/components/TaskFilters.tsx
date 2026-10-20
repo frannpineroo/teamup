@@ -70,7 +70,7 @@ export function TaskFilters() {
           </option>
         ))}
       </select>
-      <button className="pill-chip" onClick={() => set({ group: q.group === 'status' ? 'none' : 'status' })}>Group: {q.group === 'status' ? 'Status' : 'None'}</button>
+      <Button className="pill-chip" onClick={() => set({ group: q.group === 'status' ? 'none' : 'status' })}>Group: {q.group === 'status' ? 'Status' : 'None'}</Button>
     </div>
   )
 }
