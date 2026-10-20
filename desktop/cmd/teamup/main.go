@@ -145,7 +145,10 @@ func run() error {
 		Title:  "teamup",
 		Width:  1280,
 		Height: 800,
-		URL:    "/",
+		// Rail, both panes at their minimum and 420px of content: 936px.
+		MinWidth:  960,
+		MinHeight: 600,
+		URL:       "/",
 		Mac: application.MacWindow{
 			TitleBar:                application.MacTitleBarHiddenInset,
 			InvisibleTitleBarHeight: 52,

@@ -4,6 +4,8 @@ import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { useEffect, useRef } from 'react'
 import { client } from '../../client'
+import { terminalTheme } from '../../lib/terminalTheme'
+import { onThemeChange } from '../../lib/theme'
 import { terminal, type TerminalTab } from '../../store/terminal'
 
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
@@ -24,7 +26,7 @@ export function TerminalView({ tab, visible }: { tab: TerminalTab; visible: bool
       fontSize: 13,
       cursorBlink: true,
       allowProposedApi: false,
-      theme: { background: css('--bg'), foreground: css('--text'), cursor: css('--accent'), selectionBackground: css('--accent-2') },
+      theme: terminalTheme(),
     })
     const fit = new FitAddon()
     term.loadAddon(fit)
@@ -44,8 +46,12 @@ export function TerminalView({ tab, visible }: { tab: TerminalTab; visible: bool
       if (el.offsetParent !== null) fit.fit()
     })
     observer.observe(el)
+    const offTheme = onThemeChange(() => {
+      term.options.theme = terminalTheme()
+    })
 
     return () => {
+      offTheme()
       observer.disconnect()
       input.dispose()
       resize.dispose()

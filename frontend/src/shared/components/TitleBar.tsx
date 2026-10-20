@@ -1,12 +1,14 @@
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { Button } from './Button'
 import { icons } from './ui'
 
-export function TitleBar({ sidebarOpen, onToggleSidebar, panelOpen, onTogglePanel }: {
+export function TitleBar({ sidebarOpen, onToggleSidebar, panelOpen, onTogglePanel, trailing }: {
   sidebarOpen?: boolean
   onToggleSidebar?(): void
   panelOpen?: boolean
   onTogglePanel?(): void
+  /** Placed at the right end, outside the drag region. */
+  trailing?: ReactNode
 } = {}) {
   const noDrag = { '--wails-draggable': 'no-drag' } as CSSProperties
   return (
@@ -39,6 +41,7 @@ export function TitleBar({ sidebarOpen, onToggleSidebar, panelOpen, onTogglePane
           style={noDrag}
         />
       )}
+      {trailing && <div style={noDrag}>{trailing}</div>}
     </header>
   )
 }

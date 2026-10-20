@@ -1,7 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSession } from '../../store/session'
 
-export function ProfileMenu({ onSettings, selected }: { onSettings(): void; selected: boolean }) {
+export function ProfileMenu({
+  onSettings,
+  selected,
+  settingsLabel = 'Settings',
+  placement = 'up',
+}: {
+  onSettings(): void
+  selected: boolean
+  settingsLabel?: string
+  /** 'up' from the bottom of the rail, 'down' from the title bar. */
+  placement?: 'up' | 'down'
+}) {
   const { session, signOut } = useSession()
   const [open, setOpen] = useState(false)
   const [error, setError] = useState('')
@@ -46,7 +57,7 @@ export function ProfileMenu({ onSettings, selected }: { onSettings(): void; sele
         {initials}
       </button>
       {open && (
-        <div className="profile-popup" role="menu" aria-label="Account">
+        <div className={placement === 'down' ? 'profile-popup down' : 'profile-popup'} role="menu" aria-label="Account">
           <span className="profile-name">{session.user.name}</span>
           <span className="mute">{session.user.email}</span>
           <button
@@ -54,7 +65,7 @@ export function ProfileMenu({ onSettings, selected }: { onSettings(): void; sele
             className="menu-item"
             onClick={() => { setOpen(false); onSettings() }}
           >
-            Settings
+            {settingsLabel}
           </button>
           <button role="menuitem" className="menu-item" onClick={leave}>
             Sign out

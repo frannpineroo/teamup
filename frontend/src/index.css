@@ -3482,6 +3482,13 @@ button:focus-visible {
   margin: 6px;
 }
 
+.profile-popup.down {
+  top: 40px;
+  bottom: auto;
+  left: auto;
+  right: 0;
+}
+
 .profile-popup {
   position: absolute;
   z-index: 100;
@@ -3511,13 +3518,6 @@ button:focus-visible {
   height: 5px;
   border-radius: 50%;
   background: var(--blue);
-}
-
-.home-profile {
-  position: absolute;
-  bottom: 10px;
-  left: 8px;
-  z-index: 10;
 }
 
 .home-settings {

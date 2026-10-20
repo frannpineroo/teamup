@@ -101,9 +101,9 @@ export default function App() {
   return (
     <div className="app">
       <TitleBar sidebarOpen={sidebarOpen} onToggleSidebar={toggleSidebar} panelOpen={panelOpen} onTogglePanel={togglePanel} />
-      <div style={{ gridTemplateColumns: columns }} className={['body', showSidebar ? '' : 'no-sidebar', panelOpen ? '' : 'no-panel'].filter(Boolean).join(' ')}>
+      <div style={{ gridTemplateColumns: columns }} className={['body', fitted.sidebar !== null ? '' : 'no-sidebar', fitted.panel !== null ? '' : 'no-panel'].filter(Boolean).join(' ')}>
         <MemoRail onToggleSidebar={toggleSidebar} />
-        {showSidebar && (
+        {fitted.sidebar !== null && (
           <div className="pane sidebar-pane">
             <MemoSidebar />
             <ResizeHandle
@@ -133,7 +133,7 @@ export default function App() {
             </>
           )}
         </main>
-        {panelOpen && (
+        {fitted.panel !== null && (
           <div className="pane panel-pane">
             <ResizeHandle
               pane="panel"

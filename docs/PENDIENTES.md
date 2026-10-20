@@ -219,6 +219,19 @@ Anotados al cerrar la fase 9 (`docs/superpowers/specs/2026-10-12-fase-9-der-desi
 - [ ] **Revisión de código, más adelante (fase 12):** diff lado a lado, resolver hilos de
       comentarios, sugerencias de código, revisores asignados o mínimo de aprobaciones,
       detectar merges por squash o rebase, crear o sincronizar la PR en GitHub/GitLab.
+- [ ] **Menores de la revisión final del R5:** en el handle del panel derecho ←/→ van al revés
+      y el handle no tiene foco visible; `MenuButton` pierde el foco con Tab y su etiqueta no
+      dice cuántas etiquetas hay elegidas; el menú de perfil no se recorre con flechas ni se
+      cierra con Tab, y su error de Sign out se dibuja dentro del riel; "All tasks" no limpia
+      el filtro de etiqueta ni la búsqueda; el hilo de la tarea se marca leído con la ventana
+      sin foco (Chat sí lo mira); código muerto (`ConnectedList`, `groupByStatus`, íconos
+      `bell`/`filter`/`tag`/`board`, reglas de grilla `--sidebar-w`/`--panel-w` pisadas por el
+      estilo en línea); `html` y `body` repiten declaraciones, un anillo de foco con color
+      fijo y `--overlay` sin valor claro; falta el test de una consulta guardada con
+      `layout`/`group`/`status`; el Desk vacío sin soporte de terminal promete "Open a
+      terminal"; la fila de "Pick up a task" es una parada de Tab vacía; Overview con rama
+      vacía termina en " · "; "Toggle sidebar" en Overview no hace nada visible; Recent se
+      vacía si `localStorage` falla y no suma tareas creadas.
 - [ ] **Login con email y con GitHub** (pedido al diseñar el R5): además del login actual.
 - [ ] **Atajos de teclado** (pedido al diseñar el R5): ⌘K abre el menú de opciones, ⌘D divide
       la pantalla en varias terminales, ⌘E esconde el sidebar.

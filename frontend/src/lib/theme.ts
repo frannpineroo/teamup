@@ -33,3 +33,10 @@ export function applyTheme(pref: ThemePref): () => void {
   unsubscribe = cleanup
   return cleanup
 }
+
+/** Calls back whenever the applied theme changes (a pick in Settings or macOS switching). */
+export function onThemeChange(cb: () => void): () => void {
+  const observer = new MutationObserver(cb)
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+  return () => observer.disconnect()
+}

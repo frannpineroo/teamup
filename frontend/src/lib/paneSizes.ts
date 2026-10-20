@@ -23,9 +23,11 @@ export function savePaneWidth(pane: Pane, px: number): void {
   }
 }
 
-/** Keep 420px for content, shrinking the right panel before the sidebar. */
-export function fitPanes(window: number, rail: number, sidebar: number | null, panel: number | null) {
+/** Keep 420px for content: shrink the right panel, then the sidebar; when even their
+ * minimums do not fit, drop the panel, then the sidebar, instead of cutting them off. */
+export function fitPanes(window: number, rail: number, sidebar: number | null, panel: number | null): { sidebar: number | null; panel: number | null } {
   const clamp = (pane: Pane, value: number | null) => value === null ? null : Math.max(PANE_LIMITS[pane].min, Math.min(PANE_LIMITS[pane].max, value))
+  const wanted = { sidebar }
   sidebar = clamp('sidebar', sidebar)
   panel = clamp('panel', panel)
   let excess = Math.max(0, rail + (sidebar ?? 0) + (panel ?? 0) + 420 - window)
@@ -34,6 +36,12 @@ export function fitPanes(window: number, rail: number, sidebar: number | null, p
     panel -= shrink
     excess -= shrink
   }
-  if (sidebar !== null) sidebar -= Math.min(excess, sidebar - PANE_LIMITS.sidebar.min)
+  if (sidebar !== null) {
+    const shrink = Math.min(excess, sidebar - PANE_LIMITS.sidebar.min)
+    sidebar -= shrink
+    excess -= shrink
+  }
+  if (excess > 0 && panel !== null) return fitPanes(window, rail, wanted.sidebar, null)
+  if (excess > 0 && sidebar !== null) return { sidebar: null, panel: null }
   return { sidebar, panel }
 }

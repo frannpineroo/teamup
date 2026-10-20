@@ -25,12 +25,27 @@ export function Home() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+  // Settings on Home has no sidebar to leave from: Escape goes back to Start.
+  useEffect(() => {
+    if (!settings) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSettings(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [settings])
   return (
     <div className="home">
-      <TitleBar />
-      <div className="home-profile">
-        <ProfileMenu selected={settings} onSettings={() => setSettings(value => !value)} />
-      </div>
+      <TitleBar
+        trailing={
+          <ProfileMenu
+            placement="down"
+            selected={settings}
+            settingsLabel={settings ? 'Close settings' : 'Settings'}
+            onSettings={() => setSettings((value) => !value)}
+          />
+        }
+      />
       {settings && (
         <div className="home-settings">
           <nav className="settings-nav" aria-label="Settings sections">

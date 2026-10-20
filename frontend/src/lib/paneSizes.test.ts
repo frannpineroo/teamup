@@ -18,3 +18,10 @@ it('preserves the center by shrinking panel first, then sidebar', () => {
   expect(fitPanes(1024, 56, null, null)).toEqual({ sidebar: null, panel: null })
   expect(fitPanes(1024, 56, 400, null)).toEqual({ sidebar: 400, panel: null })
 })
+
+it('hides the panel, then the sidebar, when even their minimums leave less than 420px for content', () => {
+  // 56 + 200 + 260 + 420 = 936: below that the panel goes away instead of being cut off.
+  expect(fitPanes(900, 56, 248, 320)).toEqual({ sidebar: 248, panel: null })
+  expect(fitPanes(700, 56, 248, 320)).toEqual({ sidebar: 224, panel: null })
+  expect(fitPanes(600, 56, 248, 320)).toEqual({ sidebar: null, panel: null })
+})

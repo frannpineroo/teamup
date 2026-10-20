@@ -245,4 +245,27 @@ describe('Home', () => {
     expect(screen.getByRole('tab', { name: 'Start' }).getAttribute('aria-selected')).toBe('false')
     expect(screen.queryByText('New project…')).toBeNull()
   })
+
+  it('keeps the account button in the title bar, not over the content', async () => {
+    await renderHome()
+    const bar = screen.getByRole('banner', { name: 'Title bar' })
+    expect(within(bar).getByRole('button', { name: 'Account' })).toBeTruthy()
+  })
+
+  it('Settings closes with Escape or from the same menu, back to Start', async () => {
+    await renderHome()
+    const open = () => {
+      fireEvent.click(within(screen.getByRole('banner', { name: 'Title bar' })).getByRole('button', { name: 'Account' }))
+      return screen.getByRole('menu', { name: 'Account' })
+    }
+    fireEvent.click(within(open()).getByRole('menuitem', { name: 'Settings' }))
+    expect(screen.getByRole('navigation', { name: 'Settings sections' })).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('navigation', { name: 'Settings sections' })).toBeNull()
+    expect(screen.getByText('New project…')).toBeTruthy()
+
+    fireEvent.click(within(open()).getByRole('menuitem', { name: 'Settings' }))
+    fireEvent.click(within(open()).getByRole('menuitem', { name: 'Close settings' }))
+    expect(screen.queryByRole('navigation', { name: 'Settings sections' })).toBeNull()
+  })
 })
