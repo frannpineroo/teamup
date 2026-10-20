@@ -351,7 +351,7 @@ describe('WorkspaceProvider', () => {
     // correct probe shape.
     function CountedSidebar() {
       sidebarRenders += 1
-      return Sidebar({ onCollapse() {} })
+      return Sidebar()
     }
     function CountedOverview() {
       overviewRenders += 1

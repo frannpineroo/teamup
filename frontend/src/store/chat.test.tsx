@@ -144,7 +144,7 @@ describe('chat between teammates, inside Team', () => {
   it('the sidebar has no Chat view', async () => {
     await bootWorkspace({ users: people }, async () => {
       const { Sidebar } = await import('../shared/components/Sidebar')
-      return <Sidebar onCollapse={() => {}} />
+      return <Sidebar />
     })
     expect(screen.queryByRole('button', { name: 'Ask agent' })).toBeNull()
     expect(screen.queryByText('New Chat')).toBeNull()

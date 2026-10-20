@@ -1,4 +1,6 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { fitPanes, loadPaneWidth, savePaneWidth } from './lib/paneSizes'
+import { ResizeHandle } from './shared/components/ResizeHandle'
 import { loadPanelOpen, savePanelOpen } from './lib/panelPref'
 import { loadSidebarOpen, saveSidebarOpen } from './lib/sidebarPref'
 import { ConnectionNotice } from './shared/components/ConnectionNotice'
@@ -40,6 +42,14 @@ export default function App() {
   const { filePath } = useUi()
   const [panelOpen, setPanelOpen] = useState(loadPanelOpen)
   const [sidebarOpen, setSidebarOpen] = useState(loadSidebarOpen)
+  const [sidebarWidth, setSidebarWidth] = useState(() => loadPaneWidth('sidebar'))
+  const [panelWidth, setPanelWidth] = useState(() => loadPaneWidth('panel'))
+  const [windowWidth, setWindowWidth] = useState(window.innerWidth)
+  useEffect(() => {
+    const resize = () => setWindowWidth(window.innerWidth)
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [])
   const sidebarRef = useRef(sidebarOpen)
   sidebarRef.current = sidebarOpen
   const panelRef = useRef(panelOpen)
@@ -48,7 +58,6 @@ export default function App() {
     setSidebarOpen(open)
     saveSidebarOpen(open)
   }, [])
-  const collapseSidebar = useCallback(() => setSidebar(false), [setSidebar])
   const toggleSidebar = useCallback(() => setSidebar(!sidebarRef.current), [setSidebar])
   const togglePanel = useCallback(() => {
     setPanelOpen(!panelRef.current)
@@ -81,12 +90,34 @@ export default function App() {
   // Overview spans the whole width; every other view lists its items in the sidebar.
   const showSidebar = sidebarOpen && view !== 'overview'
 
+  const fitted = fitPanes(windowWidth, 56, showSidebar ? sidebarWidth : null, panelOpen ? panelWidth : null)
+  const columns = [
+    '56px',
+    fitted.sidebar === null ? '' : `${fitted.sidebar}px`,
+    'minmax(420px, 1fr)',
+    fitted.panel === null ? '' : `${fitted.panel}px`,
+  ].filter(Boolean).join(' ')
+
   return (
     <div className="app">
       <TitleBar sidebarOpen={sidebarOpen} onToggleSidebar={toggleSidebar} panelOpen={panelOpen} onTogglePanel={togglePanel} />
-      <div className={['body', showSidebar ? '' : 'no-sidebar', panelOpen ? '' : 'no-panel'].filter(Boolean).join(' ')}>
+      <div style={{ gridTemplateColumns: columns }} className={['body', showSidebar ? '' : 'no-sidebar', panelOpen ? '' : 'no-panel'].filter(Boolean).join(' ')}>
         <MemoRail onToggleSidebar={toggleSidebar} />
-        {showSidebar && <MemoSidebar onCollapse={collapseSidebar} />}
+        {showSidebar && (
+          <div className="pane sidebar-pane">
+            <MemoSidebar />
+            <ResizeHandle
+              pane="sidebar"
+              side="right"
+              label="Resize sidebar"
+              width={fitted.sidebar!}
+              onWidth={(px) => {
+                setSidebarWidth(px)
+                savePaneWidth('sidebar', px)
+              }}
+            />
+          </div>
+        )}
         <main className="main" data-scroll-root>
           <MemoDesk empty="project" visible={view === 'terminal' && !filePath} />
           {filePath ? (
@@ -102,7 +133,21 @@ export default function App() {
             </>
           )}
         </main>
-        {panelOpen && <MemoRightPanel />}
+        {panelOpen && (
+          <div className="pane panel-pane">
+            <ResizeHandle
+              pane="panel"
+              side="left"
+              label="Resize panel"
+              width={fitted.panel!}
+              onWidth={(px) => {
+                setPanelWidth(px)
+                savePaneWidth('panel', px)
+              }}
+            />
+            <MemoRightPanel />
+          </div>
+        )}
       </div>
       <ConnectionNotice />
       <MemoNotifications />

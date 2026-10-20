@@ -9,7 +9,7 @@ async function bootSidebar(overrides: Parameters<typeof bootWorkspace>[0] = {}) 
   const onCollapse = vi.fn()
   const booted = await bootWorkspace(overrides, async () => {
     const { Sidebar } = await import('./Sidebar')
-    return <Sidebar onCollapse={onCollapse} />
+    return <Sidebar />
   })
   const { terminal } = await import('../../store/terminal')
   return {
@@ -47,10 +47,9 @@ describe('Sidebar (R1)', () => {
     expect(screen.queryByRole('region', { name: 'Recent branches' })).toBeNull()
   })
 
-  it('collapses the whole sidebar', async () => {
-    const { onCollapse } = await bootSidebar()
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }))
-    expect(onCollapse).toHaveBeenCalled()
+  it('leaves collapsing to the titlebar', async () => {
+    await bootSidebar()
+    expect(screen.queryByRole('button', { name: 'Collapse sidebar' })).toBeNull()
   })
 })
 

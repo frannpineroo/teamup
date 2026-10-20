@@ -99,7 +99,7 @@ describe('shell (R1)', () => {
 
   it('collapses the sidebar and remembers it', async () => {
     await renderApp()
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle sidebar' }))
     expect(document.querySelector('.sidebar')).toBeNull()
     document.body.innerHTML = ''
     await renderApp()
@@ -150,7 +150,7 @@ describe('terminal isolation (6a)', () => {
       return {
         Sidebar: () => {
           sidebarRenders += 1
-          return real.Sidebar({ onCollapse() {} })
+          return real.Sidebar()
         },
       }
     })
@@ -241,4 +241,14 @@ describe('Desk (R1)', () => {
     expect(screen.getByTestId('terminal-term-1')).toBe(node)
     expect((node as HTMLElement).hidden).toBe(false)
   })
+})
+
+
+it('has one titlebar toggle per pane and no duplicate in the sidebar', async () => {
+  localStorage.setItem('teamup.pane.sidebar', '300')
+  await renderApp()
+  expect(screen.queryByRole('button', { name: 'Collapse sidebar' })).toBeNull()
+  expect(screen.getAllByRole('button', { name: 'Toggle sidebar' })).toHaveLength(1)
+  expect(screen.getAllByRole('button', { name: 'Toggle panel' })).toHaveLength(1)
+  expect((document.querySelector('.body') as HTMLElement).style.gridTemplateColumns).toContain('300px')
 })

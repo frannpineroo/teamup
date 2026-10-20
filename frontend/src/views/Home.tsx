@@ -27,7 +27,7 @@ export function Home() {
   }, [])
   return (
     <div className="home">
-      <TitleBar sidebarOpen={settings} onToggleSidebar={() => setSettings(!settings)} />
+      <TitleBar />
       <div className="home-profile"><ProfileMenu selected={settings} onSettings={() => setSettings(true)} /></div>
       {settings && <div className="home-settings">
         <nav className="settings-nav" aria-label="Settings sections">

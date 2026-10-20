@@ -18,7 +18,7 @@ export async function page(view: Exclude<View, 'terminal' | 'overview'>, render:
   }
   return (
     <OnView>
-      <Sidebar onCollapse={() => {}} />
+      <Sidebar />
       <div data-scroll-root>{content}</div>
     </OnView>
   )
