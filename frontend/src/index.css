@@ -2471,3 +2471,66 @@ button:focus-visible {
 .task-filters { justify-content: flex-start; }
 .task-card { background: var(--bg-side); border: 0; border-radius: 10px; }
 .task-column { border: 0; background: transparent; }
+
+/* Remaining views share the shell's typography and quiet surfaces. */
+.page { padding: 24px 36px; }
+.page-head h1, .settings h1, .pr-title h1, .file-head h1, .schema-bar h1 { font-size: 24px; font-weight: 600; letter-spacing: -.015em; }
+.page-head { margin-bottom: 18px; }
+.overview-section { margin: 26px 0; }
+.overview-section > .section-head { font-size: 13px; font-weight: 500; padding: 0 10px; }
+.block { border-color: var(--line); border-radius: 10px; }
+.block > h2 { font-size: 13px; font-weight: 500; color: var(--text-3); }
+.side-row, .side-row-main { border-radius: 10px; min-height: 40px; }
+.side-row-main { font-size: 14px; }
+.team-head { padding: 22px 28px; background: var(--bg); border-color: var(--line); }
+.team-head > b { font-size: 24px; font-weight: 600; letter-spacing: -.015em; }
+.team-center, .session, .direct-chat { background: var(--bg); }
+.direct-thread { padding: 12px 24px; }
+.chat-msg { border: 0; }
+.chat-msg .av { border-radius: 50%; }
+.composer, .thread-composer, .pr-comment-form { margin: 12px 20px 20px; padding: 12px; border: 1px solid var(--line-2); border-radius: 16px; background: var(--bg-side); box-shadow: 0 4px 16px #0001; }
+.composer textarea, .thread-composer textarea, .pr-comment-form textarea { border: 0; outline: none; background: transparent; resize: vertical; }
+.thread-composer { display: flex; flex-direction: column; gap: 8px; }
+.thread-composer .button { align-self: flex-end; }
+.chat-foot { border: 0; }
+.pr-head { padding-bottom: 18px; border-color: var(--line); }
+.pr-title { gap: 10px; }
+.pr-files > button { min-height: 40px; border-radius: 10px; }
+.pr-file { border-radius: 10px; overflow: hidden; border-color: var(--line); }
+.pr-file-head { background: var(--bg-side); }
+.pr-diff, .pr-diff code, .code, .diff-line, .file-path, .pr-file-head, .pr-ln, .pr-where, .anchor-link { font-family: var(--mono); }
+.verdict { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--text-2); }
+.verdict::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); }
+.verdict.accepted::before { background: var(--green); }
+.verdict.rejected::before { background: var(--danger); }
+.verdict.stale::before { background: var(--text-3); }
+.pr-card { background: var(--bg-side); border-radius: 10px; border-color: var(--line); }
+.schema-bar { background: var(--bg); border-color: var(--line); padding: 20px 24px; }
+.schema-table rect { stroke: var(--line-2); }
+.schema-table text { font-family: var(--font); }
+.schema-list button { min-height: 40px; border-radius: 10px; }
+.settings-body { max-width: 760px; padding: 28px 36px; }
+.settings-block { border-color: var(--line); border-radius: 10px; }
+.admin-form input, .admin-form textarea, .admin-form select { border-radius: 8px; background: var(--bg-side); }
+.settings-nav > h2 { color: var(--text-3); font-size: 13px; font-weight: 500; }
+.settings-nav > button:hover { background: var(--hover); }
+.settings-nav > button[aria-current="page"] { background: var(--sel); }
+.start { background: var(--bg); }
+.start-heading { font-size: 24px; font-weight: 600; }
+.start-recent > h2 { font-size: 13px; color: var(--text-3); font-weight: 500; }
+.start-action, .start-project { min-height: 40px; border-radius: 10px; font-size: 15px; }
+.start-action:hover, .start-project:hover { background: var(--hover); }
+.start-action.primary { display: inline-flex; min-height: 32px; padding: 0 16px; font-size: 14px; }
+.start-action.primary:hover { background: #d8d8d8; }
+.boot-screen h1 { font-size: 24px; font-weight: 600; }
+.boot-logo { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 14px; background: var(--sel); color: var(--text); font-size: 32px; font-weight: 600; }
+.tabs-bar { background: var(--bg-side); border-color: var(--line); padding: 6px 10px; gap: 6px; }
+.tabs-item { border-radius: 8px; border: 0; color: var(--text-2); }
+.tabs-item.on { background: var(--sel); color: var(--text); }
+.tabs-item > button[role='tab'] { border-radius: 8px; }
+.tabs-item:hover { background: var(--hover); }
+.av { border-radius: 50%; }
+.status { color: var(--text-3); }
+.status[data-status="in_progress"] { color: var(--amber); }
+.status[data-status="review"] { color: var(--blue); }
+.status[data-status="completed"] { color: var(--green); }

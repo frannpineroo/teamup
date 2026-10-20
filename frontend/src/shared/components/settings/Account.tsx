@@ -27,7 +27,7 @@ export function Account() {
     <>
       <h1>Account</h1>
       <div className="settings-block">
-        <h2>{session.user.name}</h2>
+        <h2 className="section-head">{session.user.name}</h2>
         <p className="mute">{session.user.email}</p>
       </div>
       <div className="settings-block">

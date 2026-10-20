@@ -11,7 +11,7 @@ export function Overview() {
   const online = workspace.members.filter((m) => isOnline(m.state)).length
   const section = (title: string, rows: Task[], empty: string) => (
     <section className="overview-section">
-      <h2>{title}</h2>
+      <h2 className="section-head">{title}</h2>
       {rows.length === 0 && <div className="empty">{empty}</div>}
       {rows.map((t) => (
         <TaskRow key={t.id} task={t} onOpen={openTask} />

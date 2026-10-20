@@ -28,14 +28,14 @@ export function DangerZone({ workspaceId, name }: { workspaceId: string; name: s
 
   return (
     <div className="settings-block danger-zone">
-      <h2>Danger zone</h2>
+      <h2 className="section-head">Danger zone</h2>
       <Button variant="danger" type="button" onClick={() => setOpen(true)}>
         Delete project…
       </Button>
       {open && (
         <Dialog label="Delete project" onClose={() => setOpen(false)}>
           <div className="modal-body admin-form">
-            <h2>Delete {name}?</h2>
+            <h2 className="section-head">Delete {name}?</h2>
             <p>Tasks, chats and history of this project are deleted for everyone. This cannot be undone.</p>
             <label>
               Type the project name

@@ -49,7 +49,7 @@ export function Invitations({ workspaceId, canInviteOwners }: { workspaceId: str
 
   return (
     <div className="settings-block">
-      <h2>Invitations</h2>
+      <h2 className="section-head">Invitations</h2>
       <form className="admin-form" onSubmit={invite}>
         <label>
           Email

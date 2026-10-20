@@ -77,7 +77,7 @@ export function TaskDetail({ task }: { task: Task }) {
       <WorkingOnThis taskId={task.id} />
 
       <section className="block">
-        <h2>What’s going on</h2>
+        <h2 className="section-head">What’s going on</h2>
         <textarea
           key={task.description}
           className="task-description"
@@ -95,7 +95,7 @@ export function TaskDetail({ task }: { task: Task }) {
       <PrCard task={task} onOpenPr={() => setOpening(true)} />
 
       <section className="block">
-        <h2>Participants</h2>
+        <h2 className="section-head">Participants</h2>
         <div className="people">
           {task.participantIds.map((id) => {
             const member = index.membersById.get(id)
@@ -125,7 +125,7 @@ export function TaskDetail({ task }: { task: Task }) {
       </section>
 
       <section className="block">
-        <h2>Checklist</h2>
+        <h2 className="section-head">Checklist</h2>
         <ul className="checklist">
           {task.checklist.map((item, index) => (
             <li className="remain" key={item.id}>
@@ -189,7 +189,7 @@ export function TaskDetail({ task }: { task: Task }) {
       </section>
 
       <section className="block">
-        <h2>Files</h2>
+        <h2 className="section-head">Files</h2>
         {task.files.length === 0 && <div className="empty">No files linked yet.</div>}
         {task.files.map((path) => (
           <button key={path} className="file-meta-row" type="button" onClick={() => openFile(path)}>
@@ -200,7 +200,7 @@ export function TaskDetail({ task }: { task: Task }) {
       </section>
 
       <section className="block">
-        <h2>Changes</h2>
+        <h2 className="section-head">Changes</h2>
         {task.changes.length === 0 && <div className="empty">No diff in this task yet.</div>}
         {task.changes.map((change) => (
           <button key={change.file} className="change-row" type="button" onClick={() => openFile(change.file)}>
@@ -216,7 +216,7 @@ export function TaskDetail({ task }: { task: Task }) {
       </section>
 
       <section className="block">
-        <h2>Tests</h2>
+        <h2 className="section-head">Tests</h2>
         {task.tests.length === 0 && <div className="empty">No tests recorded.</div>}
         {task.tests.map((test) => (
           <div className="test-row" key={test.name}>
@@ -229,7 +229,7 @@ export function TaskDetail({ task }: { task: Task }) {
       <TaskThread task={task} />
 
       <section className="block">
-        <h2>Activity</h2>
+        <h2 className="section-head">Activity</h2>
         {task.activity.map((event) => (
           <div className="file-meta-row" key={event.id}>
             <span>

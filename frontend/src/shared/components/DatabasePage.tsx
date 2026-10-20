@@ -61,7 +61,7 @@ export function DatabasePage() {
     return (
       <div className="tree-state" role="alert">
         <p>{gitFolder.message}</p>
-        <Button variant="primary" type="button" onClick={reloadGit}>
+        <Button variant="default" type="button" onClick={reloadGit}>
           Retry
         </Button>
       </div>
@@ -74,7 +74,7 @@ export function DatabasePage() {
       return (
         <div className="tree-state" role="alert">
           <p>Could not read the schema.</p>
-          <Button variant="primary" type="button" onClick={retry}>
+          <Button variant="default" type="button" onClick={retry}>
             Retry
           </Button>
         </div>

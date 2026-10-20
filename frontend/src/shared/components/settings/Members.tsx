@@ -43,7 +43,7 @@ export function Members({ workspaceId, myRole, myId }: { workspaceId: string; my
 
   return (
     <div className="settings-block">
-      <h2>Members</h2>
+      <h2 className="section-head">Members</h2>
       {error && (
         <p className="form-error" role="alert">
           {error}

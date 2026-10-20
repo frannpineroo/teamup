@@ -38,7 +38,7 @@ export function ProjectForm({ canAdmin }: { canAdmin: boolean }) {
 
   return (
     <form className="admin-form" onSubmit={submit}>
-      <h2>Project</h2>
+      <h2 className="section-head">Project</h2>
       <label>
         Name
         <input value={name} readOnly={!canAdmin} maxLength={100} onChange={(e) => setName(e.target.value)} />

@@ -8,7 +8,7 @@ export function ThisComputer({ folder }: { folder: FolderState }) {
   const path = folder.status === 'ready' && folder.folder.state !== 'none' ? folder.folder.path : null
   return (
     <div className="settings-block">
-      <h2>This computer</h2>
+      <h2 className="section-head">This computer</h2>
       {relinking ? (
         <LinkRepo missing={folder.status === 'ready' && folder.folder.state === 'missing'} onCancel={() => setRelinking(false)} />
       ) : (

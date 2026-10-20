@@ -17,7 +17,7 @@ export function FileView() {
       <header className="file-head">
         <div>
           <h1>{filePath.split('/').pop()}</h1>
-          <span className="mute">{filePath}</span>
+          <span className="mute file-path">{filePath}</span>
         </div>
         {file?.pr ? <span className="pr-state">PR #{file.pr}</span> : null}
         <Button

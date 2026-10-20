@@ -15,7 +15,8 @@ export function BootScreen({
   if (state.status === 'loading') {
     return (
       <div className="boot-screen" role="status">
-        {loadingText}
+        <span className="boot-logo" aria-hidden>t</span>
+        <span>{loadingText}</span>
       </div>
     )
   }
@@ -23,6 +24,7 @@ export function BootScreen({
   if (state.status === 'signed-out') {
     return (
       <div className="boot-screen" role="status">
+        <span className="boot-logo" aria-hidden>t</span>
         <h1>Signed out</h1>
         <Button variant="primary" type="button" onClick={onRetry}>
           Sign in
@@ -33,6 +35,7 @@ export function BootScreen({
 
   return (
     <div className="boot-screen" role="alert">
+      <span className="boot-logo" aria-hidden>t</span>
       <h1>Could not load project</h1>
       <p>{state.message}</p>
       <Button variant="primary" type="button" onClick={onRetry}>

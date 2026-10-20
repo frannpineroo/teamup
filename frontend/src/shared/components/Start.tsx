@@ -131,7 +131,7 @@ export function Start() {
       )}
       <div className="start-cols">
         <section className="start-main" aria-label="Start">
-          <h2>Start</h2>
+          <h2 className="start-heading">Start</h2>
           {clis && (
             <>
               {clis.clis
@@ -161,7 +161,7 @@ export function Start() {
           <button className="start-action" type="button" disabled={busy !== null} onClick={() => setDialog({ kind: 'new' })}>
             New project…
           </button>
-          <button className="start-action" type="button" disabled={busy !== null} onClick={() => void openFolder()}>
+          <button className="start-action button primary" type="button" disabled={busy !== null} onClick={() => void openFolder()}>
             Open folder…
           </button>
           {errors.open && <p className="form-error" role="alert">{errors.open}</p>}

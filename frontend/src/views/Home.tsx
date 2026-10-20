@@ -29,16 +29,15 @@ export function Home() {
     <div className="home">
       <TitleBar sidebarOpen={settings} onToggleSidebar={() => setSettings(!settings)} />
       <div className="home-profile"><ProfileMenu selected={settings} onSettings={() => setSettings(true)} /></div>
-      {settings ? <div className="home-settings">
+      {settings && <div className="home-settings">
         <nav className="settings-nav" aria-label="Settings sections">
           <button aria-current={section === 'account' ? 'page' : undefined} onClick={() => setSection('account')}>Account</button>
           <button aria-current={section === 'appearance' ? 'page' : undefined} onClick={() => setSection('appearance')}>Appearance</button>
         </nav>
         <section className="settings"><div className="settings-body">{section === 'account' ? <Account /> : <Appearance />}</div></section>
-      </div> : <>
+      </div>}
       {/* With no terminals Desk shows Start itself. */}
-      <Desk visible start={{ on: count > 0 && showStart, onSelect: () => setShowStart(true) }} />
-      </>}
+      <Desk visible={!settings} start={{ on: count > 0 && showStart, onSelect: () => setShowStart(true) }} />
     </div>
   )
 }

@@ -17,7 +17,7 @@ export function ConfirmDialog({
   return (
     <Dialog label={label} onClose={onCancel}>
       <div className="modal-body">
-        <h2>{label}</h2>
+        <h2 className="section-head">{label}</h2>
         <p>{text}</p>
         <div className="composer-row">
           <Button type="button" onClick={onCancel}>
