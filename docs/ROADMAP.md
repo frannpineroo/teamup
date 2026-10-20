@@ -34,7 +34,7 @@ este documento no las reemplaza, solo secuencia el trabajo sobre ellas.
 | R1 | Rediseño de vistas: paleta negra y monospace, riel + panel izquierdo, terminal como vista Desk, Settings de la app | ✅ Hecha | `rediseno-vistas`, ver `docs/superpowers/specs/2026-10-01-rediseno-r1-design.md` |
 | Shell único | Sin barra superior, un solo sidebar por vista, panel derecho Files/Git (adelanta R3), notificaciones en lugar de Activity, ⌘K con tres comandos, componentes en `shared/components` | ✅ Hecha | `shell-unico`, ver `docs/superpowers/specs/2026-10-11-shell-unico-design.md` |
 | R2, R4 | Rediseño de Tasks (árbol y board) y del resto de las vistas | ✅ Hecha | ver `docs/PENDIENTES.md` |
-| R5 | Rediseño macOS | ✅ Hecha | `r5-rediseno-macos`, ver `docs/superpowers/specs/2026-10-20-r5-rediseno-macos-design.md` |
+| R5 | Rediseño macOS (incluye correcciones R5b: CSS único, paneles redimensionables y Tasks como tablero) | ✅ Hecha | `r5-rediseno-macos`, ver `docs/superpowers/specs/2026-10-20-r5-rediseno-macos-design.md` |
 | — | Endurecimiento (OAuth real e2e, rate limit, limpieza de sesiones, invitaciones por email) | ⬜ No empezada | — |
 | 9 | Vista en vivo del modelo de datos | ✅ Hecha | ver "Fases planeadas" |
 | 10 | Configuración de la app (workspaces, invitaciones, grupos) | ✅ Hecha | ver "Fases planeadas" |
@@ -43,7 +43,9 @@ este documento no las reemplaza, solo secuencia el trabajo sobre ellas.
 | 13 | Notificaciones y bandeja | 📝 Planeada | ver "Fases planeadas" |
 | 14 | Búsqueda global | 📝 Planeada | ver "Fases planeadas" |
 
-R5: implementación terminada; suites y revisión visual pendientes por instrucción del usuario.
+R5 y R5b: implementación de código terminada; tests escritos y adaptados, sin ejecutar por
+instrucción del usuario. Recorrido visual de R5b en ambos temas y tamaños pendiente de
+confirmación explícita. Plan: `docs/superpowers/plans/2026-10-20-r5b-correcciones.md`.
 
 ## Grafo de dependencias
 

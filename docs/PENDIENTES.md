@@ -236,14 +236,19 @@ Anotados al cerrar la fase 9 (`docs/superpowers/specs/2026-10-12-fase-9-der-desi
       test de `IsMerged` con merge commit real; `Compare` sin merge base da un error genérico.
 
 
-## R5 · Rediseño macOS (2026-10-20)
+## R5 y R5b · Rediseño macOS (2026-10-20)
 
-- [ ] Ejecutar las suites de frontend, desktop y server cuando el usuario lo pida
+- [ ] Ejecutar las suites de frontend y desktop de R5b (y server pendiente de R5) cuando el usuario lo pida
       explícitamente. Se escribieron y adaptaron los tests del plan, pero no se ejecutaron.
 - [ ] Revisión visual de Home, Desk, Tasks, Reviews, Team, Database y Settings en claro y
-      oscuro, incluidos arrastre de ventana y semáforos. Cualquier revisión en navegador
+      oscuro a 1280×800 y 1024×700, incluidos arrastre de ventana, semáforos, ambos
+      separadores, paneles Files/Git y scroll horizontal del tablero. Cualquier revisión en navegador
       requiere confirmación explícita previa del usuario.
 - [ ] Comprobar el cambio de apariencia System con macOS y la app abierta.
+
+R5b: hoja de estilos consolidada, anchos persistidos, Desk sin pregunta, tablero único y
+filtros en menú, detalle y menús ajustados. No se ejecutó el recorrido visual ni las suites;
+no se afirma que estén en verde. No se modificaron server, bridge ni Go.
 
 
 ## 4. Limpieza local (resuelta 2026-09-14)
