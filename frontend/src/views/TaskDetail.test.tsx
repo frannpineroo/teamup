@@ -1,8 +1,8 @@
-import { act, fireEvent, screen } from '@testing-library/react'
+import { act, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SnapshotDTO } from '../client/types'
 import { bootWorkspace, freshClient } from '../test/boot'
-import { task, user } from '../test/builders'
+import { pullRequest, task, thread, user } from '../test/builders'
 import type { FakeClient } from '../test/fakeClient'
 
 vi.mock('../client', async () => (await import('../test/fakeClient')).clientMockFactory())
@@ -182,5 +182,25 @@ describe('Work on this with task context (fase 11)', () => {
     await act(() => store.dispatch({ type: 'open-task', id: 'task-13' }))
     expect(screen.queryByText('conflict on A')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Open anyway' })).toBeNull()
+  })
+})
+
+describe('TaskDetail conversation (fase 12)', () => {
+  it('the first message creates the task thread with it', async () => {
+    const { client } = await openDetail()
+    const box = within(screen.getByRole('region', { name: 'Conversation' })).getByRole('textbox', { name: 'Message' })
+    fireEvent.change(box, { target: { value: 'hola' } })
+    fireEvent.click(within(screen.getByRole('region', { name: 'Conversation' })).getByRole('button', { name: 'Send' }))
+    expect(client.mutated.at(-1)!.map((o) => o.op)).toEqual(['thread.create', 'message.create'])
+  })
+
+  it('an anchored message links to the PR', async () => {
+    const booted = await openDetail({
+      threads: [{ ...thread('thread-task-task-12', 'task'), subjectId: 'task-12', visibility: 'team' }],
+      messages: [{ id: 'm1', threadId: 'thread-task-task-12', authorId: 'user-1', authorKind: 'user', body: 'why?', createdAt: '2026-01-01T00:00:00Z', anchor: { filePath: 'src/a.ts', line: 3, side: 'new', commitSha: 'a'.repeat(40) } }],
+      pullRequests: [pullRequest('pr-1', { taskId: 'task-12' })],
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'src/a.ts:3' }))
+    expect(booted.store.focus).toEqual({ type: 'pr', number: 1 })
   })
 })

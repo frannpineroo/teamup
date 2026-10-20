@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { bootWorkspace, freshClient } from '../../test/boot'
+import { task } from '../../test/builders'
 import type { FakeClient } from '../../test/fakeClient'
 
 vi.mock('../../client', async () => (await import('../../test/fakeClient')).clientMockFactory())
@@ -50,5 +51,28 @@ describe('GitPanel', () => {
     await act(async () => fireEvent.click(screen.getByRole('menuitem', { name: /Commit & Push/ })))
     await waitFor(() => expect(ctx.client.git.push).toHaveBeenCalled())
     expect(ctx.client.git.commit).toHaveBeenCalledWith(['a.ts'], 'fix')
+  })
+})
+
+describe('GitPanel Open PR (fase 12)', () => {
+  async function onFeat(tasks: ReturnType<typeof task>[]) {
+    const client = await freshClient()
+    client.git.folder.mockResolvedValue({ path: '/code/app', state: 'linked', branch: 'feat' })
+    client.git.sync.mockResolvedValue(sync({ upstream: 'origin/feat' }))
+    const { GitPanel } = await import('./GitPanel')
+    return bootWorkspace({ tasks }, <GitPanel branch="feat" />, { client })
+  }
+
+  it('the header Open PR opens the dialog for the task on the branch', async () => {
+    await onFeat([task('t1', { title: 'Login', branch: 'feat' })])
+    fireEvent.click(await screen.findByRole('button', { name: 'Open PR' }))
+    expect(await screen.findByRole('dialog', { name: 'Open PR' })).toBeTruthy()
+  })
+
+  it('without a task on the branch the menu item says why', async () => {
+    await onFeat([])
+    fireEvent.click(await screen.findByRole('button', { name: 'More git actions' }))
+    const item = screen.getByRole('menuitem', { name: /Open PR/ })
+    expect(item.textContent).toContain('Not a task branch')
   })
 })

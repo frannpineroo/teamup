@@ -15,7 +15,7 @@ import { errorCode, type ConnectionStatus, type GitChange, type GitFileNode, typ
 import { applyOps } from '../domain/apply'
 import { localId, makeOp, nowIso, type AnyOp, type OpAuthor } from '../domain/ops'
 import { fromSnapshot } from '../domain/snapshot'
-import { emptyEntities, LABEL_COLORS, type Entities, type Id, type Label, type LabelColor, type OrgRole, type Presence, type TaskPriority } from '../domain/types'
+import { emptyEntities, LABEL_COLORS, type Entities, type Id, type Label, type LabelColor, type MessageAnchor, type OrgRole, type Presence, type TaskPriority } from '../domain/types'
 import { viewerFor } from '../domain/visibility'
 import { mentionsUser } from '../lib/mentions'
 import { nid } from '../lib/names'
@@ -27,6 +27,7 @@ import {
   generalThreadId,
   createWorkspaceBuilder,
   directThreadId,
+  taskThreadId,
   visibleChatIds,
   type GitFileCache,
   type WorkspaceIndex,
@@ -98,6 +99,11 @@ type Action =
   | { type: 'set-status'; taskId: string; status: TaskStatus }
   | { type: 'start-agent'; agentId: string; taskId?: string }
   | { type: 'set-chat-draft'; sessionId: string; text: string }
+  | { type: 'send-task-message'; taskId: string; body: string; anchor?: MessageAnchor }
+  | { type: 'create-pr'; taskId: string; title: string; branch: string; base: string; headSha: string; draft: boolean }
+  | { type: 'update-pr'; prId: string; patch: { title?: string; state?: 'open' | 'draft' | 'closed' } }
+  | { type: 'mark-merged'; prId: string; detected?: boolean }
+  | { type: 'decide-review'; prId: string; decision: 'accepted' | 'rejected'; commitSha: string; note?: string }
   | { type: 'send-direct'; memberId: string; body: string }
   | { type: 'edit-message'; messageId: string; body: string }
   | { type: 'open-channel'; id: string }
@@ -621,6 +627,14 @@ export function WorkspaceProvider({
     return { id, ops: [makeOp(author(), 'label.create', id, { name, color })] }
   }
 
+  /** A task's thread comes to life with its first message; the id is fixed so every device
+   * creates the same one. */
+  function taskThreadOps(taskId: Id): AnyOp[] {
+    const threadId = taskThreadId(taskId)
+    if (entities.threads[threadId]) return []
+    return [makeOp(author(), 'thread.create', threadId, { kind: 'task', subjectId: taskId, visibility: 'team' })]
+  }
+
   function mutate(ops: AnyOp[]) {
     const workspaceId = workspaceIdRef.current
     if (!workspaceId || ops.length === 0) return
@@ -920,6 +934,56 @@ export function WorkspaceProvider({
           mutate([makeOp(author(), 'task.assign', taskId, { actorId: action.agentId, actorKind: 'agent' })])
         }
         setUi((prev) => ({ ...prev, prompt: null, view: 'team', memberId: action.agentId, focus: { type: 'member', id: action.agentId } }))
+        return
+      }
+      case 'send-task-message': {
+        const body = action.body.trim()
+        if (!body) return
+        mutate([
+          ...taskThreadOps(action.taskId),
+          makeOp(author(), 'message.create', localId('msg'), { threadId: taskThreadId(action.taskId), body, ...(action.anchor ? { anchor: action.anchor } : {}) }),
+        ])
+        return
+      }
+      case 'create-pr': {
+        const title = action.title.trim()
+        if (!title) return
+        const ops: AnyOp[] = [
+          makeOp(author(), 'pr.create', localId('pr'), { taskId: action.taskId, title, branch: action.branch, base: action.base, headSha: action.headSha, ...(action.draft ? { draft: true } : {}) }),
+        ]
+        if (entities.tasks[action.taskId]?.status !== 'review') ops.push(makeOp(author(), 'task.update', action.taskId, { status: 'review' }))
+        mutate(ops)
+        return
+      }
+      case 'update-pr':
+        mutate([makeOp(author(), 'pr.update', action.prId, action.patch)])
+        return
+      case 'mark-merged': {
+        const pr = entities.pullRequests[action.prId]
+        if (!pr || (pr.state !== 'open' && pr.state !== 'draft')) return
+        // Detection runs on every device that fetches: fixed ids make the second batch a replay.
+        const fixed = (op: AnyOp, id: string): AnyOp => (action.detected ? { ...op, id } : op)
+        const ops: AnyOp[] = [fixed(makeOp(author(), 'pr.update', pr.id, { state: 'merged' }), `pr-merged-${pr.id}`)]
+        const task = pr.taskId ? entities.tasks[pr.taskId] : undefined
+        if (task && task.status !== 'completed') {
+          ops.push(fixed(makeOp(author(), 'task.update', task.id, { status: 'completed' }), `pr-merged-${pr.id}-task`))
+        }
+        mutate(ops)
+        return
+      }
+      case 'decide-review': {
+        const pr = entities.pullRequests[action.prId]
+        if (!pr?.taskId) return
+        const note = action.note?.trim() ?? ''
+        if (action.decision === 'rejected' && !note) return
+        mutate([
+          makeOp(author(), 'review.decide', localId('rev'), { prId: pr.id, commitSha: action.commitSha, decision: action.decision, ...(note ? { note } : {}) }),
+          ...taskThreadOps(pr.taskId),
+          makeOp(author(), 'message.create', localId('msg'), {
+            threadId: taskThreadId(pr.taskId),
+            body: action.decision === 'accepted' ? 'Approved' : `Requested changes: ${note}`,
+          }),
+        ])
         return
       }
       case 'set-chat-draft':

@@ -5,8 +5,10 @@ import { useGitActions } from '../../store/gitActions'
 import { useDomain, useUi } from '../../store/workspace'
 import { BranchPicker } from './BranchPicker'
 import { Button } from './Button'
+import type { Task } from '../../types'
 import { ChangesPanel } from './ChangesPanel'
 import { GitErrorBanner } from './GitErrorBanner'
+import { OpenPrDialog } from './OpenPrDialog'
 import { SplitAction } from './SplitAction'
 import { icons } from './ui'
 
@@ -20,7 +22,17 @@ export function GitPanel({ branch }: { branch: string }) {
   const git = useGitActions()
   const selection = useChangeSelection(gitChanges)
   const [message, setMessage] = useState('')
-  const menu = gitMenu({ picked: selection.picked.length, message, sync: git.sync, busy: git.busy })
+  const [opening, setOpening] = useState<Task | null>(null)
+  const branchTask = workspace.tasks.find((t) => t.branch === branch)
+  const branchPr = branchTask?.pr
+  const openPrReason = !branchTask
+    ? 'Not a task branch'
+    : branch === workspace.branch
+      ? 'This is the base branch'
+      : branchPr && (branchPr.state === 'open' || branchPr.state === 'draft')
+        ? 'Already has a PR'
+        : ''
+  const menu = gitMenu({ picked: selection.picked.length, message, sync: git.sync, busy: git.busy, openPr: { reason: openPrReason } })
   const prs = workspace.pullRequests.filter((pr) => pr.state === 'open' || pr.state === 'draft')
   const upstream = git.sync?.upstream ?? ''
 
@@ -36,12 +48,18 @@ export function GitPanel({ branch }: { branch: string }) {
     } else if (id === 'push' || id === 'publish') await git.push()
     else if (id === 'pull') await git.pull()
     else if (id === 'fetch') await git.fetch()
+    else if (id === 'open-pr' && branchTask) setOpening(branchTask)
   }
 
   return (
     <div className="git-panel">
       {git.error && <GitErrorBanner error={git.error} onDismiss={git.dismissError} onPull={() => void git.pull()} />}
       <div className="git-top">
+        {branchTask && openPrReason === '' && (
+          <Button variant="primary" size="sm" icon={icons.review} onClick={() => setOpening(branchTask)}>
+            Open PR
+          </Button>
+        )}
         <BranchPicker
           branch={branch}
           sync={git.sync}
@@ -104,6 +122,7 @@ export function GitPanel({ branch }: { branch: string }) {
           ))}
         </section>
       )}
+      {opening && <OpenPrDialog task={opening} onClose={() => setOpening(null)} />}
     </div>
   )
 }

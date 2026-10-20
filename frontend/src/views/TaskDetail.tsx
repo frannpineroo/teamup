@@ -1,3 +1,7 @@
+import { useState } from 'react'
+import { OpenPrDialog } from '../shared/components/OpenPrDialog'
+import { PrCard } from '../shared/components/PrCard'
+import { TaskThread } from '../shared/components/TaskThread'
 import { WorkingOnThis, WorkOnThis } from '../shared/components/WorkOnThis'
 import { DuePill } from '../shared/components/DuePill'
 import { PriorityPill } from '../shared/components/PriorityPill'
@@ -10,7 +14,8 @@ import { Button } from '../shared/components/Button'
 const NEXT: TaskStatus[] = ['backlog', 'in_progress', 'review', 'completed']
 
 export function TaskDetail({ task }: { task: Task }) {
-  const { index, dispatch, openFile, openMember, openPr } = useWorkspace()
+  const { index, dispatch, openFile, openMember } = useWorkspace()
+  const [opening, setOpening] = useState(false)
 
   return (
     <div className="page">
@@ -58,11 +63,6 @@ export function TaskDetail({ task }: { task: Task }) {
             <PriorityPill priority={task.priority} onChange={(priority) => dispatch({ type: 'set-priority', taskId: task.id, priority })} />
             <DuePill task={task} onChange={(dueDate) => dispatch({ type: 'set-due', taskId: task.id, dueDate })} />
             <WorkOnThis key={task.id} task={task} />
-            {task.pr && (
-              <Button size="sm" onClick={() => openPr(task.pr!.number)}>
-                PR #{task.pr.number}
-              </Button>
-            )}
           </div>
           <TaskLabels task={task} />
         </div>
@@ -91,6 +91,8 @@ export function TaskDetail({ task }: { task: Task }) {
           }}
         />
       </section>
+
+      <PrCard task={task} onOpenPr={() => setOpening(true)} />
 
       <section className="block">
         <h2>Participants</h2>
@@ -224,6 +226,8 @@ export function TaskDetail({ task }: { task: Task }) {
         ))}
       </section>
 
+      <TaskThread task={task} />
+
       <section className="block">
         <h2>Activity</h2>
         {task.activity.map((event) => (
@@ -236,6 +240,7 @@ export function TaskDetail({ task }: { task: Task }) {
         ))}
       </section>
 
+      {opening && task.branch && <OpenPrDialog task={task} onClose={() => setOpening(false)} />}
     </div>
   )
 }
