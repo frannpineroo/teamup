@@ -43,9 +43,8 @@ este documento no las reemplaza, solo secuencia el trabajo sobre ellas.
 | 13 | Notificaciones y bandeja | 📝 Planeada | ver "Fases planeadas" |
 | 14 | Búsqueda global | 📝 Planeada | ver "Fases planeadas" |
 
-R5 y R5b: implementación de código terminada; tests escritos y adaptados, sin ejecutar por
-instrucción del usuario. Recorrido visual de R5b en ambos temas y tamaños pendiente de
-confirmación explícita. Plan: `docs/superpowers/plans/2026-10-20-r5b-correcciones.md`.
+R5 y R5b: cerradas y fusionadas en `main`; suite completa en verde (server, desktop y
+frontend). Plan: `docs/superpowers/plans/2026-10-20-r5b-correcciones.md`.
 
 ## Grafo de dependencias
 
