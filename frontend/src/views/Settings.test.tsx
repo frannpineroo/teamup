@@ -80,6 +80,32 @@ describe('Settings', () => {
     expect(client.revokeInvitation).toHaveBeenCalledWith('ws-1', 'inv-bob@example.com')
   })
 
+  it('shows a declined invitation without Revoke', async () => {
+    const booted = await bootSettings('owner', null)
+    booted.client.invitations = [
+      { id: 'inv-no', email: 'no@example.com', role: 'member', invitedBy: 'user-1', createdAt: '2026-10-01T00:00:00Z', expiresAt: '2030-01-01T00:00:00Z', expired: false, declined: true, declinedAt: '2026-10-02T00:00:00Z' },
+    ]
+    fireEvent.click(within(await screen.findByRole('navigation', { name: 'Settings sections' })).getByRole('button', { name: 'Invitations' }))
+    const pending = await screen.findByRole('list', { name: 'Pending invitations' })
+    const row = (await within(pending).findByText('no@example.com')).closest('li')!
+    expect(within(row).getByText('Declined')).toBeTruthy()
+    expect(within(row).queryByRole('button', { name: 'Revoke' })).toBeNull()
+  })
+
+  it('says whether the invitation email went out, keeping the token', async () => {
+    const { client } = await bootSettings('owner', 'Invitations')
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'bob@example.com' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create invitation' }))
+    expect(await screen.findByText('Invitation sent to bob@example.com.')).toBeTruthy()
+    expect(screen.getByText('token-bob@example.com')).toBeTruthy()
+
+    client.emailSentValue = false
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'ann@example.com' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create invitation' }))
+    expect(await screen.findByText('Email not sent; share the token.')).toBeTruthy()
+    expect(screen.getByText('token-ann@example.com')).toBeTruthy()
+  })
+
   it('only an owner can invite owners', async () => {
     await bootSettings('admin', 'Invitations')
     const roles = within(screen.getByLabelText('Role')).getAllByRole('option').map((o) => o.textContent)

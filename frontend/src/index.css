@@ -4404,3 +4404,41 @@ button:focus-visible {
 .sign-in-form .form-error {
   margin: 0;
 }
+
+.start-side {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.start-invitations ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.start-invitation {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 10px;
+  border-radius: 10px;
+}
+
+.start-invitation-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 15px;
+}
+
+.start-invitation-text .mute {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}

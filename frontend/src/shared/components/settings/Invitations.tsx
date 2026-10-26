@@ -9,7 +9,7 @@ export function Invitations({ workspaceId, canInviteOwners }: { workspaceId: str
   const [pending, setPending] = useState<PendingInvitation[]>([])
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<OrgRole>('member')
-  const [token, setToken] = useState<string | null>(null)
+  const [token, setToken] = useState<{ value: string; email: string; emailSent: boolean } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
@@ -27,7 +27,7 @@ export function Invitations({ workspaceId, canInviteOwners }: { workspaceId: str
     setError(null)
     try {
       const created = await client.createInvitation(workspaceId, email.trim(), role)
-      setToken(created.token)
+      setToken({ value: created.token, email: created.invitation.email, emailSent: created.emailSent })
       setEmail('')
       load()
     } catch (err) {
@@ -70,8 +70,9 @@ export function Invitations({ workspaceId, canInviteOwners }: { workspaceId: str
       </form>
       {token && (
         <div className="invite-token">
-          <code>{token}</code>
-          <Button type="button" onClick={() => void navigator.clipboard?.writeText(token)}>
+          <p className="mute">{token.emailSent ? `Invitation sent to ${token.email}.` : 'Email not sent; share the token.'}</p>
+          <code>{token.value}</code>
+          <Button type="button" onClick={() => void navigator.clipboard?.writeText(token.value)}>
             Copy
           </Button>
           <p className="mute">Share this token; it is shown only once.</p>
@@ -87,10 +88,16 @@ export function Invitations({ workspaceId, canInviteOwners }: { workspaceId: str
           <li key={inv.id}>
             <span>{inv.email}</span>
             <span className="mute">{inv.role}</span>
-            <span className="mute">{inv.expired ? 'Expired' : `Expires ${new Date(inv.expiresAt).toLocaleDateString()}`}</span>
-            <Button type="button" onClick={() => void revoke(inv.id)}>
-              Revoke
-            </Button>
+            {inv.declined ? (
+              <span className="mute">Declined</span>
+            ) : (
+              <>
+                <span className="mute">{inv.expired ? 'Expired' : `Expires ${new Date(inv.expiresAt).toLocaleDateString()}`}</span>
+                <Button type="button" onClick={() => void revoke(inv.id)}>
+                  Revoke
+                </Button>
+              </>
+            )}
           </li>
         ))}
       </ul>
