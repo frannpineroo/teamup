@@ -236,7 +236,18 @@ Anotados al cerrar la fase 9 (`docs/superpowers/specs/2026-10-12-fase-9-der-desi
       terminal"; la fila de "Pick up a task" es una parada de Tab vacía; Overview con rama
       vacía termina en " · "; "Toggle sidebar" en Overview no hace nada visible; Recent se
       vacía si `localStorage` falla y no suma tareas creadas.
-- [ ] **Login con email y con GitHub** (pedido al diseñar el R5): además del login actual.
+- [x] **Login con email y con GitHub:** hecha el 2026-10-25.
+- [ ] **Menores diferidos de Login con email y GitHub:**
+      CancelSignIn que llega después del éxito de auth.SignIn deja el refresh token guardado
+      mientras la UI muestra el inicio (`bridge.go`, SignIn); `signedOut` quedó entre el
+      comentario de documentación de Stop y Stop (`syncsvc/workspace.go`); la protección
+      contra doble clic de PendingInvitations/SignIn usa estado en vez de un busyRef;
+      TestCancelSignIn espera en `<-opened` sin timeout; la sección Desktop de AGENTS.md no
+      lista `last_sign_in`.
+- [x] **Menor de Login resuelto al correr las suites (2026-10-25):** el test de cuenta
+      regresiva usaba `shouldAdvanceTime: true`; ahora controla el reloj y espera los efectos
+      con `act` antes de avanzar el tiempo.
+- [ ] Revisar los roles: el usuario los encontró raros al invitar desde Team (pendiente de definir).
 - [ ] **Atajos de teclado** (pedido al diseñar el R5): ⌘K abre el menú de opciones, ⌘D divide
       la pantalla en varias terminales, ⌘E esconde el sidebar.
 - [ ] **Lotes no atómicos en el outbox del desktop (revisión final de la fase 12):** si el
