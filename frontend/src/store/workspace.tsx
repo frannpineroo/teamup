@@ -499,9 +499,13 @@ export function WorkspaceProvider({
 
     void (async () => {
       try {
-        const existing = await client.session()
-        const session = existing ?? (await client.signIn('github'))
+        // SessionProvider shows the sign-in screen; a project only boots under a session.
+        const session = await client.session()
         if (cancelledRef.current || gen !== bootGenRef.current) return
+        if (!session) {
+          setBoot({ status: 'error', message: 'Signed out' })
+          return
+        }
         const meta = wantedId ? session.workspaces.find((w) => w.id === wantedId) : session.workspaces[0]
         if (!meta) {
           if (onLostRef.current) onLostRef.current()

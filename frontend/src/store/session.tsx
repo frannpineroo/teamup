@@ -7,6 +7,7 @@ import { client } from '../client'
 import type { Session } from '../client/types'
 import { BootScreen } from '../shared/components/BootScreen'
 import { LeaveDialog } from '../shared/components/LeaveDialog'
+import { SignIn } from '../shared/components/SignIn'
 import type { LoadState } from './status'
 import { liveTabCount, terminal } from './terminal'
 
@@ -38,7 +39,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [screen, setScreen] = useState<Screen>({ kind: 'home' })
   const [notice, setNotice] = useState<string | null>(null)
   const [pending, setPending] = useState<{ count: number; go: () => void } | null>(null)
-  const [signedOut, setSignedOut] = useState(false)
+  /** Not null: the sign-in screen is up; expiredEmail is set when the session expired. */
+  const [signedOut, setSignedOut] = useState<{ expiredEmail: string | null } | null>(null)
   const sessionRef = useRef<Session | null>(null)
   sessionRef.current = session
 
@@ -46,8 +48,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setBoot({ status: 'loading' })
     void (async () => {
       try {
-        const s = (await client.session()) ?? (await client.signIn('github'))
-        setSession(s)
+        const s = await client.session()
+        if (s) {
+          setSession(s)
+        } else {
+          const why = await client.signedOutReason().catch(() => ({ reason: 'none' as const, email: null }))
+          setSignedOut({ expiredEmail: why.reason === 'expired' ? why.email : null })
+        }
         setBoot({ status: 'ready' })
       } catch (err) {
         setBoot({ status: 'error', message: err instanceof Error && err.message ? err.message : 'Could not sign in' })
@@ -56,6 +63,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(start, [start])
+
+  // The session was rejected while in use: there is nothing left to confirm, so terminals
+  // and the project close at once and the sign-in screen says why.
+  useEffect(
+    () =>
+      client.onAuthExpired(() => {
+        const email = sessionRef.current?.user.email ?? null
+        void terminal.closeAll()
+        void client.projects.close().catch(() => {})
+        setPending(null)
+        setScreen({ kind: 'home' })
+        setNotice(null)
+        setSession(null)
+        setSignedOut({ expiredEmail: email })
+      }),
+    [],
+  )
 
   const refresh = useCallback(async () => {
     const s = await client.session()
@@ -117,7 +141,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setScreen({ kind: 'home' })
         setNotice(null)
         setSession(null)
-        setSignedOut(true)
+        setSignedOut({ expiredEmail: null })
       },
     }
   }, [session, screen, notice, leave, refresh])
@@ -125,11 +149,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   if (!api) {
     if (signedOut) {
       return (
-        <BootScreen
-          state={{ status: 'signed-out' }}
-          onRetry={() => {
-            setSignedOut(false)
-            start()
+        <SignIn
+          key={signedOut.expiredEmail ?? ''}
+          expiredEmail={signedOut.expiredEmail}
+          onSignedIn={(s) => {
+            setSignedOut(null)
+            setSession(s)
+            setBoot({ status: 'ready' })
           }}
         />
       )

@@ -4355,3 +4355,52 @@ button:focus-visible {
   padding: 24px 28px;
   color: var(--text-2);
 }
+
+.sign-in {
+  width: 280px;
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+}
+
+.sign-in-form {
+  width: 100%;
+  display: grid;
+  gap: 8px;
+}
+
+.sign-in-form h1 {
+  margin-bottom: 4px;
+}
+
+.sign-in-form .button,
+.sign-in-form input {
+  width: 100%;
+}
+
+.sign-in-form input {
+  height: 32px;
+  padding: 0 10px;
+  text-align: left;
+}
+
+.boot-screen .sign-in-note {
+  margin: 0 0 4px;
+  max-width: none;
+  color: var(--text-3);
+}
+
+.sign-in-or {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.sign-in-form .sign-in-code {
+  font-family: var(--mono);
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+
+.sign-in-form .form-error {
+  margin: 0;
+}
