@@ -190,7 +190,7 @@ func (s *Server) handleAcceptInvitation(w http.ResponseWriter, r *http.Request) 
 	}
 	ctx := r.Context()
 	inv, err := s.store.GetInvitationByTokenHash(ctx, crypto.HashToken(req.Token))
-	if err == nil && (inv.RevokedAt != nil || inv.WorkspaceID == "") {
+	if err == nil && (inv.RevokedAt != nil || inv.DeclinedAt != nil || inv.WorkspaceID == "") {
 		err = store.ErrNotFound
 	}
 	if err != nil {
@@ -205,6 +205,13 @@ func (s *Server) handleAcceptInvitation(w http.ResponseWriter, r *http.Request) 
 		s.internal(w, r, err)
 		return
 	}
+	s.acceptInvitation(w, r, inv, user)
+}
+
+// acceptInvitation joins user to inv's workspace (and its org when missing), never lowering
+// a role, and marks inv accepted. It is shared by the token and the by-id routes.
+func (s *Server) acceptInvitation(w http.ResponseWriter, r *http.Request, inv *domain.Invitation, user *domain.User) {
+	ctx := r.Context()
 	now := s.now()
 	if inv.AcceptedAt != nil && (inv.AcceptedBy == nil || *inv.AcceptedBy != user.ID) {
 		writeError(w, http.StatusConflict, CodeConflict, "invitation already accepted")
