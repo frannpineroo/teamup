@@ -151,3 +151,56 @@ describe('BridgeClient members and access', () => {
     expect(onRevoked).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('BridgeClient sign-in and invitations', () => {
+  it('maps the sign-in and invitation calls to the bridge', async () => {
+    const api = installBridge({
+      AuthMethods: vi.fn(async () => ({ methods: ['email', 'github'] })),
+      EmailSend: vi.fn(async () => undefined),
+      EmailVerify: vi.fn(async () => ({ user: { id: 'u1' }, orgs: [], workspaces: [] })),
+      CancelSignIn: vi.fn(async () => undefined),
+      SignedOutReason: vi.fn(async () => ({ reason: 'expired', email: 'user@example.com' })),
+      ListMyInvitations: vi.fn(async () => ({ invitations: [{ id: 'inv-1' }] })),
+      AcceptInvitationByID: vi.fn(async () => ({ workspace: { id: 'ws-2' } })),
+      DeclineInvitation: vi.fn(async () => undefined),
+    })
+    const c = new BridgeClient()
+    expect(await c.authMethods()).toEqual(['email', 'github'])
+    await c.emailSend('user@example.com')
+    expect(api.EmailSend).toHaveBeenCalledWith('user@example.com')
+    await c.emailVerify('user@example.com', 'ABCD-EFGH')
+    expect(api.EmailVerify).toHaveBeenCalledWith('user@example.com', 'ABCD-EFGH', '')
+    await c.cancelSignIn()
+    expect(api.CancelSignIn).toHaveBeenCalled()
+    expect(await c.signedOutReason()).toEqual({ reason: 'expired', email: 'user@example.com' })
+    expect(await c.listMyInvitations()).toEqual([{ id: 'inv-1' }])
+    expect((await c.acceptInvitationById('inv-1')).workspace.id).toBe('ws-2')
+    expect(api.AcceptInvitationByID).toHaveBeenCalledWith('inv-1')
+    await c.declineInvitation('inv-1')
+    expect(api.DeclineInvitation).toHaveBeenCalledWith('inv-1')
+
+    installBridge({
+      EmailVerify: vi.fn(async () => {
+        throw { cause: JSON.stringify({ code: 'invalid_code', message: 'invalid or expired code' }) }
+      }),
+    })
+    const err = await new BridgeClient().emailVerify('user@example.com', 'ABCD-EFGH').catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(ApiError)
+    expect(err).toMatchObject({ code: 'invalid_code' })
+  })
+
+  it('onAuthExpired listens to auth:expired', () => {
+    const listeners: Record<string, (e: { data: unknown }) => void> = {}
+    const off = vi.fn()
+    installBridge({})
+    Object.assign(window, {
+      wails: { Events: { On: (name: string, cb: (e: { data: unknown }) => void) => ((listeners[name] = cb), off) } },
+    })
+    const cb = vi.fn()
+    const unsubscribe = new BridgeClient().onAuthExpired(cb)
+    listeners['auth:expired']({ data: null })
+    expect(cb).toHaveBeenCalledTimes(1)
+    expect(unsubscribe).toBe(off)
+    delete (window as { wails?: unknown }).wails
+  })
+})

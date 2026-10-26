@@ -34,9 +34,13 @@ Tomadas durante la reescritura; la spec no las fija o las cambié.
       (el `Op` de `api.md` lo tiene y la tabla no).
 - [x] **Integraciones del seed:** resuelto en fase 8: el seed ya no crea integraciones y el
       mock del frontend se eliminó.
-- [ ] **Plazos:** refresh token 30 días (deslizante), invitación 7 días.
-- [ ] **Vinculación de cuentas por email verificado:** si alguien entra con GitHub o Google y el
-      email coincide con un usuario existente, se vincula a ese usuario.
+- [x] **Plazos:** resuelto en la fase Login con email y GitHub: refresh token 30 días
+      (deslizante) e invitación 7 días quedan en `shared/api.md`
+      ([spec](superpowers/specs/2026-10-25-login-email-github-design.md)).
+- [x] **Vinculación de cuentas por email verificado:** resuelto en la fase Login con email y
+      GitHub: mismo email verificado = mismo usuario, entre email, GitHub y Google; regla
+      normativa en `shared/api.md`
+      ([spec](superpowers/specs/2026-10-25-login-email-github-design.md)).
 - [x] **`POST /v1/auth/dev-login`:** eliminado junto con `HttpClient` (no hay versión web).
 - [ ] **Reuso de refresh token tras logout** también revoca la cadena del dispositivo.
 - [ ] **Revocación con retraso:** un access token sigue valiendo hasta 15 min después de revocar

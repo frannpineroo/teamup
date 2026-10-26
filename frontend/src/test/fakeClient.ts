@@ -13,8 +13,11 @@ import type {
   GitStatus,
   GitSync,
   AgentInput,
+  AuthMethod,
   FolderInfo,
   Invitation,
+  MyInvitation,
+  SignedOutReason,
   PendingInvitation,
   RecentWorkspace,
   SessionWorkspace,
@@ -43,11 +46,32 @@ export class FakeClient implements WorkspaceClient {
   handlers: SubscriptionHandlers | null = null
   private seq = 0
 
+  methodsValue: AuthMethod[] = ['email', 'github']
+  reasonValue: SignedOutReason = { reason: 'none', email: null }
+  private authExpired = new Set<() => void>()
+
   async session() {
     return this.sessionValue
   }
-  async signIn() {
-    return this.sessionValue ?? session()
+  async authMethods(): Promise<AuthMethod[]> {
+    return this.methodsValue
+  }
+  signIn = vi.fn(async (_provider: string): Promise<Session> => this.sessionValue ?? session())
+  emailSend = vi.fn(async (_email: string) => {})
+  emailVerify = vi.fn(async (_email: string, _code: string, _name?: string): Promise<Session> => this.sessionValue ?? session())
+  cancelSignIn = vi.fn(async () => {})
+  async signedOutReason(): Promise<SignedOutReason> {
+    return this.reasonValue
+  }
+  onAuthExpired(cb: () => void): () => void {
+    this.authExpired.add(cb)
+    return () => {
+      this.authExpired.delete(cb)
+    }
+  }
+  /** Fires auth:expired as the bridge does when a sync loop's refresh is rejected. */
+  emitAuthExpired() {
+    for (const cb of Array.from(this.authExpired)) cb()
   }
   signOut = vi.fn(async () => {})
   async snapshot(_workspaceId: string) {
@@ -120,14 +144,26 @@ export class FakeClient implements WorkspaceClient {
       acceptedAt: null,
       acceptedBy: null,
       revokedAt: null,
+      declinedAt: null,
       createdAt: '2026-10-01T00:00:00Z',
     }
     this.invitations = [
-      { id: invitation.id, email, role, invitedBy: 'user-1', createdAt: invitation.createdAt, expiresAt: invitation.expiresAt, expired: false },
+      {
+        id: invitation.id,
+        email,
+        role,
+        invitedBy: 'user-1',
+        createdAt: invitation.createdAt,
+        expiresAt: invitation.expiresAt,
+        expired: false,
+        declined: false,
+        declinedAt: null,
+      },
       ...this.invitations,
     ]
-    return { invitation, token: `token-${email}` }
+    return { invitation, token: `token-${email}`, emailSent: this.emailSentValue }
   })
+  emailSentValue = true
   async listInvitations(_workspaceId: string): Promise<PendingInvitation[]> {
     return this.invitations
   }
@@ -148,6 +184,27 @@ export class FakeClient implements WorkspaceClient {
     const workspace = this.acceptResult ?? this.sessionValue?.workspaces[0]
     if (!workspace) throw new Error('invitation not found')
     return { workspace }
+  })
+  myInvitations: MyInvitation[] = []
+  async listMyInvitations(): Promise<MyInvitation[]> {
+    return this.myInvitations
+  }
+  acceptInvitationById = vi.fn(async (id: string): Promise<{ workspace: SessionWorkspace }> => {
+    const inv = this.myInvitations.find((i) => i.id === id)
+    if (!inv) throw new Error('invitation not found')
+    const workspace: SessionWorkspace = this.acceptResult ?? {
+      id: inv.workspace.id,
+      orgId: 'org-1',
+      name: inv.workspace.name,
+      repoUrl: null,
+      defaultBranch: 'main',
+      role: inv.role,
+    }
+    this.myInvitations = this.myInvitations.filter((i) => i.id !== id)
+    return { workspace }
+  })
+  declineInvitation = vi.fn(async (id: string) => {
+    this.myInvitations = this.myInvitations.filter((i) => i.id !== id)
   })
   projects = {
     recent: vi.fn(async (): Promise<RecentWorkspace[]> => []),

@@ -24,7 +24,10 @@ import {
   type WorkspaceInput,
   type WorkspacePatch,
   type OrgMember,
+  type AuthMethod,
   type AuthProvider,
+  type MyInvitation,
+  type SignedOutReason,
   type ConnectionStatus,
   type GitDiffLine,
   type GitFile,
@@ -50,6 +53,14 @@ type BridgeApi = {
   Session(): Promise<Session | null>
   SignIn(provider: string): Promise<Session>
   SignOut(): Promise<void>
+  AuthMethods(): Promise<{ methods: AuthMethod[] }>
+  EmailSend(email: string): Promise<void>
+  EmailVerify(email: string, code: string, name: string): Promise<Session>
+  CancelSignIn(): Promise<void>
+  SignedOutReason(): Promise<SignedOutReason>
+  ListMyInvitations(): Promise<{ invitations: MyInvitation[] | null }>
+  AcceptInvitationByID(id: string): Promise<{ workspace: SessionWorkspace }>
+  DeclineInvitation(id: string): Promise<void>
   Snapshot(workspaceId: string): Promise<SnapshotDTO>
   Mutate(workspaceId: string, opsJson: string): Promise<void>
   PublishPresence(workspaceId: string, presenceJson: string): Promise<void>
@@ -84,7 +95,11 @@ type BridgeApi = {
   CreateWorkspace(inputJson: string): Promise<SessionWorkspace>
   UpdateWorkspace(workspaceId: string, patchJson: string): Promise<SessionWorkspace>
   ListWorkspaceMembers(workspaceId: string): Promise<{ members: OrgMember[] }>
-  CreateInvitation(workspaceId: string, email: string, role: OrgRole): Promise<{ invitation: Invitation; token: string }>
+  CreateInvitation(
+    workspaceId: string,
+    email: string,
+    role: OrgRole,
+  ): Promise<{ invitation: Invitation; token: string; emailSent: boolean }>
   ListInvitations(workspaceId: string): Promise<{ invitations: PendingInvitation[] }>
   RevokeInvitation(workspaceId: string, invitationId: string): Promise<void>
   AcceptInvitation(token: string): Promise<{ workspace: SessionWorkspace }>
@@ -166,9 +181,35 @@ export class BridgeClient implements WorkspaceClient {
     return this.api.Session()
   }
 
+  async authMethods(): Promise<AuthMethod[]> {
+    return (await viaBridge(this.api.AuthMethods())).methods
+  }
+
   signIn(provider: AuthProvider): Promise<Session> {
     // The Go side runs the loopback PKCE flow and opens the system browser.
-    return this.api.SignIn(provider)
+    return viaBridge(this.api.SignIn(provider))
+  }
+
+  emailSend(email: string): Promise<void> {
+    return viaBridge(this.api.EmailSend(email))
+  }
+
+  emailVerify(email: string, code: string, name = ''): Promise<Session> {
+    return viaBridge(this.api.EmailVerify(email, code, name))
+  }
+
+  cancelSignIn(): Promise<void> {
+    return viaBridge(this.api.CancelSignIn())
+  }
+
+  signedOutReason(): Promise<SignedOutReason> {
+    return viaBridge(this.api.SignedOutReason())
+  }
+
+  onAuthExpired(cb: () => void): () => void {
+    const runtime = window.wails
+    if (!runtime) return () => {}
+    return runtime.Events.On('auth:expired', () => cb())
   }
 
   signOut(): Promise<void> {
@@ -204,7 +245,11 @@ export class BridgeClient implements WorkspaceClient {
     return (await viaBridge(this.api.ListWorkspaceMembers(workspaceId))).members
   }
 
-  createInvitation(workspaceId: string, email: string, role: OrgRole): Promise<{ invitation: Invitation; token: string }> {
+  createInvitation(
+    workspaceId: string,
+    email: string,
+    role: OrgRole,
+  ): Promise<{ invitation: Invitation; token: string; emailSent: boolean }> {
     return viaBridge(this.api.CreateInvitation(workspaceId, email, role))
   }
 
@@ -218,6 +263,19 @@ export class BridgeClient implements WorkspaceClient {
 
   acceptInvitation(token: string): Promise<{ workspace: SessionWorkspace }> {
     return viaBridge(this.api.AcceptInvitation(token))
+  }
+
+  async listMyInvitations(): Promise<MyInvitation[]> {
+    // Go returns null for an empty slice.
+    return (await viaBridge(this.api.ListMyInvitations())).invitations ?? []
+  }
+
+  acceptInvitationById(id: string): Promise<{ workspace: SessionWorkspace }> {
+    return viaBridge(this.api.AcceptInvitationByID(id))
+  }
+
+  declineInvitation(id: string): Promise<void> {
+    return viaBridge(this.api.DeclineInvitation(id))
   }
 
   deleteWorkspace(workspaceId: string): Promise<void> {

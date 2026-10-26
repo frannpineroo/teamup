@@ -13,7 +13,7 @@ async function bootSettings(role: 'owner' | 'admin' | 'member' = 'owner', sectio
     { user: user('user-2', 'Ana'), role: 'member' },
   ]
   client.invitations = [
-    { id: 'inv-old', email: 'old@example.com', role: 'member', invitedBy: 'user-1', createdAt: '2026-09-01T00:00:00Z', expiresAt: '2026-09-08T00:00:00Z', expired: true },
+    { id: 'inv-old', email: 'old@example.com', role: 'member', invitedBy: 'user-1', createdAt: '2026-09-01T00:00:00Z', expiresAt: '2026-09-08T00:00:00Z', expired: true, declined: false, declinedAt: null },
   ]
   const booted = await bootWorkspace(
     {},
