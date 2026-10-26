@@ -422,13 +422,13 @@ func (s *Store) ListOrgsForUser(ctx context.Context, userID string) ([]store.Org
 // --- invitations ----------------------------------------------------------------------
 
 const invitationCols = `id, org_id, workspace_id, email, role, token_hash, invited_by, expires_at, accepted_at,
-	accepted_by, revoked_at, created_at`
+	accepted_by, revoked_at, declined_at, created_at`
 
 func scanInvitation(r scanner) (*domain.Invitation, error) {
 	var inv domain.Invitation
 	var workspaceID *string
 	err := r.Scan(&inv.ID, &inv.OrgID, &workspaceID, &inv.Email, &inv.Role, &inv.TokenHash, &inv.InvitedBy,
-		&inv.ExpiresAt, &inv.AcceptedAt, &inv.AcceptedBy, &inv.RevokedAt, &inv.CreatedAt)
+		&inv.ExpiresAt, &inv.AcceptedAt, &inv.AcceptedBy, &inv.RevokedAt, &inv.DeclinedAt, &inv.CreatedAt)
 	inv.WorkspaceID = domain.Deref(workspaceID)
 	return &inv, err
 }
@@ -436,9 +436,9 @@ func scanInvitation(r scanner) (*domain.Invitation, error) {
 func (s *Store) CreateInvitation(ctx context.Context, inv *domain.Invitation) error {
 	inv.Email = strings.ToLower(inv.Email)
 	_, err := s.pool.Exec(ctx, `insert into invitations (`+invitationCols+`)
-		values ($1, $2, nullif($3, ''), $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+		values ($1, $2, nullif($3, ''), $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
 		inv.ID, inv.OrgID, inv.WorkspaceID, inv.Email, inv.Role, inv.TokenHash, inv.InvitedBy,
-		inv.ExpiresAt, inv.AcceptedAt, inv.AcceptedBy, inv.RevokedAt, inv.CreatedAt)
+		inv.ExpiresAt, inv.AcceptedAt, inv.AcceptedBy, inv.RevokedAt, inv.DeclinedAt, inv.CreatedAt)
 	return wrap(err, "create invitation for %q", inv.Email)
 }
 
@@ -460,7 +460,8 @@ func (s *Store) GetInvitationByTokenHash(ctx context.Context, hash string) (*dom
 
 func (s *Store) GetPendingInvitation(ctx context.Context, workspaceID, email string) (*domain.Invitation, error) {
 	inv, err := scanInvitation(s.pool.QueryRow(ctx, `select `+invitationCols+` from invitations
-		where workspace_id = $1 and email = lower($2) and accepted_at is null and revoked_at is null`, workspaceID, email))
+		where workspace_id = $1 and email = lower($2) and accepted_at is null and revoked_at is null
+		and declined_at is null`, workspaceID, email))
 	if err != nil {
 		return nil, wrap(err, "pending invitation for %q", email)
 	}
@@ -484,9 +485,103 @@ func (s *Store) ListPendingInvitations(ctx context.Context, workspaceID string) 
 func (s *Store) UpdateInvitation(ctx context.Context, inv *domain.Invitation) error {
 	inv.Email = strings.ToLower(inv.Email)
 	tag, err := s.pool.Exec(ctx, `update invitations set email = $2, role = $3, token_hash = $4,
-		expires_at = $5, accepted_at = $6, accepted_by = $7, revoked_at = $8 where id = $1`,
-		inv.ID, inv.Email, inv.Role, inv.TokenHash, inv.ExpiresAt, inv.AcceptedAt, inv.AcceptedBy, inv.RevokedAt)
+		expires_at = $5, accepted_at = $6, accepted_by = $7, revoked_at = $8, declined_at = $9 where id = $1`,
+		inv.ID, inv.Email, inv.Role, inv.TokenHash, inv.ExpiresAt, inv.AcceptedAt, inv.AcceptedBy, inv.RevokedAt,
+		inv.DeclinedAt)
 	return affected(tag, err, "update invitation %q", inv.ID)
+}
+
+func (s *Store) ListInvitationsForEmail(ctx context.Context, email string, now time.Time) ([]domain.Invitation, error) {
+	rows, err := s.pool.Query(ctx, `select `+invitationCols+` from invitations
+		where email = lower($1) and accepted_at is null and revoked_at is null and declined_at is null
+		and expires_at > $2 and workspace_id is not null
+		order by created_at desc, id desc`, email, now)
+	if err != nil {
+		return nil, wrap(err, "list invitations for %q", email)
+	}
+	out, err := collect(rows, scanInvitation)
+	if out == nil {
+		out = []domain.Invitation{}
+	}
+	return out, wrap(err, "list invitations for %q", email)
+}
+
+func (s *Store) DeclineInvitation(ctx context.Context, id string, at time.Time) error {
+	tag, err := s.pool.Exec(ctx, `update invitations set declined_at = $2
+		where id = $1 and accepted_at is null and revoked_at is null and declined_at is null`, id, at)
+	return affected(tag, err, "decline invitation %q", id)
+}
+
+// --- email sign-in codes ------------------------------------------------------------
+
+const emailCodeCols = `id, email, code_hash, ip, attempts, expires_at, consumed_at, created_at`
+
+func (s *Store) CreateEmailLoginCode(ctx context.Context, c *domain.EmailLoginCode) error {
+	c.Email = strings.ToLower(c.Email)
+	_, err := s.pool.Exec(ctx, `insert into email_login_codes (`+emailCodeCols+`)
+		values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+		c.ID, c.Email, c.CodeHash, c.IP, c.Attempts, c.ExpiresAt, c.ConsumedAt, c.CreatedAt)
+	return wrap(err, "create email login code %q", c.ID)
+}
+
+func (s *Store) CountEmailLoginCodes(ctx context.Context, email string, since time.Time) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, `select count(*) from email_login_codes
+		where email = lower($1) and created_at >= $2`, email, since).Scan(&n)
+	return n, wrap(err, "count email login codes for %q", email)
+}
+
+func (s *Store) CountEmailLoginCodesByIP(ctx context.Context, ip string, since time.Time) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, `select count(*) from email_login_codes
+		where ip = $1 and created_at >= $2`, ip, since).Scan(&n)
+	return n, wrap(err, "count email login codes for ip %q", ip)
+}
+
+func (s *Store) ConsumeEmailLoginCodes(ctx context.Context, email string, at time.Time) error {
+	_, err := s.pool.Exec(ctx, `update email_login_codes set consumed_at = $2
+		where email = lower($1) and consumed_at is null`, email, at)
+	return wrap(err, "consume email login codes for %q", email)
+}
+
+func (s *Store) LatestEmailLoginCode(ctx context.Context, email string, now time.Time) (*domain.EmailLoginCode, error) {
+	var c domain.EmailLoginCode
+	err := s.pool.QueryRow(ctx, `select `+emailCodeCols+` from email_login_codes
+		where email = lower($1) and consumed_at is null and expires_at > $2 and attempts < $3
+		order by created_at desc, id desc limit 1`, email, now, domain.EmailCodeMaxAttempts).Scan(
+		&c.ID, &c.Email, &c.CodeHash, &c.IP, &c.Attempts, &c.ExpiresAt, &c.ConsumedAt, &c.CreatedAt)
+	if err != nil {
+		return nil, wrap(err, "email login code for %q", email)
+	}
+	return &c, nil
+}
+
+func (s *Store) AddEmailLoginAttempt(ctx context.Context, id string) error {
+	tag, err := s.pool.Exec(ctx, `update email_login_codes set attempts = attempts + 1
+		where id = $1 and consumed_at is null and attempts < $2`, id, domain.EmailCodeMaxAttempts)
+	return guarded(tag, err, "email login attempt %q", id)
+}
+
+func (s *Store) ConsumeEmailLoginCode(ctx context.Context, id string, at time.Time) error {
+	tag, err := s.pool.Exec(ctx, `update email_login_codes set consumed_at = $2
+		where id = $1 and consumed_at is null and attempts < $3`, id, at, domain.EmailCodeMaxAttempts)
+	return guarded(tag, err, "consume email login code %q", id)
+}
+
+func (s *Store) DeleteEmailLoginCodesBefore(ctx context.Context, before time.Time) error {
+	_, err := s.pool.Exec(ctx, `delete from email_login_codes where created_at < $1`, before)
+	return wrap(err, "delete email login codes")
+}
+
+// guarded is affected for an update whose guard failing is a conflict, not a missing row.
+func guarded(tag pgconn.CommandTag, err error, format string, args ...any) error {
+	if err != nil {
+		return wrap(err, format, args...)
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("%s: %w", fmt.Sprintf(format, args...), store.ErrConflict)
+	}
+	return nil
 }
 
 // --- agents ----------------------------------------------------------------------------
