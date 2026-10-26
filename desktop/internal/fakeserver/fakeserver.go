@@ -1,5 +1,6 @@
 // Package fakeserver is a test double for the slice of shared/api.md the desktop uses:
-// auth (start, token, logout), /v1/me, snapshot, mutations and the WebSocket stream.
+// auth (methods, start, email send, token, logout), /v1/me, snapshot, mutations and the
+// WebSocket stream.
 // It is imported only from tests.
 package fakeserver
 
@@ -24,6 +25,9 @@ import (
 
 // UserID is the account every issued token belongs to.
 const UserID = "user-1"
+
+// EmailCode is the only sign-in code the email_code grant accepts.
+const EmailCode = "ABCD-EFGH"
 
 type loginCode struct {
 	challenge string
@@ -57,6 +61,8 @@ type Server struct {
 	loggedOut     []string
 	tamperState   bool
 	userID        string
+	nameRequired  bool
+	rejectRefresh bool
 
 	// data
 	seq           int64
@@ -97,6 +103,8 @@ func New(t *testing.T) *Server {
 			"repoUrl": "https://example.test/repo", "defaultBranch": "main", "role": "owner"}},
 	}
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/auth/methods", s.handleMethods)
+	mux.HandleFunc("POST /v1/auth/email/send", s.handleEmailSend)
 	mux.HandleFunc("GET /v1/auth/{provider}/start", s.handleStart)
 	mux.HandleFunc("POST /v1/auth/token", s.handleToken)
 	mux.HandleFunc("POST /v1/auth/logout", s.handleLogout)
@@ -108,6 +116,9 @@ func New(t *testing.T) *Server {
 	mux.HandleFunc("GET /v1/orgs/{orgId}/agents", s.authorized(s.handleOrg))
 	mux.HandleFunc("POST /v1/orgs/{orgId}/agents", s.authorized(s.handleOrg))
 	mux.HandleFunc("POST /v1/invitations/accept", s.authorized(s.handleOrg))
+	mux.HandleFunc("GET /v1/invitations/mine", s.authorized(s.handleOrg))
+	mux.HandleFunc("POST /v1/invitations/{id}/accept", s.authorized(s.handleOrg))
+	mux.HandleFunc("POST /v1/invitations/{id}/decline", s.authorized(s.handleOrg))
 	mux.HandleFunc("POST /v1/workspaces", s.authorized(s.handleOrg))
 	mux.HandleFunc("PATCH /v1/workspaces/{id}", s.authorized(s.handleOrg))
 	mux.HandleFunc("GET /v1/workspaces/{id}/members", s.authorized(s.handleOrg))
@@ -155,6 +166,13 @@ func (s *Server) SetFailNext(statuses ...int) {
 func (s *Server) SetUserID(id string) { s.mu.Lock(); s.userID = id; s.mu.Unlock() }
 
 func (s *Server) SetResync(v bool) { s.mu.Lock(); s.resync = v; s.mu.Unlock() }
+
+// SetNameRequired makes the email_code grant answer name_required when name is empty, as
+// the server does for an email that has no user yet.
+func (s *Server) SetNameRequired(v bool) { s.mu.Lock(); s.nameRequired = v; s.mu.Unlock() }
+
+// RejectRefresh makes the refresh_token grant answer 401, as for a revoked session.
+func (s *Server) RejectRefresh(v bool) { s.mu.Lock(); s.rejectRefresh = v; s.mu.Unlock() }
 
 // SetSnapshot overrides the snapshot body; the default is {"seq":N}.
 func (s *Server) SetSnapshot(fn func(seq int64) json.RawMessage) {
@@ -306,6 +324,14 @@ func (s *Server) Typing() <-chan json.RawMessage { return s.typing }
 
 // --- auth handlers ------------------------------------------------------------------
 
+func (s *Server) handleMethods(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"methods": []string{"email", "github"}})
+}
+
+func (s *Server) handleEmailSend(w http.ResponseWriter, _ *http.Request) {
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	redirect, err := url.Parse(q.Get("redirect_uri"))
@@ -337,6 +363,8 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 		CodeVerifier string `json:"codeVerifier"`
 		RefreshToken string `json:"refreshToken"`
 		DeviceID     string `json:"deviceId"`
+		Email        string `json:"email"`
+		Name         string `json:"name"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid json")
@@ -353,8 +381,17 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "bad_request", "invalid code")
 			return
 		}
+	case "email_code":
+		if req.Code != EmailCode || req.Email == "" || req.DeviceID == "" {
+			writeError(w, http.StatusBadRequest, "invalid_code", "invalid or expired code")
+			return
+		}
+		if s.nameRequired && strings.TrimSpace(req.Name) == "" {
+			writeError(w, http.StatusBadRequest, "name_required", "name is required for a new account")
+			return
+		}
 	case "refresh_token":
-		if !s.refresh[req.RefreshToken] {
+		if s.rejectRefresh || !s.refresh[req.RefreshToken] {
 			writeError(w, http.StatusUnauthorized, "unauthorized", "invalid refresh token")
 			return
 		}

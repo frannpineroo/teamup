@@ -10,6 +10,8 @@ const BridgeFQN = "github.com/frannpineroo/teamup/desktop/internal/bridge.Bridge
 
 // Methods is the BridgeApi method list the shim exposes on window.teamup.
 var Methods = []string{"Session", "SignIn", "SignOut", "Snapshot", "Mutate", "PublishPresence",
+	"AuthMethods", "EmailSend", "EmailVerify", "CancelSignIn", "SignedOutReason",
+	"ListMyInvitations", "AcceptInvitationByID", "DeclineInvitation",
 	"Typing", "Resume", "GitTree", "GitFile", "GitDiff", "GitStatus", "GitBranches", "GitHead",
 	"OpenWorkspace", "PickWorkspaceFolder", "WorkspaceFolder", "CloneWorkspace", "ListMembers", "ListAgents", "CreateAgent",
 	"CreateInvitation", "AcceptInvitation",

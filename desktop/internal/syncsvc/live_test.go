@@ -179,3 +179,26 @@ func TestStreamRefusedWithForbiddenIsRevoked(t *testing.T) {
 		return ok && s.Revoked
 	})
 }
+
+func TestRejectedRefreshCallsOnSignedOutOnce(t *testing.T) {
+	calls := make(chan struct{}, 4)
+	srv, w, rec, _ := setup(t, func(c *syncsvc.Config) {
+		c.OnSignedOut = func() { calls <- struct{}{} }
+	})
+	must(t, w.Resume(ctx, 0))
+	rec.waitStatus(t, "live")
+	srv.RejectRefresh(true)
+	srv.ExpireAccessTokens()
+	srv.DropStreams()
+	select {
+	case <-calls:
+	case <-time.After(5 * time.Second):
+		t.Fatal("OnSignedOut was not called")
+	}
+	rec.waitStatus(t, "error")
+	select {
+	case <-calls:
+		t.Fatal("OnSignedOut was called twice")
+	case <-time.After(200 * time.Millisecond):
+	}
+}

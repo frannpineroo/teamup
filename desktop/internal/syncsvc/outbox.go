@@ -44,7 +44,7 @@ func (w *Workspace) drainLoop(ctx context.Context) {
 	for {
 		if err := w.drain(ctx, bo); err != nil {
 			if errors.Is(err, auth.ErrSignedOut) {
-				w.status(Status{Status: "error", Detail: "signed out"})
+				w.signedOut()
 			}
 			return
 		}

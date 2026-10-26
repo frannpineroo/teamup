@@ -40,6 +40,10 @@ var migrations = [][]string{
 		// shared/entities.md device_workspaces.last_opened_at: orders Recent on Home.
 		`alter table device_workspaces add column last_opened_at text`,
 	},
+	{
+		// The last signed-in email and whether its session expired, for the sign-in screen.
+		`create table last_sign_in (id integer primary key check (id = 1), email text not null, reason text not null)`,
+	},
 }
 
 type SQLite struct {
@@ -339,6 +343,35 @@ func (s *SQLite) Me(ctx context.Context) (json.RawMessage, bool, error) {
 
 func (s *SQLite) ClearMe(ctx context.Context) error {
 	_, err := s.db.ExecContext(ctx, `delete from me`)
+	return err
+}
+
+func (s *SQLite) SaveLastSignIn(ctx context.Context, email string) error {
+	_, err := s.db.ExecContext(ctx, `
+		insert into last_sign_in (id, email, reason) values (1, ?, 'active')
+		on conflict (id) do update set email = excluded.email, reason = 'active'`, email)
+	return err
+}
+
+func (s *SQLite) MarkSignInExpired(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, `update last_sign_in set reason = 'expired' where reason = 'active'`)
+	return err
+}
+
+func (s *SQLite) LastSignIn(ctx context.Context) (string, string, bool, error) {
+	var email, reason string
+	err := s.db.QueryRowContext(ctx, `select email, reason from last_sign_in where id = 1`).Scan(&email, &reason)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", false, nil
+	}
+	if err != nil {
+		return "", "", false, err
+	}
+	return email, reason, true, nil
+}
+
+func (s *SQLite) ClearLastSignIn(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, `delete from last_sign_in`)
 	return err
 }
 

@@ -280,3 +280,32 @@ func TestRecentFoldersAndTouch(t *testing.T) {
 		t.Fatalf("RecentFolders = %+v", got)
 	}
 }
+
+func TestLastSignIn(t *testing.T) {
+	s := open(t, tempDB(t))
+	lastSignIn := func() (string, string, bool) {
+		t.Helper()
+		email, reason, found, err := s.LastSignIn(ctx)
+		must(t, err)
+		return email, reason, found
+	}
+	if _, _, found := lastSignIn(); found {
+		t.Fatal("a fresh store has a last sign-in")
+	}
+	must(t, s.MarkSignInExpired(ctx))
+	if _, _, found := lastSignIn(); found {
+		t.Fatal("MarkSignInExpired without a row created one")
+	}
+	must(t, s.SaveLastSignIn(ctx, "user@example.com"))
+	if email, reason, found := lastSignIn(); !found || email != "user@example.com" || reason != "active" {
+		t.Fatalf("after save = %q %q %v", email, reason, found)
+	}
+	must(t, s.MarkSignInExpired(ctx))
+	if email, reason, _ := lastSignIn(); email != "user@example.com" || reason != "expired" {
+		t.Fatalf("after expiry = %q %q", email, reason)
+	}
+	must(t, s.ClearLastSignIn(ctx))
+	if _, _, found := lastSignIn(); found {
+		t.Fatal("ClearLastSignIn kept the row")
+	}
+}

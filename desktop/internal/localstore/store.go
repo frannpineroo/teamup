@@ -62,6 +62,13 @@ type Store interface {
 	Me(ctx context.Context) (json.RawMessage, bool, error)
 	// ClearMe forgets it (sign-out).
 	ClearMe(ctx context.Context) error
+	// SaveLastSignIn records email as signed in (reason 'active'). MarkSignInExpired turns
+	// an active row into 'expired', keeping the email; without an active row it does
+	// nothing. LastSignIn reads the row (false when none); ClearLastSignIn deletes it.
+	SaveLastSignIn(ctx context.Context, email string) error
+	MarkSignInExpired(ctx context.Context) error
+	LastSignIn(ctx context.Context) (email, reason string, found bool, err error)
+	ClearLastSignIn(ctx context.Context) error
 	// ClaimOwner records userID as the account the local data belongs to. When another
 	// account owned it, every snapshot, op and outbox entry is deleted first and it
 	// returns true: one user's private data and unsent ops never reach the next one.

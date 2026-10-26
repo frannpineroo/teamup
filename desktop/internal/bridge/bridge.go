@@ -31,6 +31,7 @@ type Bridge struct {
 
 	mu         sync.Mutex
 	workspaces map[string]*syncsvc.Workspace
+	signingIn  *signInAttempt // the SignIn in flight, for CancelSignIn
 
 	// PickFolder opens the system folder dialog; main wires it to Wails. It is a field,
 	// not a method, so it is not bound on window.teamup.
@@ -69,6 +70,8 @@ func (b *Bridge) Session() (json.RawMessage, error) {
 	defer cancel()
 	ok, err := b.auth.Restore(ctx)
 	if err == nil && !ok {
+		// A remembered active sign-in means the server refused the session: it expired.
+		_ = b.store.MarkSignInExpired(ctx)
 		_ = b.store.ClearMe(ctx)
 		return json.RawMessage("null"), nil
 	}
@@ -90,7 +93,10 @@ func (b *Bridge) Session() (json.RawMessage, error) {
 	return nil, toError(err)
 }
 
-// SignIn runs the browser sign-in and returns GET /v1/me.
+type signInAttempt struct{ cancel context.CancelFunc }
+
+// SignIn runs the browser sign-in and returns GET /v1/me. CancelSignIn ends it early with
+// code cancelled.
 func (b *Bridge) SignIn(provider string) (json.RawMessage, error) {
 	timeout := b.auth.LoginTimeout
 	if timeout <= 0 {
@@ -98,7 +104,77 @@ func (b *Bridge) SignIn(provider string) (json.RawMessage, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout+callTimeout)
 	defer cancel()
-	if err := b.auth.SignIn(ctx, provider); err != nil {
+	attempt := &signInAttempt{cancel: cancel}
+	b.mu.Lock()
+	b.signingIn = attempt
+	b.mu.Unlock()
+	defer func() {
+		// Only forget our own attempt: a newer SignIn may have replaced it.
+		b.mu.Lock()
+		if b.signingIn == attempt {
+			b.signingIn = nil
+		}
+		b.mu.Unlock()
+	}()
+
+	err := b.auth.SignIn(ctx, provider)
+	if err == nil {
+		var me json.RawMessage
+		if me, err = b.auth.Me(ctx); err == nil {
+			if err = b.remember(ctx, me); err == nil {
+				return me, nil
+			}
+		}
+	}
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return nil, &Error{Code: "cancelled", Message: "sign-in cancelled"}
+	}
+	return nil, toError(err)
+}
+
+// CancelSignIn ends the SignIn in flight, if any.
+func (b *Bridge) CancelSignIn() error {
+	b.mu.Lock()
+	attempt := b.signingIn
+	b.signingIn = nil
+	b.mu.Unlock()
+	if attempt != nil {
+		attempt.cancel()
+	}
+	return nil
+}
+
+// AuthMethods returns GET /v1/auth/methods: {"methods": [...]}.
+func (b *Bridge) AuthMethods() (json.RawMessage, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	methods, err := b.auth.Methods(ctx)
+	if err != nil {
+		return nil, toError(err)
+	}
+	if methods == nil {
+		methods = []string{}
+	}
+	out, err := json.Marshal(map[string][]string{"methods": methods})
+	if err != nil {
+		return nil, toError(err)
+	}
+	return out, nil
+}
+
+// EmailSend asks the server to email a sign-in code.
+func (b *Bridge) EmailSend(email string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	return toError(b.auth.EmailSend(ctx, email))
+}
+
+// EmailVerify signs in with an emailed code and returns GET /v1/me, like SignIn. name is
+// only needed when the server answers name_required.
+func (b *Bridge) EmailVerify(email, code, name string) (json.RawMessage, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	if err := b.auth.EmailVerify(ctx, email, code, name); err != nil {
 		return nil, toError(err)
 	}
 	me, err := b.auth.Me(ctx)
@@ -111,12 +187,43 @@ func (b *Bridge) SignIn(provider string) (json.RawMessage, error) {
 	return me, nil
 }
 
+// SignedOutReason says why there is no session: {"reason":"expired","email":...} when the
+// last session was rejected, {"reason":"none","email":null} otherwise.
+func (b *Bridge) SignedOutReason() (json.RawMessage, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	email, reason, found, err := b.store.LastSignIn(ctx)
+	if err != nil {
+		return nil, toError(err)
+	}
+	if !found || reason != "expired" {
+		return json.RawMessage(`{"reason":"none","email":null}`), nil
+	}
+	out, err := json.Marshal(map[string]string{"reason": "expired", "email": email})
+	if err != nil {
+		return nil, toError(err)
+	}
+	return out, nil
+}
+
+// sessionExpired runs when a sync loop's refresh is rejected: every loop stops, the
+// sign-in is marked expired and the frontend hears auth:expired. It runs on its own
+// goroutine, because Stop waits for the loop that reported it.
+func (b *Bridge) sessionExpired() {
+	b.stopWorkspaces()
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	_ = b.store.MarkSignInExpired(ctx)
+	b.emit.Emit("auth:expired", nil)
+}
+
 // remember caches /me and claims the local data for its user. When the data belonged to
 // another account it has just been wiped, so the sync loops built on it are stopped.
 func (b *Bridge) remember(ctx context.Context, me json.RawMessage) error {
 	var body struct {
 		User struct {
-			ID string `json:"id"`
+			ID    string `json:"id"`
+			Email string `json:"email"`
 		} `json:"user"`
 	}
 	if err := json.Unmarshal(me, &body); err != nil || body.User.ID == "" {
@@ -128,6 +235,9 @@ func (b *Bridge) remember(ctx context.Context, me json.RawMessage) error {
 	}
 	if reset {
 		b.stopWorkspaces()
+	}
+	if err := b.store.SaveLastSignIn(ctx, body.User.Email); err != nil {
+		return err
 	}
 	return b.store.SaveMe(ctx, me)
 }
@@ -142,13 +252,17 @@ func (b *Bridge) stopWorkspaces() {
 	}
 }
 
-// SignOut stops every sync loop, revokes the session and forgets the cached /me.
+// SignOut stops every sync loop, revokes the session and forgets the cached /me and the
+// last sign-in, so the sign-in screen shows no expired line.
 func (b *Bridge) SignOut() error {
 	b.stopWorkspaces()
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
 	err := b.auth.SignOut(ctx)
 	if cerr := b.store.ClearMe(ctx); err == nil {
+		err = cerr
+	}
+	if cerr := b.store.ClearLastSignIn(ctx); err == nil {
 		err = cerr
 	}
 	return toError(err)
@@ -288,6 +402,7 @@ func (b *Bridge) workspace(id string) (*syncsvc.Workspace, error) {
 		Store:       b.store,
 		API:         b.auth,
 		Emit:        b.emit,
+		OnSignedOut: func() { go b.sessionExpired() },
 	})
 	b.workspaces[id] = w
 	return w, nil
