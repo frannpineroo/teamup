@@ -101,9 +101,12 @@ describe('SignIn', () => {
   })
 
   it('counts down before a code can be resent', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    await renderSignIn()
-    await toCodeStep()
+    vi.useFakeTimers()
+    await act(async () => { await renderSignIn() })
+    await act(async () => {
+      fireEvent.change(emailField(), { target: { value: 'user@example.com' } })
+      fireEvent.submit(emailField().form!)
+    })
     const resend = () => screen.getByRole('button', { name: /^Resend/ }) as HTMLButtonElement
     expect(resend().textContent).toBe('Resend in 60s')
     expect(resend().disabled).toBe(true)
@@ -112,8 +115,8 @@ describe('SignIn', () => {
     await act(async () => vi.advanceTimersByTime(42_000))
     expect(resend().textContent).toBe('Resend code')
     expect(resend().disabled).toBe(false)
-    fireEvent.click(resend())
-    await waitFor(() => expect(client.emailSend).toHaveBeenCalledTimes(2))
+    await act(async () => { fireEvent.click(resend()) })
+    expect(client.emailSend).toHaveBeenCalledTimes(2)
   })
 
   it('goes back to the start with the email kept', async () => {
