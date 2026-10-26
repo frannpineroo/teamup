@@ -44,7 +44,7 @@ func (s *Server) handleAuthStart(w http.ResponseWriter, r *http.Request) {
 	}
 	p, ok := s.providers[name]
 	if !ok {
-		writeError(w, http.StatusBadRequest, CodeBadRequest, fmt.Sprintf("provider %s is not configured", name))
+		writeError(w, http.StatusNotFound, CodeNotFound, fmt.Sprintf("provider %s is not configured", name))
 		return
 	}
 
@@ -185,8 +185,9 @@ func (s *Server) redirectToClient(w http.ResponseWriter, r *http.Request, ls *do
 }
 
 // upsertUserFromProfile finds or creates the user for a provider profile and stores the
-// provider tokens encrypted. Both providers only hand back verified email addresses, so a
-// new identity whose email matches an existing user is linked to that user.
+// provider tokens encrypted. It applies the normative linking rule of shared/api.md: the
+// identity's owner, else the user with the same verified email (both providers only hand
+// back verified addresses), else a new user. The email code grant follows the same rule.
 func (s *Server) upsertUserFromProfile(ctx context.Context, provider domain.Provider, profile *auth.Profile,
 	tok *auth.TokenSet, now time.Time) (*domain.User, error) {
 	email := strings.ToLower(strings.TrimSpace(profile.Email))
@@ -283,6 +284,8 @@ type tokenRequest struct {
 	DeviceID     string `json:"deviceId"`
 	DeviceName   string `json:"deviceName"`
 	RefreshToken string `json:"refreshToken"`
+	Email        string `json:"email"`
+	Name         string `json:"name"`
 }
 
 type tokenResponse struct {
@@ -293,7 +296,7 @@ type tokenResponse struct {
 	User         userDTO `json:"user"`
 }
 
-// handleAuthToken is POST /v1/auth/token for both grants.
+// handleAuthToken is POST /v1/auth/token for every grant.
 func (s *Server) handleAuthToken(w http.ResponseWriter, r *http.Request) {
 	var req tokenRequest
 	if !decodeJSON(w, r, &req) {
@@ -304,8 +307,10 @@ func (s *Server) handleAuthToken(w http.ResponseWriter, r *http.Request) {
 		s.grantAuthorizationCode(w, r, req)
 	case "refresh_token":
 		s.grantRefreshToken(w, r, req)
+	case "email_code":
+		s.grantEmailCode(w, r, req)
 	default:
-		writeError(w, http.StatusBadRequest, CodeBadRequest, "grantType must be authorization_code or refresh_token")
+		writeError(w, http.StatusBadRequest, CodeBadRequest, "grantType must be authorization_code, refresh_token or email_code")
 	}
 }
 

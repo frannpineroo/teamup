@@ -178,7 +178,6 @@ func (p *GitHubProvider) FetchProfile(ctx context.Context, tok *TokenSet) (*Prof
 		ID        int64  `json:"id"`
 		Login     string `json:"login"`
 		Name      string `json:"name"`
-		Email     string `json:"email"`
 		AvatarURL string `json:"avatar_url"`
 	}
 	headers := map[string]string{"X-GitHub-Api-Version": "2022-11-28"}
@@ -186,23 +185,21 @@ func (p *GitHubProvider) FetchProfile(ctx context.Context, tok *TokenSet) (*Prof
 		return nil, err
 	}
 
-	email := user.Email
-	if email == "" {
-		// GitHub hides the email on /user unless it is public, so fall back to the
-		// verified-primary from /user/emails. An unverified address is never accepted.
-		var emails []struct {
-			Email    string `json:"email"`
-			Primary  bool   `json:"primary"`
-			Verified bool   `json:"verified"`
-		}
-		if err := p.getJSON(ctx, p.EmailsEndpoint, tok.AccessToken, headers, &emails); err != nil {
-			return nil, err
-		}
-		for _, e := range emails {
-			if e.Primary && e.Verified {
-				email = e.Email
-				break
-			}
+	// Always the primary verified address from /user/emails: the public email on /user
+	// carries no verified flag, and the email links this identity to an existing user.
+	var emails []struct {
+		Email    string `json:"email"`
+		Primary  bool   `json:"primary"`
+		Verified bool   `json:"verified"`
+	}
+	if err := p.getJSON(ctx, p.EmailsEndpoint, tok.AccessToken, headers, &emails); err != nil {
+		return nil, err
+	}
+	email := ""
+	for _, e := range emails {
+		if e.Primary && e.Verified {
+			email = e.Email
+			break
 		}
 	}
 	if email == "" {

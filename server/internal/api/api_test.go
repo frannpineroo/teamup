@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/frannpineroo/teamup/server/internal/config"
 	"github.com/frannpineroo/teamup/server/internal/crypto"
 	"github.com/frannpineroo/teamup/server/internal/domain"
+	"github.com/frannpineroo/teamup/server/internal/mail"
 	"github.com/frannpineroo/teamup/server/internal/store/memstore"
 	"github.com/frannpineroo/teamup/server/internal/testfixture"
 	"github.com/frannpineroo/teamup/server/internal/ws"
@@ -56,8 +58,32 @@ func (p *fakeProvider) FetchProfile(context.Context, *auth.TokenSet) (*auth.Prof
 	return &prof, nil
 }
 
+// fakeMailer records every message, or fails with fail when it is set.
+type fakeMailer struct {
+	mu   sync.Mutex
+	sent []mail.Message
+	fail error
+}
+
+func (m *fakeMailer) Send(_ context.Context, msg mail.Message) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.fail != nil {
+		return m.fail
+	}
+	m.sent = append(m.sent, msg)
+	return nil
+}
+
+func (m *fakeMailer) messages() []mail.Message {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]mail.Message(nil), m.sent...)
+}
+
 type harness struct {
 	t        *testing.T
+	mail     *fakeMailer
 	store    *memstore.Store
 	tokens   *auth.TokenIssuer
 	cipher   *crypto.Cipher
@@ -89,13 +115,14 @@ func newHarness(t *testing.T, oauth bool) *harness {
 	}
 	h := &harness{t: t, store: st, tokens: auth.NewTokenIssuer(cfg.JWTSecret), cipher: cipher,
 		provider: &fakeProvider{profile: auth.Profile{ProviderUserID: "gh-1", Email: "new@example.com", Name: "New Person", Login: "newp"}},
-		now:      time.Now().UTC(), hub: ws.New(st)}
+		now:      time.Now().UTC(), hub: ws.New(st), mail: &fakeMailer{}}
 	providers := map[domain.Provider]auth.Provider{}
 	if oauth {
 		providers[domain.ProviderGitHub] = h.provider
 	}
 	srv, err := api.New(api.Deps{Config: cfg, Store: st, Tokens: h.tokens, Cipher: cipher, Providers: providers,
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: func() time.Time { return h.now }, Hub: h.hub})
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: func() time.Time { return h.now }, Hub: h.hub,
+		Mailer: h.mail})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,6 +214,32 @@ func (h *harness) redeem(code, codeVerifier string) result {
 		"codeVerifier": codeVerifier, "deviceId": "device-1", "deviceName": "Laptop"})
 }
 
+// lastCode is the sign-in code in the subject of the newest message to email.
+func (h *harness) lastCode(email string) string {
+	h.t.Helper()
+	msgs := h.mail.messages()
+	for i := len(msgs) - 1; i >= 0; i-- {
+		if msgs[i].To == email {
+			_, code, ok := strings.Cut(msgs[i].Subject, "Your teamup sign-in code: ")
+			if !ok {
+				h.t.Fatalf("subject %q carries no code", msgs[i].Subject)
+			}
+			return code
+		}
+	}
+	h.t.Fatalf("no message to %s", email)
+	return ""
+}
+
+func (h *harness) sendCode(email string) result {
+	return h.do("POST", "/v1/auth/email/send", "", map[string]string{"email": email})
+}
+
+func (h *harness) verifyCode(email, code, name string) result {
+	return h.do("POST", "/v1/auth/token", "", map[string]string{"grantType": "email_code", "email": email,
+		"code": code, "name": name, "deviceId": "device-1", "deviceName": "Laptop"})
+}
+
 func (h *harness) refresh(token string) result {
 	return h.do("POST", "/v1/auth/token", "", map[string]string{"grantType": "refresh_token", "refreshToken": token})
 }
@@ -269,7 +322,7 @@ func TestBrokerRejections(t *testing.T) {
 		{"plain method", "/v1/auth/github/start?" + startQuery(challenge, "plain"), 400},
 		{"malformed challenge", "/v1/auth/github/start?" + startQuery("short", "S256"), 400},
 		{"unknown provider", "/v1/auth/gitlab/start?" + startQuery(challenge, "S256"), 404},
-		{"unconfigured provider", "/v1/auth/google/start?" + startQuery(challenge, "S256"), 400},
+		{"unconfigured provider", "/v1/auth/google/start?" + startQuery(challenge, "S256"), 404},
 		{"callback unknown state", "/v1/auth/github/callback?code=x&state=nope", 400},
 		{"callback missing state", "/v1/auth/github/callback?code=x", 400},
 	}

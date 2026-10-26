@@ -22,6 +22,7 @@ import (
 	"github.com/frannpineroo/teamup/server/internal/auth"
 	"github.com/frannpineroo/teamup/server/internal/config"
 	"github.com/frannpineroo/teamup/server/internal/crypto"
+	"github.com/frannpineroo/teamup/server/internal/mail"
 	"github.com/frannpineroo/teamup/server/internal/store"
 	"github.com/frannpineroo/teamup/server/internal/store/memstore"
 	"github.com/frannpineroo/teamup/server/internal/store/pgstore"
@@ -63,6 +64,7 @@ func run(log *slog.Logger) error {
 		Cipher:    cipher,
 		Providers: api.ProvidersFromConfig(cfg),
 		Logger:    log,
+		Mailer:    mail.New(cfg.SMTP, log),
 	})
 	if err != nil {
 		return err
