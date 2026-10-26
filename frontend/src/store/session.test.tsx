@@ -161,4 +161,16 @@ describe('signed out', () => {
     expect(s.terminal.getState().tabs).toHaveLength(0)
     expect((screen.getByRole('textbox', { name: 'Email' }) as HTMLInputElement).value).toBe(session().user.email)
   })
+
+  it('a second auth:expired keeps the expired line and what was typed', async () => {
+    client.sessionValue = session()
+    const s = await mount()
+    act(() => s.api.openProject('ws-1'))
+    act(() => client.emitAuthExpired())
+    const field = (await screen.findByRole('textbox', { name: 'Email' })) as HTMLInputElement
+    fireEvent.change(field, { target: { value: 'typed@example.com' } })
+    act(() => client.emitAuthExpired())
+    expect(screen.getByText('Your session expired. Sign in again.')).toBeTruthy()
+    expect((screen.getByRole('textbox', { name: 'Email' }) as HTMLInputElement).value).toBe('typed@example.com')
+  })
 })

@@ -69,14 +69,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(
     () =>
       client.onAuthExpired(() => {
-        const email = sessionRef.current?.user.email ?? null
+        // One event per open project: only the first, while signed in, counts. A later one
+        // must not wipe the expired line or what is typed on the sign-in screen.
+        if (!sessionRef.current) return
+        const email = sessionRef.current.user.email
+        sessionRef.current = null
         void terminal.closeAll()
         void client.projects.close().catch(() => {})
         setPending(null)
         setScreen({ kind: 'home' })
         setNotice(null)
         setSession(null)
-        setSignedOut({ expiredEmail: email })
+        setSignedOut((prev) => prev ?? { expiredEmail: email })
       }),
     [],
   )
