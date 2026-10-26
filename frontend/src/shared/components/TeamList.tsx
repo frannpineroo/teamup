@@ -7,11 +7,16 @@ import { isOnline } from '../../lib/privacy'
 import { useDomain, useUi } from '../../store/workspace'
 import { Presence, UnreadBadge } from './ui'
 import { Button } from './Button'
+import { Dialog } from './Dialog'
+import { Invitations } from './settings/Invitations'
 
 /** Team in the sidebar: groups (General first), people with their presence, and agents. */
 export function TeamList() {
-  const { workspace, channels, openChannel, unread, openMember, dispatch, membershipVersion, currentUserId } = useDomain()
+  const { workspace, channels, openChannel, unread, openMember, dispatch, membershipVersion, currentUserId, workspaceRole } =
+    useDomain()
   const { channelId, memberId } = useUi()
+  const canInvite = workspaceRole === 'owner' || workspaceRole === 'admin'
+  const [inviting, setInviting] = useState(false)
   const [roles, setRoles] = useState<Record<string, OrgRole>>({})
   useEffect(() => {
     let cancelled = false
@@ -57,9 +62,24 @@ export function TeamList() {
         </button>
       ))}
 
-      <h2>
-        People
-        <span className="mute"> · {liveCount} online</span>
+      <h2 className="channels-head">
+        <span>
+          People
+          <span className="mute"> · {liveCount} online</span>
+        </span>
+        {canInvite && (
+          <Button
+            variant="ghost"
+            size="sm"
+            iconOnly
+            className="side-add"
+            type="button"
+            aria-label="Invite people"
+            title="Invite people"
+            onClick={() => setInviting(true)}
+            icon="+"
+          />
+        )}
       </h2>
       {people.map((member) => (
         <button key={member.id} type="button" className={`person-row${picked(member.id) ? ' on' : ''}`} onClick={() => openMember(member.id)}>
@@ -71,6 +91,13 @@ export function TeamList() {
           <UnreadBadge unread={unread.byMember[member.id]} />
         </button>
       ))}
+      {inviting && (
+        <Dialog label="Invite people" onClose={() => setInviting(false)}>
+          <div className="modal-body">
+            <Invitations workspaceId={workspace.id} canInviteOwners={workspaceRole === 'owner'} />
+          </div>
+        </Dialog>
+      )}
     </nav>
   )
 }
