@@ -35,6 +35,7 @@ Development Postgres runs in Docker, defined in `compose.yaml`.
 | User      | `teamup`                                           |
 | Password  | `POSTGRES_PASSWORD` in `.env` (gitignored)         |
 | Container | `teamup-pg` (image `postgres:16`)                  |
+| Mailpit   | `teamup-mailpit`: SMTP `127.0.0.1:1025`, inbox `http://127.0.0.1:8025` |
 
 **Why 5433:** the development machine also runs a Homebrew Postgres on `localhost:5432`.
 Anything connecting to 5432 reaches that server instead of the project database and fails with
@@ -44,6 +45,7 @@ Anything connecting to 5432 reaches that server instead of the project database 
 ```bash
 docker compose up -d --wait                                # start (waits for the healthcheck)
 docker compose exec postgres psql -U teamup -d teamup      # psql shell inside the container
+open http://127.0.0.1:8025                                 # Mailpit: sign-in codes and invitations
 docker compose down                                        # stop; data is kept in the named volume
 ```
 
@@ -78,8 +80,9 @@ go test ./...                       # set TEAMUP_TEST_DB_URL to include the Post
   same change in the other, and both must pass `internal/store/storetest`.
 - Schema changes go in a new file under `server/migrations/` and in `shared/entities.md`, in
   the same PR. Never edit a migration that has already been merged.
-- With `TEAMUP_DB_URL` set, the server refuses to start without `TEAMUP_JWT_SECRET` and
-  `TEAMUP_ENCRYPTION_KEY`.
+- With `TEAMUP_DB_URL` set, the server refuses to start without `TEAMUP_JWT_SECRET`,
+  `TEAMUP_ENCRYPTION_KEY`, `TEAMUP_SMTP_HOST` and `TEAMUP_SMTP_FROM` (Mailpit in development).
+  Without SMTP (memstore) emails, sign-in codes included, are written to the server log.
 
 ## Desktop
 

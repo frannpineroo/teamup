@@ -23,9 +23,11 @@ func Run(t *testing.T, open Opener) {
 	t.Run("users", func(t *testing.T) { testUsers(t, open(t)) })
 	t.Run("identities", func(t *testing.T) { testIdentities(t, open(t)) })
 	t.Run("login sessions", func(t *testing.T) { testLoginSessions(t, open(t)) })
+	t.Run("email login codes", func(t *testing.T) { testEmailLoginCodes(t, open(t)) })
 	t.Run("device sessions", func(t *testing.T) { testDeviceSessions(t, open(t)) })
 	t.Run("orgs and members", func(t *testing.T) { testOrgs(t, open(t)) })
 	t.Run("invitations", func(t *testing.T) { testInvitations(t, open(t)) })
+	t.Run("invitations for email", func(t *testing.T) { testInvitationsForEmail(t, open(t)) })
 	t.Run("projects", func(t *testing.T) { testProjects(t, open(t)) })
 	t.Run("membership and deletion", func(t *testing.T) { testMembershipAndDeletion(t, open(t)) })
 	t.Run("agents integrations workspaces", func(t *testing.T) { testAgentsWorkspaces(t, open(t)) })
@@ -117,6 +119,85 @@ func testIdentities(t *testing.T, s store.Store) {
 	}
 	_, err = s.GetIdentity(ctx, domain.ProviderGoogle, "42")
 	wantErr(t, err, store.ErrNotFound)
+
+	// An email identity: provider_user_id is the email, no provider tokens.
+	must(t, s.UpsertIdentity(ctx, &domain.Identity{ID: "i-email", UserID: "u1", Provider: domain.ProviderEmail,
+		ProviderUserID: "u1@example.com", CreatedAt: n, UpdatedAt: n}))
+	byEmail, err := s.GetIdentity(ctx, domain.ProviderEmail, "u1@example.com")
+	must(t, err)
+	if byEmail.UserID != "u1" || byEmail.AccessTokenEnc != nil || byEmail.RefreshTokenEnc != nil {
+		t.Fatalf("email identity = %+v", byEmail)
+	}
+}
+
+func testEmailLoginCodes(t *testing.T, s store.Store) {
+	n := now()
+	mk := func(id, email, ip string, created time.Time) *domain.EmailLoginCode {
+		return &domain.EmailLoginCode{ID: id, Email: email, CodeHash: "hash-" + id, IP: ip,
+			ExpiresAt: created.Add(5 * time.Minute), CreatedAt: created}
+	}
+	must(t, s.CreateEmailLoginCode(ctx, mk("c-old", "a@example.com", "10.0.0.1", n.Add(-2*time.Minute))))
+	must(t, s.CreateEmailLoginCode(ctx, mk("c-new", "a@example.com", "10.0.0.1", n)))
+	must(t, s.CreateEmailLoginCode(ctx, mk("c-other", "b@example.com", "10.0.0.2", n)))
+	wantErr(t, s.CreateEmailLoginCode(ctx, mk("c-new", "a@example.com", "10.0.0.1", n)), store.ErrConflict)
+
+	count := func(email string, since time.Time) int {
+		t.Helper()
+		c, err := s.CountEmailLoginCodes(ctx, email, since)
+		must(t, err)
+		return c
+	}
+	if got := count("a@example.com", n.Add(-time.Minute)); got != 1 {
+		t.Fatalf("count last minute = %d, want 1", got)
+	}
+	if got := count("A@example.com", n.Add(-time.Hour)); got != 2 {
+		t.Fatalf("count last hour = %d, want 2", got)
+	}
+	byIP, err := s.CountEmailLoginCodesByIP(ctx, "10.0.0.1", n.Add(-time.Hour))
+	must(t, err)
+	otherIP, err := s.CountEmailLoginCodesByIP(ctx, "10.0.0.2", n.Add(-time.Hour))
+	must(t, err)
+	if byIP != 2 || otherIP != 1 {
+		t.Fatalf("count by ip = %d/%d, want 2/1", byIP, otherIP)
+	}
+
+	latest, err := s.LatestEmailLoginCode(ctx, "a@example.com", n)
+	must(t, err)
+	if latest.ID != "c-new" || latest.CodeHash != "hash-c-new" || latest.IP != "10.0.0.1" {
+		t.Fatalf("latest = %+v", latest)
+	}
+
+	for range domain.EmailCodeMaxAttempts {
+		must(t, s.AddEmailLoginAttempt(ctx, "c-new"))
+	}
+	wantErr(t, s.AddEmailLoginAttempt(ctx, "c-new"), store.ErrConflict)
+	wantErr(t, s.ConsumeEmailLoginCode(ctx, "c-new", n), store.ErrConflict)
+	latest, err = s.LatestEmailLoginCode(ctx, "a@example.com", n)
+	must(t, err)
+	if latest.ID != "c-old" {
+		t.Fatalf("latest after three attempts = %q, want c-old", latest.ID)
+	}
+
+	must(t, s.ConsumeEmailLoginCode(ctx, "c-old", n))
+	wantErr(t, s.ConsumeEmailLoginCode(ctx, "c-old", n), store.ErrConflict)
+	_, err = s.LatestEmailLoginCode(ctx, "a@example.com", n)
+	wantErr(t, err, store.ErrNotFound)
+
+	// An expired code is never the latest.
+	must(t, s.CreateEmailLoginCode(ctx, mk("c-expired", "a@example.com", "10.0.0.1", n.Add(-10*time.Minute))))
+	_, err = s.LatestEmailLoginCode(ctx, "a@example.com", n)
+	wantErr(t, err, store.ErrNotFound)
+
+	must(t, s.ConsumeEmailLoginCodes(ctx, "b@example.com", n))
+	_, err = s.LatestEmailLoginCode(ctx, "b@example.com", n)
+	wantErr(t, err, store.ErrNotFound)
+
+	must(t, s.CreateEmailLoginCode(ctx, mk("c-stale", "a@example.com", "10.0.0.1", n.Add(-25*time.Hour))))
+	before := count("a@example.com", time.Time{})
+	must(t, s.DeleteEmailLoginCodesBefore(ctx, n.Add(-time.Hour)))
+	if after := count("a@example.com", time.Time{}); after != before-1 {
+		t.Fatalf("delete before: count %d -> %d, want one fewer", before, after)
+	}
 }
 
 func testLoginSessions(t *testing.T, s store.Store) {
@@ -273,6 +354,61 @@ func testInvitations(t *testing.T, s store.Store) {
 	must(t, s.CreateInvitation(ctx, mk("inv5", "w1", "ann@example.com", "t5", n)))
 	_, err = s.GetInvitation(ctx, "missing")
 	wantErr(t, err, store.ErrNotFound)
+
+	// A declined invitation is no longer pending for the invitee, frees the email, and stays
+	// in the admin's list.
+	must(t, s.DeclineInvitation(ctx, "inv4", n))
+	_, err = s.GetPendingInvitation(ctx, "w1", "bob@example.com")
+	wantErr(t, err, store.ErrNotFound)
+	must(t, s.CreateInvitation(ctx, mk("inv6", "w1", "bob@example.com", "t6", n.Add(2*time.Second))))
+	list, err = s.ListPendingInvitations(ctx, "w1")
+	must(t, err)
+	var declined *domain.Invitation
+	for i := range list {
+		if list[i].ID == "inv4" {
+			declined = &list[i]
+		}
+	}
+	if declined == nil || declined.DeclinedAt == nil {
+		t.Fatalf("admin list must include the declined invitation: %+v", list)
+	}
+	wantErr(t, s.DeclineInvitation(ctx, "inv4", n), store.ErrNotFound) // declined
+	wantErr(t, s.DeclineInvitation(ctx, "inv3", n), store.ErrNotFound) // revoked
+	wantErr(t, s.DeclineInvitation(ctx, "inv1", n), store.ErrNotFound) // accepted
+	wantErr(t, s.DeclineInvitation(ctx, "missing", n), store.ErrNotFound)
+}
+
+func testInvitationsForEmail(t *testing.T, s store.Store) {
+	mkUser(t, s, "u1")
+	mkOrg(t, s, "o1", domain.LicenseStandard)
+	for _, ws := range []string{"w1", "w2", "w3", "w4"} {
+		mkWorkspace(t, s, ws, "o1")
+	}
+	n := now()
+	mk := func(id, ws, hash string, created, expires time.Time) *domain.Invitation {
+		return &domain.Invitation{ID: id, OrgID: "o1", WorkspaceID: ws, Email: "bob@example.com", Role: domain.RoleMember,
+			TokenHash: hash, InvitedBy: "u1", ExpiresAt: expires, CreatedAt: created}
+	}
+	week := 7 * 24 * time.Hour
+	must(t, s.CreateInvitation(ctx, mk("inv-w1", "w1", "t1", n, n.Add(week))))
+	must(t, s.CreateInvitation(ctx, mk("inv-w2", "w2", "t2", n.Add(time.Second), n.Add(week))))
+	must(t, s.CreateInvitation(ctx, mk("inv-expired", "w3", "t3", n.Add(-8*24*time.Hour), n.Add(-time.Hour))))
+	must(t, s.CreateInvitation(ctx, mk("inv-revoked", "w4", "t4", n, n.Add(week))))
+	revoked, err := s.GetInvitation(ctx, "inv-revoked")
+	must(t, err)
+	revoked.RevokedAt = &n
+	must(t, s.UpdateInvitation(ctx, revoked))
+
+	got, err := s.ListInvitationsForEmail(ctx, "BOB@example.com", n)
+	must(t, err)
+	if len(got) != 2 || got[0].ID != "inv-w2" || got[1].ID != "inv-w1" {
+		t.Fatalf("ListInvitationsForEmail = %+v", got)
+	}
+	none, err := s.ListInvitationsForEmail(ctx, "nobody@example.com", n)
+	must(t, err)
+	if none == nil || len(none) != 0 {
+		t.Fatalf("no invitations must be an empty list, got %#v", none)
+	}
 }
 
 func testProjects(t *testing.T, s store.Store) {

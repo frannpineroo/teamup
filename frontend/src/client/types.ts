@@ -36,6 +36,9 @@ import type {
 } from '../domain/types'
 
 export type AuthProvider = 'github' | 'google'
+export type AuthMethod = 'email' | AuthProvider
+/** Why there is no session: expired carries the last signed-in email. */
+export type SignedOutReason = { reason: 'expired' | 'none'; email: string | null }
 
 export type SessionOrg = Org & { role: OrgRole }
 export type SessionWorkspace = WorkspaceMeta & { role: OrgRole }
@@ -245,6 +248,7 @@ export type Invitation = {
   acceptedAt: string | null
   acceptedBy: string | null
   revokedAt: string | null
+  declinedAt: string | null
   createdAt: string
 }
 
@@ -261,6 +265,18 @@ export type PendingInvitation = {
   createdAt: string
   expiresAt: string
   expired: boolean
+  declined: boolean
+  declinedAt: string | null
+}
+
+/** A row of GET /v1/invitations/mine: an invitation to the signed-in user's email. */
+export type MyInvitation = {
+  id: string
+  workspace: { id: string; name: string }
+  role: OrgRole
+  invitedBy: { id: string; name: string }
+  createdAt: string
+  expiresAt: string
 }
 
 /** A project linked on this device, for Home. */
@@ -287,7 +303,15 @@ export type ProjectPort = {
 export type WorkspaceClient = {
   readonly kind: 'http' | 'bridge'
   session(): Promise<Session | null>
+  authMethods(): Promise<AuthMethod[]>
   signIn(provider: AuthProvider): Promise<Session>
+  emailSend(email: string): Promise<void>
+  emailVerify(email: string, code: string, name?: string): Promise<Session>
+  /** Cancels the signIn in flight, which then fails with code cancelled. */
+  cancelSignIn(): Promise<void>
+  signedOutReason(): Promise<SignedOutReason>
+  /** Bridge event auth:expired: the session was rejected while in use. */
+  onAuthExpired(cb: () => void): () => void
   signOut(): Promise<void>
   snapshot(workspaceId: string): Promise<SnapshotDTO>
   /** Resolves once the ops are durably queued, not once they are acknowledged. */
@@ -301,15 +325,22 @@ export type WorkspaceClient = {
   listMembers(orgId: string): Promise<OrgMember[]>
   listAgents(orgId: string): Promise<Agent[]>
   createAgent(orgId: string, input: AgentInput): Promise<Agent>
-  // Projects (REST, not ops). createWorkspace, updateWorkspace and acceptInvitation refresh
+  // Projects (REST, not ops). createWorkspace, updateWorkspace and acceptInvitation(ById) refresh
   // the cached session on the Go side.
   createWorkspace(input: WorkspaceInput): Promise<SessionWorkspace>
   updateWorkspace(workspaceId: string, patch: WorkspacePatch): Promise<SessionWorkspace>
   listWorkspaceMembers(workspaceId: string): Promise<OrgMember[]>
-  createInvitation(workspaceId: string, email: string, role: OrgRole): Promise<{ invitation: Invitation; token: string }>
+  createInvitation(
+    workspaceId: string,
+    email: string,
+    role: OrgRole,
+  ): Promise<{ invitation: Invitation; token: string; emailSent: boolean }>
   listInvitations(workspaceId: string): Promise<PendingInvitation[]>
   revokeInvitation(workspaceId: string, invitationId: string): Promise<void>
   acceptInvitation(token: string): Promise<{ workspace: SessionWorkspace }>
+  listMyInvitations(): Promise<MyInvitation[]>
+  acceptInvitationById(id: string): Promise<{ workspace: SessionWorkspace }>
+  declineInvitation(id: string): Promise<void>
   deleteWorkspace(workspaceId: string): Promise<void>
   updateMember(workspaceId: string, userId: string, role: OrgRole): Promise<OrgMember>
   /** The caller's own id is leaving the project. */

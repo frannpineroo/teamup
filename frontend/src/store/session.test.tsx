@@ -103,10 +103,12 @@ describe('closing a project that is gone', () => {
     await act(() => s.api.signOut())
     expect(client.signOut).toHaveBeenCalled()
     expect(s.terminal.getState().tabs).toHaveLength(0)
-    expect(screen.getByText('Signed out')).toBeTruthy()
+    expect(screen.getByText('Sign in to teamup')).toBeTruthy()
+    expect(screen.queryByText('Your session expired. Sign in again.')).toBeNull()
+    expect((screen.getByRole('textbox', { name: 'Email' }) as HTMLInputElement).value).toBe('')
     expect(screen.queryByTestId('screen')).toBeNull()
     client.sessionValue = session()
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue with GitHub' }))
     await waitFor(() => expect(screen.getByTestId('screen').textContent).toBe('home'))
   })
 
@@ -115,5 +117,60 @@ describe('closing a project that is gone', () => {
     client.signOut.mockRejectedValueOnce(new Error('keychain locked'))
     await expect(s.api.signOut()).rejects.toThrow('keychain locked')
     expect(screen.getByTestId('screen')).toBeTruthy()
+  })
+})
+
+describe('signed out', () => {
+  beforeEach(() => {
+    client = installFakeClient()
+  })
+
+  async function mountSignedOut() {
+    const { SessionProvider } = await import('./session')
+    render(
+      <SessionProvider>
+        <span data-testid="screen">app</span>
+      </SessionProvider>,
+    )
+  }
+
+  it('shows the sign-in screen without opening the browser when there is no session', async () => {
+    client.sessionValue = null
+    await mountSignedOut()
+    expect(await screen.findByText('Sign in to teamup')).toBeTruthy()
+    expect(screen.queryByText('Your session expired. Sign in again.')).toBeNull()
+    expect(client.signIn).not.toHaveBeenCalled()
+  })
+
+  it('shows the expired line on boot when the session was rejected', async () => {
+    client.sessionValue = null
+    client.reasonValue = { reason: 'expired', email: 'user@example.com' }
+    await mountSignedOut()
+    expect(await screen.findByText('Your session expired. Sign in again.')).toBeTruthy()
+    expect((screen.getByRole('textbox', { name: 'Email' }) as HTMLInputElement).value).toBe('user@example.com')
+  })
+
+  it('auth:expired closes terminals and shows the expired line', async () => {
+    client.sessionValue = session()
+    const s = await mount()
+    act(() => s.api.openProject('ws-1'))
+    await act(() => s.terminal.openTab('shell'))
+    act(() => client.emitAuthExpired())
+    expect(await screen.findByText('Your session expired. Sign in again.')).toBeTruthy()
+    expect(screen.queryByRole('dialog', { name: 'Close terminals' })).toBeNull()
+    expect(s.terminal.getState().tabs).toHaveLength(0)
+    expect((screen.getByRole('textbox', { name: 'Email' }) as HTMLInputElement).value).toBe(session().user.email)
+  })
+
+  it('a second auth:expired keeps the expired line and what was typed', async () => {
+    client.sessionValue = session()
+    const s = await mount()
+    act(() => s.api.openProject('ws-1'))
+    act(() => client.emitAuthExpired())
+    const field = (await screen.findByRole('textbox', { name: 'Email' })) as HTMLInputElement
+    fireEvent.change(field, { target: { value: 'typed@example.com' } })
+    act(() => client.emitAuthExpired())
+    expect(screen.getByText('Your session expired. Sign in again.')).toBeTruthy()
+    expect((screen.getByRole('textbox', { name: 'Email' }) as HTMLInputElement).value).toBe('typed@example.com')
   })
 })

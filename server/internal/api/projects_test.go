@@ -1,7 +1,9 @@
 package api_test
 
 import (
+	"errors"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -241,5 +243,175 @@ func TestUpdateWorkspaceNullRepoURLClearsIt(t *testing.T) {
 	res = h.expect(h.do("PATCH", path, owner, map[string]any{"name": "Kept"}), http.StatusOK)
 	if str(res.body, "repoUrl") != "https://github.com/a/b" {
 		t.Fatalf("repoUrl after absent = %v", res.body["repoUrl"])
+	}
+}
+
+// invite creates an invitation to the seed project as the fixture owner.
+func (h *harness) invite(email string) result {
+	h.t.Helper()
+	return h.expect(h.do("POST", "/v1/workspaces/"+testfixture.WorkspaceID+"/invitations", h.tokenFor(testfixture.DefaultUserID),
+		map[string]any{"email": email}), http.StatusCreated)
+}
+
+func TestInvitationEmailSent(t *testing.T) {
+	h := newHarness(t, false)
+	res := h.invite("bob@example.com")
+	if res.body["emailSent"] != true {
+		t.Fatalf("emailSent = %v", res.body["emailSent"])
+	}
+	ws, err := h.store.GetWorkspace(ctx, testfixture.WorkspaceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	msgs := h.mail.messages()
+	if len(msgs) != 1 || msgs[0].To != "bob@example.com" ||
+		msgs[0].Subject != testfixture.DefaultUserID+" invited you to "+ws.Name+" on teamup" {
+		t.Fatalf("messages = %+v", msgs)
+	}
+	if token := str(res.body, "token"); strings.Contains(msgs[0].Text, token) {
+		t.Fatal("the invitation email carries the token")
+	}
+	if !strings.Contains(msgs[0].Text, "Open teamup and sign in with bob@example.com to accept.") {
+		t.Fatalf("text = %q", msgs[0].Text)
+	}
+
+	// Reissuing an expired one mails again.
+	h.now = h.now.Add(7*24*time.Hour + time.Minute)
+	if res := h.invite("bob@example.com"); res.body["emailSent"] != true {
+		t.Fatalf("reissue emailSent = %v", res.body["emailSent"])
+	}
+	if n := len(h.mail.messages()); n != 2 {
+		t.Fatalf("messages after reissue = %d, want 2", n)
+	}
+}
+
+func TestInvitationEmailFailureKeepsInvitation(t *testing.T) {
+	h := newHarness(t, false)
+	h.mail.fail = errors.New("smtp down")
+	res := h.invite("bob@example.com")
+	if res.body["emailSent"] != false || str(res.body, "token") == "" {
+		t.Fatalf("invite = %v", res.body)
+	}
+	list := h.expect(h.do("GET", "/v1/workspaces/"+testfixture.WorkspaceID+"/invitations", h.tokenFor(testfixture.DefaultUserID), nil), http.StatusOK)
+	if items, _ := list.body["invitations"].([]any); len(items) != 1 {
+		t.Fatalf("admin list = %v", list.body)
+	}
+}
+
+func mine(h *harness, token string) []any {
+	h.t.Helper()
+	res := h.expect(h.do("GET", "/v1/invitations/mine", token, nil), http.StatusOK)
+	items, ok := res.body["invitations"].([]any)
+	if !ok {
+		h.t.Fatalf("mine = %v", res.body)
+	}
+	return items
+}
+
+func TestMyInvitations(t *testing.T) {
+	h := newHarness(t, false)
+	owner := h.tokenFor(testfixture.DefaultUserID)
+	second := str(h.expect(h.do("POST", "/v1/workspaces", owner, map[string]any{"name": "Second"}), http.StatusCreated).body, "id")
+	bob := h.person("bob")
+	h.invite("bob@example.com")
+	h.now = h.now.Add(time.Second)
+	h.expect(h.do("POST", "/v1/workspaces/"+second+"/invitations", owner, map[string]any{"email": "bob@example.com"}), http.StatusCreated)
+	h.invite("other@example.com")
+
+	items := mine(h, bob)
+	if len(items) != 2 {
+		t.Fatalf("bob's invitations = %v", items)
+	}
+	first := items[0].(map[string]any)
+	if str(first, "workspace", "id") != second || str(first, "workspace", "name") != "Second" ||
+		str(first, "invitedBy", "name") != testfixture.DefaultUserID || str(first, "role") != "member" {
+		t.Fatalf("newest = %v", first)
+	}
+	if got := mine(h, h.person("eve")); len(got) != 0 {
+		t.Fatalf("eve's invitations = %v", got)
+	}
+
+	// Declined, revoked and expired ones are left out.
+	h.expect(h.do("POST", "/v1/invitations/"+str(first, "id")+"/decline", bob, nil), http.StatusNoContent)
+	other := mine(h, bob)[0].(map[string]any)
+	h.expect(h.do("DELETE", "/v1/workspaces/"+testfixture.WorkspaceID+"/invitations/"+str(other, "id"), owner, nil), http.StatusNoContent)
+	if got := mine(h, bob); len(got) != 0 {
+		t.Fatalf("after decline and revoke = %v", got)
+	}
+	carol := h.person("carol")
+	h.invite("carol@example.com")
+	h.now = h.now.Add(8 * 24 * time.Hour)
+	if got := mine(h, carol); len(got) != 0 {
+		t.Fatalf("expired = %v", got)
+	}
+}
+
+func TestAcceptInvitationByID(t *testing.T) {
+	h := newHarness(t, false)
+	owner := h.tokenFor(testfixture.DefaultUserID)
+	bob := h.person("bob")
+	id := str(h.invite("bob@example.com").body, "invitation", "id")
+
+	h.expect(h.do("POST", "/v1/invitations/"+id+"/accept", h.person("eve"), nil), http.StatusForbidden)
+	acc := h.expect(h.do("POST", "/v1/invitations/"+id+"/accept", bob, nil), http.StatusOK)
+	if str(acc.body, "workspace", "id") != testfixture.WorkspaceID || str(acc.body, "workspace", "role") != "member" {
+		t.Fatalf("accept = %v", acc.body)
+	}
+	if _, err := h.store.GetWorkspaceMembership(ctx, testfixture.WorkspaceID, "bob"); err != nil {
+		t.Fatalf("bob is not a member: %v", err)
+	}
+	wantCode(t, h.do("POST", "/v1/invitations/missing/accept", bob, nil), http.StatusNotFound, "not_found")
+
+	carol := h.person("carol")
+	revoked := str(h.invite("carol@example.com").body, "invitation", "id")
+	h.expect(h.do("DELETE", "/v1/workspaces/"+testfixture.WorkspaceID+"/invitations/"+revoked, owner, nil), http.StatusNoContent)
+	wantCode(t, h.do("POST", "/v1/invitations/"+revoked+"/accept", carol, nil), http.StatusNotFound, "not_found")
+
+	declined := str(h.invite("carol@example.com").body, "invitation", "id")
+	h.expect(h.do("POST", "/v1/invitations/"+declined+"/decline", carol, nil), http.StatusNoContent)
+	wantCode(t, h.do("POST", "/v1/invitations/"+declined+"/accept", carol, nil), http.StatusNotFound, "not_found")
+
+	expired := str(h.invite("carol@example.com").body, "invitation", "id")
+	h.now = h.now.Add(8 * 24 * time.Hour)
+	wantCode(t, h.do("POST", "/v1/invitations/"+expired+"/accept", carol, nil), http.StatusNotFound, "not_found")
+}
+
+func TestDeclineInvitation(t *testing.T) {
+	h := newHarness(t, false)
+	owner := h.tokenFor(testfixture.DefaultUserID)
+	base := "/v1/workspaces/" + testfixture.WorkspaceID + "/invitations"
+	bob := h.person("bob")
+	res := h.invite("bob@example.com")
+	id, token := str(res.body, "invitation", "id"), str(res.body, "token")
+
+	h.expect(h.do("POST", "/v1/invitations/"+id+"/decline", h.person("eve"), nil), http.StatusForbidden)
+	h.expect(h.do("POST", "/v1/invitations/"+id+"/decline", bob, nil), http.StatusNoContent)
+	wantCode(t, h.do("POST", "/v1/invitations/"+id+"/decline", bob, nil), http.StatusNotFound, "not_found")
+
+	list := h.expect(h.do("GET", base, owner, nil), http.StatusOK)
+	items, _ := list.body["invitations"].([]any)
+	if len(items) != 1 || items[0].(map[string]any)["declined"] != true || str(items[0].(map[string]any), "declinedAt") == "" {
+		t.Fatalf("admin list = %v", list.body)
+	}
+	wantCode(t, h.do("DELETE", base+"/"+id, owner, nil), http.StatusNotFound, "not_found")
+	wantCode(t, h.do("POST", "/v1/invitations/accept", bob, map[string]any{"token": token}), http.StatusNotFound, "not_found")
+}
+
+func TestDeclineFreesConflict(t *testing.T) {
+	h := newHarness(t, false)
+	owner := h.tokenFor(testfixture.DefaultUserID)
+	bob := h.person("bob")
+	first := str(h.invite("bob@example.com").body, "invitation", "id")
+	h.expect(h.do("POST", "/v1/invitations/"+first+"/decline", bob, nil), http.StatusNoContent)
+
+	h.now = h.now.Add(time.Second)
+	again := str(h.invite("bob@example.com").body, "invitation", "id")
+	items := mine(h, bob)
+	if len(items) != 1 || str(items[0].(map[string]any), "id") != again {
+		t.Fatalf("bob's invitations after re-invite = %v", items)
+	}
+	list := h.expect(h.do("GET", "/v1/workspaces/"+testfixture.WorkspaceID+"/invitations", owner, nil), http.StatusOK)
+	if all, _ := list.body["invitations"].([]any); len(all) != 2 {
+		t.Fatalf("admin must see both rows: %v", list.body)
 	}
 }

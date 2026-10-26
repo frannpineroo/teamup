@@ -80,6 +80,7 @@ type Store struct {
 	identities     map[string]*domain.Identity // "provider|providerUserID"
 	loginSessions  map[string]*domain.LoginSession
 	deviceSessions map[string]*domain.DeviceSession
+	emailCodes     map[string]*domain.EmailLoginCode
 
 	orgs        map[string]*domain.Organization
 	orgMembers  map[string]map[string]*domain.OrgMembership // orgID -> userID
@@ -102,6 +103,7 @@ func New() *Store {
 		identities:     map[string]*domain.Identity{},
 		loginSessions:  map[string]*domain.LoginSession{},
 		deviceSessions: map[string]*domain.DeviceSession{},
+		emailCodes:     map[string]*domain.EmailLoginCode{},
 		orgs:           map[string]*domain.Organization{},
 		orgMembers:     map[string]map[string]*domain.OrgMembership{},
 		invitations:    map[string]*domain.Invitation{},
@@ -409,8 +411,14 @@ func (s *Store) ListOrgsForUser(_ context.Context, userID string) ([]store.OrgWi
 
 // --- invitations ----------------------------------------------------------------------
 
+// pendingInvitation is neither accepted nor revoked: the admin's list, declined included.
 func pendingInvitation(inv *domain.Invitation) bool {
 	return inv.AcceptedAt == nil && inv.RevokedAt == nil
+}
+
+// openInvitation is pending and not declined: it still blocks a new one and can be acted on.
+func openInvitation(inv *domain.Invitation) bool {
+	return pendingInvitation(inv) && inv.DeclinedAt == nil
 }
 
 func (s *Store) CreateInvitation(_ context.Context, inv *domain.Invitation) error {
@@ -420,8 +428,8 @@ func (s *Store) CreateInvitation(_ context.Context, inv *domain.Invitation) erro
 		if existing.TokenHash == inv.TokenHash {
 			return fmt.Errorf("create invitation: token taken: %w", store.ErrConflict)
 		}
-		// unique (workspace_id, email) where accepted_at is null and revoked_at is null
-		if existing.WorkspaceID == inv.WorkspaceID && strings.EqualFold(existing.Email, inv.Email) && pendingInvitation(existing) {
+		// unique (workspace_id, email) where accepted_at, revoked_at and declined_at are null
+		if existing.WorkspaceID == inv.WorkspaceID && strings.EqualFold(existing.Email, inv.Email) && openInvitation(existing) {
 			return fmt.Errorf("create invitation for %q: already pending: %w", inv.Email, store.ErrConflict)
 		}
 	}
@@ -461,7 +469,7 @@ func (s *Store) GetPendingInvitation(_ context.Context, workspaceID, email strin
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	for _, inv := range s.invitations {
-		if inv.WorkspaceID == workspaceID && strings.EqualFold(inv.Email, email) && pendingInvitation(inv) {
+		if inv.WorkspaceID == workspaceID && strings.EqualFold(inv.Email, email) && openInvitation(inv) {
 			return clone(inv), nil
 		}
 	}
@@ -490,6 +498,34 @@ func (s *Store) UpdateInvitation(_ context.Context, inv *domain.Invitation) erro
 		return fmt.Errorf("update invitation %q: %w", inv.ID, store.ErrNotFound)
 	}
 	s.invitations[inv.ID] = clone(inv)
+	return nil
+}
+
+func (s *Store) ListInvitationsForEmail(_ context.Context, email string, now time.Time) ([]domain.Invitation, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := []domain.Invitation{}
+	for _, inv := range s.invitations {
+		if strings.EqualFold(inv.Email, email) && openInvitation(inv) && inv.WorkspaceID != "" && inv.ExpiresAt.After(now) {
+			out = append(out, *clone(inv))
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].CreatedAt.After(out[j].CreatedAt) || (out[i].CreatedAt.Equal(out[j].CreatedAt) && out[i].ID > out[j].ID)
+	})
+	return out, nil
+}
+
+func (s *Store) DeclineInvitation(_ context.Context, id string, at time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	inv, ok := s.invitations[id]
+	if !ok || !openInvitation(inv) {
+		return fmt.Errorf("decline invitation %q: %w", id, store.ErrNotFound)
+	}
+	c := clone(inv)
+	c.DeclinedAt = &at
+	s.invitations[id] = c
 	return nil
 }
 

@@ -123,6 +123,54 @@ func (c *Client) Do(ctx context.Context, method, path string, body, out any) err
 	}
 }
 
+// Methods returns GET /v1/auth/methods: the sign-in methods the server offers.
+func (c *Client) Methods(ctx context.Context) ([]string, error) {
+	resp, err := c.send(ctx, http.MethodGet, "/v1/auth/methods", nil, "")
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, readError(resp)
+	}
+	var body struct {
+		Methods []string `json:"methods"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		return nil, fmt.Errorf("auth: decode methods: %w", err)
+	}
+	return body.Methods, nil
+}
+
+// EmailSend asks the server to email a sign-in code to email.
+func (c *Client) EmailSend(ctx context.Context, email string) error {
+	resp, err := c.send(ctx, http.MethodPost, "/v1/auth/email/send", mustJSON(map[string]string{"email": email}), "")
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return readError(resp)
+	}
+	return nil
+}
+
+// EmailVerify redeems an emailed code (the email_code grant) for this device and stores
+// the session like SignIn. name is only needed for an email that has no user yet; the
+// server's error code (invalid_code, name_required, rate_limited) comes back intact.
+func (c *Client) EmailVerify(ctx context.Context, email, code, name string) error {
+	tok, err := c.exchange(ctx, mustJSON(map[string]string{
+		"grantType": "email_code", "email": email, "code": code, "name": name,
+		"deviceId": c.DeviceID, "deviceName": c.DeviceName,
+	}))
+	if err != nil {
+		return err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.storeLocked(tok)
+}
+
 // Me returns GET /v1/me verbatim.
 func (c *Client) Me(ctx context.Context) (json.RawMessage, error) {
 	var me json.RawMessage

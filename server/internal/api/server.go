@@ -16,6 +16,7 @@ import (
 	"github.com/frannpineroo/teamup/server/internal/config"
 	"github.com/frannpineroo/teamup/server/internal/crypto"
 	"github.com/frannpineroo/teamup/server/internal/domain"
+	"github.com/frannpineroo/teamup/server/internal/mail"
 	"github.com/frannpineroo/teamup/server/internal/store"
 	"github.com/frannpineroo/teamup/server/internal/ws"
 )
@@ -30,6 +31,8 @@ type Deps struct {
 	Providers map[domain.Provider]auth.Provider
 	Logger    *slog.Logger
 	Hub       *ws.Hub
+	// Mailer sends sign-in codes and invitations; nil logs them.
+	Mailer mail.Mailer
 	// Now is the clock; tests replace it to move past TTLs.
 	Now func() time.Time
 }
@@ -43,6 +46,7 @@ type Server struct {
 	log       *slog.Logger
 	now       func() time.Time
 	hub       *ws.Hub
+	mailer    mail.Mailer
 	// mutationLimit applies the per-connection ops limit to POST /mutations, keyed by
 	// user and workspace.
 	mutationLimit *ws.Limiter
@@ -61,6 +65,7 @@ func New(d Deps) (*Server, error) {
 		log:       d.Logger,
 		now:       d.Now,
 		hub:       d.Hub,
+		mailer:    d.Mailer,
 
 		mutationLimit: ws.NewLimiter(ws.OpsPerSecond),
 	}
@@ -72,6 +77,9 @@ func New(d Deps) (*Server, error) {
 	}
 	if s.now == nil {
 		s.now = func() time.Time { return time.Now().UTC() }
+	}
+	if s.mailer == nil {
+		s.mailer = mail.LogMailer{Log: s.log}
 	}
 	if s.hub == nil {
 		s.hub = ws.New(d.Store)
@@ -111,6 +119,8 @@ func (s *Server) Handler() http.Handler {
 	})
 
 	r.Route("/v1", func(r chi.Router) {
+		r.Get("/auth/methods", s.handleAuthMethods)
+		r.Post("/auth/email/send", s.handleEmailSend)
 		r.Get("/auth/{provider}/start", s.handleAuthStart)
 		r.Get("/auth/{provider}/callback", s.handleAuthCallback)
 		r.Post("/auth/token", s.handleAuthToken)
@@ -126,6 +136,9 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/orgs/{orgId}/agents", s.handleListAgents)
 			r.Post("/orgs/{orgId}/agents", s.handleCreateAgent)
 			r.Post("/invitations/accept", s.handleAcceptInvitation)
+			r.Get("/invitations/mine", s.handleMyInvitations)
+			r.Post("/invitations/{invitationId}/accept", s.handleAcceptInvitationByID)
+			r.Post("/invitations/{invitationId}/decline", s.handleDeclineInvitation)
 			r.Post("/workspaces", s.handleCreateWorkspace)
 			r.Patch("/workspaces/{id}", s.handleUpdateWorkspace)
 			r.Delete("/workspaces/{id}", s.handleDeleteWorkspace)

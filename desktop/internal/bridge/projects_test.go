@@ -240,3 +240,25 @@ func TestRefusedLeaveKeepsSyncing(t *testing.T) {
 		t.Fatalf("sync did not resume: accepted = %v", srv.AcceptedIDs())
 	}
 }
+
+func TestMyInvitationCallsHitTheServer(t *testing.T) {
+	srv := fakeserver.New(t)
+	b, _ := signedInBridge(t, srv, &auth.MemKeychain{})
+	if _, err := b.ListMyInvitations(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.AcceptInvitationByID("inv-1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.DeclineInvitation("inv-1"); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		`GET /v1/invitations/mine `,
+		`POST /v1/invitations/inv-1/accept `,
+		`POST /v1/invitations/inv-1/decline `,
+	}
+	if got := srv.OrgCalls(); !slices.Equal(got, want) {
+		t.Fatalf("calls = %q", got)
+	}
+}

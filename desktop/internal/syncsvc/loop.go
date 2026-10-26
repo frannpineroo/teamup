@@ -68,7 +68,7 @@ func (w *Workspace) run(ctx context.Context) {
 			return
 		}
 		if errors.Is(err, auth.ErrSignedOut) {
-			w.status(Status{Status: "error", Detail: "signed out"})
+			w.signedOut()
 			return
 		}
 		if errors.Is(err, errRevoked) {

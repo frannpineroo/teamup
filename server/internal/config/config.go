@@ -27,6 +27,18 @@ type OAuthClient struct {
 
 func (c OAuthClient) Configured() bool { return c.ClientID != "" && c.ClientSecret != "" }
 
+// SMTPConfig is the mail server for sign-in codes and invitations.
+type SMTPConfig struct {
+	Host     string
+	Port     int
+	User     string
+	Password string
+	From     string
+}
+
+// Configured reports whether a mail server is set; without one messages are logged.
+func (c SMTPConfig) Configured() bool { return c.Host != "" }
+
 type Config struct {
 	Addr          string
 	DatabaseURL   string
@@ -36,6 +48,7 @@ type Config struct {
 	Google        OAuthClient
 	PublicURL     string
 	CORSOrigins   []string
+	SMTP          SMTPConfig
 
 	usingDevJWTSecret     bool
 	usingDevEncryptionKey bool
@@ -91,6 +104,25 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("TEAMUP_JWT_SECRET must be at least 32 bytes")
 	}
 
+	cfg.SMTP = SMTPConfig{
+		Host:     os.Getenv("TEAMUP_SMTP_HOST"),
+		User:     os.Getenv("TEAMUP_SMTP_USER"),
+		Password: os.Getenv("TEAMUP_SMTP_PASSWORD"),
+		From:     os.Getenv("TEAMUP_SMTP_FROM"),
+	}
+	port, err := strconv.Atoi(envOr("TEAMUP_SMTP_PORT", "587"))
+	if err != nil {
+		return nil, fmt.Errorf("TEAMUP_SMTP_PORT: %w", err)
+	}
+	cfg.SMTP.Port = port
+	// With a real database people sign in by email, so the codes must actually be sent.
+	if !cfg.UsingMemStore() && !cfg.SMTP.Configured() {
+		return nil, fmt.Errorf("TEAMUP_SMTP_HOST is required when TEAMUP_DB_URL is set")
+	}
+	if cfg.SMTP.Configured() && cfg.SMTP.From == "" {
+		return nil, fmt.Errorf("TEAMUP_SMTP_FROM is required when TEAMUP_SMTP_HOST is set")
+	}
+
 	cfg.CORSOrigins = splitList(envOr("TEAMUP_CORS_ORIGINS",
 		"http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173"))
 
@@ -109,6 +141,9 @@ func (c *Config) LogWarnings(log *slog.Logger) {
 	}
 	if c.UsingMemStore() {
 		log.Warn("TEAMUP_DB_URL is not set; running against the in-memory store. All data is lost on restart.")
+	}
+	if !c.SMTP.Configured() {
+		log.Warn("email: SMTP not configured, messages are logged")
 	}
 }
 

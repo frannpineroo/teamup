@@ -26,6 +26,7 @@ JSON field names are `camelCase` on the wire and `snake_case` in SQL.
 | `ActorKind` | `user`, `agent` |
 | `OrgRole` | `owner`, `admin`, `member`, `guest` |
 | `LicenseKind` | `standard`, `enterprise` |
+| `Provider` | `github`, `google`, `email` |
 | `PresenceState` | `active`, `away`, `idle`, `working`, `paused`, `review` |
 | `TaskStatus` | `backlog`, `in_progress`, `review`, `completed` |
 | `TaskPriority` | `none`, `low`, `medium`, `high`, `urgent` |
@@ -55,13 +56,14 @@ JSON field names are `camelCase` on the wire and `snake_case` in SQL.
 
 ### `identities`
 
-One row per linked OAuth provider account. A user may link both GitHub and Google.
+One row per sign-in method of a user (`github`, `google`, `email`). A user may link all
+three; the link is the verified email.
 
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | text pk | |
 | `user_id` | text fk -> users.id | cascade |
-| `provider` | text not null | `github` \| `google` |
+| `provider` | text not null | `github` \| `google` \| `email` |
 | `provider_user_id` | text not null | |
 | `provider_login` | text null | GitHub handle |
 | `access_token_enc` | bytea null | AES-GCM, key from `TEAMUP_ENCRYPTION_KEY` |
@@ -69,7 +71,8 @@ One row per linked OAuth provider account. A user may link both GitHub and Googl
 | `token_expires_at` | timestamptz null | |
 | `scopes` | text null | space separated |
 
-Constraints: `unique (provider, provider_user_id)`, `index (user_id)`.
+Constraints: `unique (provider, provider_user_id)`, `index (user_id)`. For `email`,
+`provider_user_id` is the lowercased email and the token columns are null.
 
 ### `device_sessions`
 
@@ -107,6 +110,24 @@ Short-lived state for the OAuth broker flow (see `api.md`). Not exposed to clien
 | `consumed_at` | timestamptz null | |
 | `expires_at` | timestamptz not null | 10 minutes |
 
+### `email_login_codes`
+
+One-time sign-in codes sent by email (see `api.md`). Not exposed to clients; rows older than
+24 hours are deleted.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | text pk | |
+| `email` | text not null | lowercased |
+| `code_hash` | text not null | sha256 hex of `email:CODE` |
+| `ip` | text not null | `RemoteAddr` host |
+| `attempts` | integer not null default 0 | dead at 3 |
+| `expires_at` | timestamptz not null | 5 minutes |
+| `consumed_at` | timestamptz null | set on success or when a newer code is sent |
+| `created_at` | timestamptz not null | |
+
+Indexes: `index (email, created_at)`, `index (ip, created_at)`.
+
 ### `organizations`
 
 | Column | Type | Notes |
@@ -141,8 +162,10 @@ Primary key `(org_id, user_id)`; `index (user_id)`.
 | `accepted_by` | text fk -> users.id null | |
 | `workspace_id` | text fk -> workspaces.id null | cascade; null only on invitations accepted before migration 00007 |
 | `revoked_at` | timestamptz null | |
+| `declined_at` | timestamptz null | set when the invitee declines |
 
-Constraints: `unique (workspace_id, email) where accepted_at is null and revoked_at is null`.
+Constraints: `unique (workspace_id, email) where accepted_at is null and revoked_at is null
+and declined_at is null`.
 An invitation is to a workspace (shown as a "project" in the UI); accepting it adds the user
 to the workspace and, when missing, to its org.
 

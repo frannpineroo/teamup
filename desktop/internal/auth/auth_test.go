@@ -158,3 +158,24 @@ func TestSignOutRevokesAndClears(t *testing.T) {
 		t.Fatalf("access token after sign-out = %v, want ErrSignedOut", err)
 	}
 }
+
+func TestEmailVerifyStoresRefreshToken(t *testing.T) {
+	srv := fakeserver.New(t)
+	kc := &auth.MemKeychain{}
+	c := newClient(srv, kc)
+	if err := c.EmailVerify(ctx, "user@example.com", fakeserver.EmailCode, ""); err != nil {
+		t.Fatal(err)
+	}
+	if tok, _ := kc.Get(); tok == "" {
+		t.Fatal("refresh token not stored")
+	}
+	if tok, err := c.AccessToken(ctx); err != nil || tok == "" {
+		t.Fatalf("access token = %q, %v", tok, err)
+	}
+
+	err := newClient(srv, &auth.MemKeychain{}).EmailVerify(ctx, "user@example.com", "WXYZ-WXYZ", "")
+	var he *auth.HTTPError
+	if !errors.As(err, &he) || he.Code != "invalid_code" {
+		t.Fatalf("wrong code = %v", err)
+	}
+}

@@ -53,6 +53,9 @@ type Config struct {
 	Sleep       func(ctx context.Context, d time.Duration) error // nil: time-based
 	Heartbeat   time.Duration                                    // 0: 5 s
 	CompactAt   int                                              // 0: 1000
+	// OnSignedOut is called once, on the loop's goroutine, when the stream or the outbox
+	// stops because the session was rejected. It must not block on Stop.
+	OnSignedOut func()
 }
 
 // Workspace syncs one workspace. Its zero value is not usable; call New.
@@ -63,6 +66,8 @@ type Workspace struct {
 	cancel context.CancelFunc
 	done   chan struct{}
 	kick   chan struct{} // Mutate wakes the drainer
+
+	signedOutOnce sync.Once
 
 	mu       sync.Mutex
 	started  bool
@@ -128,6 +133,14 @@ func (w *Workspace) Resume(ctx context.Context, lastSeq int64) error {
 }
 
 // Stop ends the sync loop and waits for it to exit.
+// signedOut reports a rejected session: a status for the frontend and, once, OnSignedOut.
+func (w *Workspace) signedOut() {
+	w.status(Status{Status: "error", Detail: "signed out"})
+	if w.cfg.OnSignedOut != nil {
+		w.signedOutOnce.Do(w.cfg.OnSignedOut)
+	}
+}
+
 func (w *Workspace) Stop() {
 	w.mu.Lock()
 	if w.stopped {

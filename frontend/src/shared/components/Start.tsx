@@ -6,6 +6,7 @@ import { terminal } from '../../store/terminal'
 import { explain } from './LinkRepo'
 import { ChooseProjectDialog, NewProjectDialog } from './ProjectDialogs'
 import { Button } from './Button'
+import { PendingInvitations } from './PendingInvitations'
 
 type Action = 'open' | 'clone' | 'join'
 type Dialogs =
@@ -196,23 +197,26 @@ export function Start() {
           )}
           {errors.join && <p className="form-error" role="alert">{errors.join}</p>}
         </section>
-        <section className="start-recent">
-          <h2>Recent</h2>
-          {rows.length === 0 ? (
-            <p className="mute">No projects yet</p>
-          ) : (
-            <ul aria-label="Recent">
-              {rows.map(({ ws, where }) => (
-                <li key={ws.id}>
-                  <button type="button" className="start-project" onClick={() => openProject(ws.id)}>
-                    <b>{ws.name}</b>
-                    <span className="mute">{where}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        <div className="start-side">
+          <PendingInvitations />
+          <section className="start-recent">
+            <h2>Recent</h2>
+            {rows.length === 0 ? (
+              <p className="mute">No projects yet</p>
+            ) : (
+              <ul aria-label="Recent">
+                {rows.map(({ ws, where }) => (
+                  <li key={ws.id}>
+                    <button type="button" className="start-project" onClick={() => openProject(ws.id)}>
+                      <b>{ws.name}</b>
+                      <span className="mute">{where}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
       </div>
       {dialog?.kind === 'new' && (
         <NewProjectDialog

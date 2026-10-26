@@ -86,6 +86,26 @@ func (b *Bridge) AcceptInvitation(token string) (json.RawMessage, error) {
 	return out, nil
 }
 
+// ListMyInvitations returns GET /v1/invitations/mine.
+func (b *Bridge) ListMyInvitations() (json.RawMessage, error) {
+	return b.org(http.MethodGet, "/v1/invitations/mine", nil)
+}
+
+// AcceptInvitationByID accepts one of ListMyInvitations and refreshes the cached /me.
+func (b *Bridge) AcceptInvitationByID(id string) (json.RawMessage, error) {
+	out, err := b.org(http.MethodPost, "/v1/invitations/"+url.PathEscape(id)+"/accept", nil)
+	if err != nil {
+		return nil, err
+	}
+	b.refreshMe()
+	return out, nil
+}
+
+func (b *Bridge) DeclineInvitation(id string) error {
+	_, err := b.org(http.MethodPost, "/v1/invitations/"+url.PathEscape(id)+"/decline", nil)
+	return err
+}
+
 // refreshMe re-reads /v1/me into the cache, so matches and an offline start see the new
 // project. Best effort: the next Session call heals a failure.
 func (b *Bridge) refreshMe() {

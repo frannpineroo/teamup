@@ -17,6 +17,8 @@ const (
 	CodeConflict     = "conflict"
 	CodeRateLimited  = "rate_limited"
 	CodeInternal     = "internal"
+	CodeInvalidCode  = "invalid_code"
+	CodeNameRequired = "name_required"
 )
 
 // maxBodyBytes caps every JSON request body.

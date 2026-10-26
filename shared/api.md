@@ -8,11 +8,17 @@ UTC strings. Errors use a single shape:
 ```
 
 Codes: `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict`,
-`rate_limited`, `internal`.
+`rate_limited`, `internal`, `invalid_code` (400), `name_required` (400).
 
 Authenticated requests carry `Authorization: Bearer <accessToken>`.
 
-## Authentication: OAuth broker with PKCE
+## Authentication
+
+There are two ways to sign in: the OAuth broker (GitHub or Google, below) and a one-time
+code sent by email (`POST /v1/auth/email/send` and the `email_code` grant). Both end in
+`POST /v1/auth/token` and return the same session.
+
+### OAuth broker with PKCE
 
 The desktop app is a public client, so it never holds a provider client secret. The
 server is the confidential client and brokers the exchange. PKCE runs between the desktop
@@ -53,6 +59,37 @@ Rules:
   `sub`, `sid` (device session), `orgs`, `iat`, `exp`. 15 minute lifetime.
 - Refresh tokens are opaque 32-byte random values, stored hashed, rotated on every use.
   Presenting a rotated token revokes the session chain and returns `unauthorized`.
+- Refresh tokens last 30 days from their last rotation (sliding).
+- Identity linking by verified email. On every sign-in, whatever the method: when the
+  identity `(provider, provider_user_id)` exists, the user is its owner; otherwise, when a
+  user's `email` equals the method's verified email, the identity is added to that user;
+  otherwise a new user is created (for `email` this needs `name`, for GitHub and Google the
+  name comes from the profile). GitHub always uses the primary verified address from
+  `/user/emails`; without one the sign-in fails. A sign-in never changes `users.email`.
+- `start` for a provider the server has not configured responds `404 not_found`.
+
+### `GET /v1/auth/methods`
+
+No auth. `{ "methods": ["email", "github", "google"] }`, in that fixed order. `email` is
+always present; `github` and `google` only when the server has their client id and secret.
+
+### `POST /v1/auth/email/send`
+
+No auth. `{ "email": "..." }` -> `204`, whether or not a user has that email.
+
+- The email is lowercased and trimmed; it must contain `@` and be at most 254 bytes
+  (`400 bad_request`).
+- Limits, counted over stored codes: 1 per minute and 5 per hour per email, 20 per hour per
+  IP (the `RemoteAddr` host; `X-Forwarded-For` is not trusted). Over a limit: `429
+  rate_limited` with a message that says when to retry ("try again in 1 minute", "try again
+  in 1 hour"), and nothing is sent.
+- Live codes of that email are consumed, and a new one is created: 8 characters of
+  Crockford base32 (`0-9 A-Z` without `I L O U`), shown as `ABCD-EFGH`, valid 5 minutes,
+  at most 3 attempts. Only `sha256(email + ":" + CODE)` is stored.
+- When sending the email fails the code row stays (it counts for the limits) and the
+  response is `500 internal`.
+- Codes older than 24 hours are deleted on each send.
+
 
 ### `GET /v1/auth/{provider}/start`
 
@@ -75,7 +112,22 @@ Provider redirect target. Query: `code`, `state`. Responds `302` to the loopback
 { "grantType": "refresh_token", "refreshToken": "..." }
 ```
 
-Both return:
+```json
+{ "grantType": "email_code", "email": "...", "code": "ABCD-EFGH",
+  "deviceId": "...", "deviceName": "...", "name": "..." }
+```
+
+`email_code`: the email is normalized as in `send`, and the code ignores case, dashes and
+spaces. The newest live code of that email (not consumed, not expired, fewer than 3
+attempts) must match; otherwise `400 invalid_code` ("invalid or expired code"), and a
+mismatch adds an attempt. When it matches and no user has that email, `name` (trimmed,
+1-80 characters) is required: without it the response is `400 name_required` and the code
+is neither consumed nor charged an attempt; over 80 characters is `400 bad_request`. For an
+existing user `name` is ignored. On success the code is consumed atomically (of two
+concurrent redeems one wins, the other gets `invalid_code`) and the `email` identity is
+upserted with `provider_user_id` = the email.
+
+All grants return:
 
 ```json
 { "accessToken": "...", "tokenType": "Bearer", "expiresIn": 900,
@@ -113,8 +165,8 @@ org: a project invitee joins the owner's org and must not see people from other 
 `{ "token": "..." }` -> `{ "workspace": { "id", "orgId", "name", "repoUrl", "defaultBranch",
 "role" } }`, where `role` is the caller's final role in the workspace.
 
-- Unknown or revoked token: `404 not_found` ("invitation not found"); expired: `404
-  not_found` ("invitation has expired").
+- Unknown, revoked or declined token: `404 not_found` ("invitation not found"); expired:
+  `404 not_found` ("invitation has expired").
 - The invitation is bound to its email: a user signed in with another address gets `403
   forbidden`.
 - Already accepted by the same user: `200` with the workspace (idempotent); accepted by
@@ -122,6 +174,24 @@ org: a project invitee joins the owner's org and must not see people from other 
 - Adds the user to the org when missing (role `member`, or `guest` for a `guest`
   invitation; an existing org role is kept) and to the workspace when missing (the
   invitation's role; an existing workspace role is kept). Accepting never lowers a role.
+
+### `GET /v1/invitations/mine`
+
+`{ "invitations": [ { "id", "workspace": { "id", "name" }, "role", "invitedBy": { "id",
+"name" }, "createdAt", "expiresAt" } ] }`: invitations to the caller's email that are not
+accepted, revoked, declined nor expired, newest first. `invitedBy.name` is `""` when that
+user no longer exists.
+
+### `POST /v1/invitations/{id}/accept`
+
+Accepts by id with the same rules and response as `POST /v1/invitations/accept`. The
+invitation must be to the caller's email (`403 forbidden` otherwise); unknown, revoked,
+declined or expired: `404 not_found`.
+
+### `POST /v1/invitations/{id}/decline`
+
+Sets `declined_at`; `204`. The invitation must be to the caller's email (`403 forbidden`)
+and pending: not accepted, revoked, declined nor expired (`404 not_found`).
 
 ### `GET /v1/orgs/{orgId}/agents`, `POST /v1/orgs/{orgId}/agents`
 
@@ -192,23 +262,28 @@ connection of the workspace gets a `revoked` frame and is closed.
 
 ### `POST /v1/workspaces/{id}/invitations`
 
-`{ "email": "...", "role": "member" }` -> `201 { "invitation": {...}, "token": "..." }`.
+`{ "email": "...", "role": "member" }` -> `201 { "invitation": {...}, "token": "...",
+"emailSent": true }`.
 Requires project admin; only a project `owner` invites with role `owner`. `role` defaults to
 `member`. `409 conflict` when that person is already a member **of the workspace** (being in
 the org does not matter) or a pending, unexpired invitation for that email and workspace
-exists. An expired pending one is reissued with a new token. The raw token is returned
-exactly once and only its hash is stored. Invitations last 7 days.
+exists (a declined one does not count). An expired pending one is reissued with a new token.
+The raw token is returned exactly once and only its hash is stored. Invitations last 7 days.
+After saving it, the server emails the invitee who invites them, to which project and with
+which role, and that they should sign in with that email; the email carries no token nor
+link. When sending fails the invitation stays and `emailSent` is `false`.
 
 ### `GET /v1/workspaces/{id}/invitations`
 
 Requires project admin. `{ "invitations": [ { "id", "email", "role", "invitedBy",
-"createdAt", "expiresAt", "expired" } ] }`: pending ones (neither accepted nor revoked),
-expired ones included with `expired: true`, newest first. Never includes the token hash.
+"createdAt", "expiresAt", "expired", "declined", "declinedAt" } ] }`: pending ones (neither
+accepted nor revoked), expired ones included with `expired: true` and declined ones with
+`declined: true`, newest first. Never includes the token hash.
 
 ### `DELETE /v1/workspaces/{id}/invitations/{invitationId}`
 
 Requires project admin. Sets `revoked_at`; `204`. `404 not_found` when the invitation does
-not exist, belongs to another workspace, or was already accepted or revoked.
+not exist, belongs to another workspace, or was already accepted, revoked or declined.
 
 ## Workspace data
 
@@ -455,7 +530,13 @@ The port:
 ```ts
 interface WorkspaceClient {
   session(): Promise<Session | null>
+  authMethods(): Promise<AuthMethod[]>            // 'email' | 'github' | 'google'
   signIn(provider: 'github' | 'google'): Promise<Session>
+  emailSend(email: string): Promise<void>
+  emailVerify(email: string, code: string, name?: string): Promise<Session>
+  cancelSignIn(): Promise<void>                   // the signIn in flight fails with cancelled
+  signedOutReason(): Promise<{ reason: 'expired' | 'none'; email: string | null }>
+  onAuthExpired(cb: () => void): () => void       // bridge event auth:expired
   signOut(): Promise<void>
   snapshot(workspaceId: string): Promise<Snapshot>
   mutate(ops: LocalOp[]): Promise<void>
@@ -480,10 +561,13 @@ interface WorkspaceClient {
   updateMember(workspaceId: string, userId: string, role: OrgRole): Promise<{ user: User; role: OrgRole }>
   removeMember(workspaceId: string, userId: string): Promise<void> // the caller's own id is leaving
   listWorkspaceMembers(workspaceId: string): Promise<{ user: User; role: OrgRole }[]>
-  createInvitation(workspaceId: string, email: string, role: OrgRole): Promise<{ invitation: Invitation; token: string }>
+  createInvitation(workspaceId: string, email: string, role: OrgRole): Promise<{ invitation: Invitation; token: string; emailSent: boolean }>
   listInvitations(workspaceId: string): Promise<PendingInvitation[]>
   revokeInvitation(workspaceId: string, invitationId: string): Promise<void>
   acceptInvitation(token: string): Promise<{ workspace: SessionWorkspace }>
+  listMyInvitations(): Promise<MyInvitation[]>
+  acceptInvitationById(id: string): Promise<{ workspace: SessionWorkspace }>
+  declineInvitation(id: string): Promise<void>
   projects: ProjectPort
 }
 
@@ -601,9 +685,17 @@ starting with `-` is stored with a leading space, so it never reads as an option
 by a quit or a crash are deleted when the app starts and when it shuts down.
 
 The org calls map one to one to `GET /v1/orgs/{orgId}/members` and `GET`/`POST
-/v1/orgs/{orgId}/agents`. Project calls map to the `/v1/workspaces` routes and `POST
-/v1/invitations/accept`; createWorkspace, updateWorkspace and acceptInvitation refresh the
-cached `/v1/me`. Agents are not op-driven, so after `createAgent` the client
+/v1/orgs/{orgId}/agents`. Project calls map to the `/v1/workspaces` routes and the
+`/v1/invitations` routes; createWorkspace, updateWorkspace, acceptInvitation and
+acceptInvitationById refresh the cached `/v1/me`.
+
+Sign-in in the desktop: `emailVerify` and `signIn` store the refresh token in the keychain
+and cache `/v1/me`. The desktop remembers the last signed-in email locally; when the
+session is rejected (on start, or when a sync loop's refresh gets `unauthorized`)
+`signedOutReason` answers `expired` with that email, and after `signOut` it answers `none`.
+A rejected refresh in a sync loop stops every loop and emits the Wails event
+`auth:expired`. Bridge error codes `invalid_code`, `name_required` and `rate_limited` reach
+the frontend unchanged; a cancelled `signIn` fails with `cancelled`. Agents are not op-driven, so after `createAgent` the client
 refetches the snapshot; in the desktop the bridge does it and emits `teamup:status` with
 `resync: true`.
 

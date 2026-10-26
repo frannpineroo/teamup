@@ -87,7 +87,24 @@ type Invitation struct {
 	AcceptedAt  *time.Time `json:"acceptedAt"`
 	AcceptedBy  *string    `json:"acceptedBy"`
 	RevokedAt   *time.Time `json:"revokedAt"`
+	DeclinedAt  *time.Time `json:"declinedAt"`
 	CreatedAt   time.Time  `json:"createdAt"`
+}
+
+// EmailCodeMaxAttempts is how many wrong guesses kill an email sign-in code.
+const EmailCodeMaxAttempts = 3
+
+// EmailLoginCode is a one-time sign-in code sent by email. Only its hash is stored.
+// Never exposed to clients.
+type EmailLoginCode struct {
+	ID         string     `json:"id"`
+	Email      string     `json:"email"`
+	CodeHash   string     `json:"-"`
+	IP         string     `json:"ip"`
+	Attempts   int        `json:"attempts"`
+	ExpiresAt  time.Time  `json:"expiresAt"`
+	ConsumedAt *time.Time `json:"consumedAt"`
+	CreatedAt  time.Time  `json:"createdAt"`
 }
 
 type Workspace struct {

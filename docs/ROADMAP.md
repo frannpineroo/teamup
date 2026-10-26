@@ -16,7 +16,7 @@ este documento no las reemplaza, solo secuencia el trabajo sobre ellas.
   `docs/phases/` es histórico (fases 0 y 7).
 - **Al mergear**, actualizar la tabla de estado de este archivo.
 
-## Estado actual (2026-09-29)
+## Estado actual (2026-10-25)
 
 | Fase | Qué es | Estado | Dónde |
 | --- | --- | --- | --- |
@@ -35,6 +35,7 @@ este documento no las reemplaza, solo secuencia el trabajo sobre ellas.
 | Shell único | Sin barra superior, un solo sidebar por vista, panel derecho Files/Git (adelanta R3), notificaciones en lugar de Activity, ⌘K con tres comandos, componentes en `shared/components` | ✅ Hecha | `shell-unico`, ver `docs/superpowers/specs/2026-10-11-shell-unico-design.md` |
 | R2, R4 | Rediseño de Tasks (árbol y board) y del resto de las vistas | ✅ Hecha | ver `docs/PENDIENTES.md` |
 | R5 | Rediseño macOS (incluye correcciones R5b: CSS único, paneles redimensionables y Tasks como tablero) | ✅ Hecha | `r5-rediseno-macos`, ver `docs/superpowers/specs/2026-10-20-r5-rediseno-macos-design.md` |
+| Login | Login con email y GitHub | ✅ Hecha (2026-10-25) | `login-email-github`, ver `docs/superpowers/specs/2026-10-25-login-email-github-design.md` |
 | — | Endurecimiento (OAuth real e2e, rate limit, limpieza de sesiones, invitaciones por email) | ⬜ No empezada | — |
 | 9 | Vista en vivo del modelo de datos | ✅ Hecha | ver "Fases planeadas" |
 | 10 | Configuración de la app (workspaces, invitaciones, grupos) | ✅ Hecha | ver "Fases planeadas" |

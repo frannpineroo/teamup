@@ -24,6 +24,22 @@ describe('Team', () => {
     expect(screen.queryByLabelText('Agent name')).toBeNull()
   })
 
+  it('an admin invites people from the + next to People', async () => {
+    const { client } = await bootWorkspace({}, team, { role: 'admin' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Invite people' }))
+    const dialog = screen.getByRole('dialog', { name: 'Invite people' })
+    fireEvent.change(within(dialog).getByLabelText('Email'), { target: { value: 'bob@example.com' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create invitation' }))
+    expect(await within(dialog).findByText('Invitation sent to bob@example.com.')).toBeTruthy()
+    expect(client.createInvitation).toHaveBeenCalledWith('ws-1', 'bob@example.com', 'member')
+  })
+
+  it('a member has no invite button', async () => {
+    await bootWorkspace({}, team, { role: 'member' })
+    await screen.findByRole('navigation', { name: 'Conversations' })
+    expect(screen.queryByRole('button', { name: 'Invite people' })).toBeNull()
+  })
+
   it('an agent shows only the header: no controls, no note, no chat', async () => {
     await bootWorkspace({ agents: [agent('agent-1')] }, team, { role: 'owner', memberId: 'agent-1' })
     expect(screen.queryByRole('button', { name: /pause|stop|resume/i })).toBeNull()

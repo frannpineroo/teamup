@@ -74,6 +74,26 @@ type Store interface {
 	// two concurrent redemptions of the same code cannot both succeed.
 	ConsumeLoginSession(ctx context.Context, id string, at time.Time) error
 
+	// --- email sign-in codes ---------------------------------------------------------
+	CreateEmailLoginCode(ctx context.Context, c *domain.EmailLoginCode) error
+	// CountEmailLoginCodes counts the codes of email created at or after since.
+	CountEmailLoginCodes(ctx context.Context, email string, since time.Time) (int, error)
+	// CountEmailLoginCodesByIP counts the codes requested from ip at or after since.
+	CountEmailLoginCodesByIP(ctx context.Context, ip string, since time.Time) (int, error)
+	// ConsumeEmailLoginCodes marks every unconsumed code of email consumed at at.
+	ConsumeEmailLoginCodes(ctx context.Context, email string, at time.Time) error
+	// LatestEmailLoginCode is the newest live code of email: not consumed, expiring after
+	// now and with fewer than EmailCodeMaxAttempts attempts. ErrNotFound when none.
+	LatestEmailLoginCode(ctx context.Context, email string, now time.Time) (*domain.EmailLoginCode, error)
+	// AddEmailLoginAttempt adds one attempt to a live code, atomically; ErrConflict when
+	// the code is consumed or already dead.
+	AddEmailLoginAttempt(ctx context.Context, id string) error
+	// ConsumeEmailLoginCode consumes a live code, atomically; ErrConflict when it is
+	// consumed or dead, so of two concurrent redeems only one succeeds.
+	ConsumeEmailLoginCode(ctx context.Context, id string, at time.Time) error
+	// DeleteEmailLoginCodesBefore deletes the codes created before before.
+	DeleteEmailLoginCodesBefore(ctx context.Context, before time.Time) error
+
 	// --- device sessions (refresh token chains) -----------------------------------
 	CreateDeviceSession(ctx context.Context, s *domain.DeviceSession) error
 	GetDeviceSession(ctx context.Context, id string) (*domain.DeviceSession, error)
@@ -101,11 +121,19 @@ type Store interface {
 	GetInvitation(ctx context.Context, id string) (*domain.Invitation, error)
 	GetInvitationByTokenHash(ctx context.Context, hash string) (*domain.Invitation, error)
 	// GetPendingInvitation is the invitation for email to workspaceID that is neither
-	// accepted nor revoked, expired or not.
+	// accepted, revoked nor declined, expired or not.
 	GetPendingInvitation(ctx context.Context, workspaceID, email string) (*domain.Invitation, error)
-	// ListPendingInvitations lists those for workspaceID, newest first.
+	// ListPendingInvitations lists those for workspaceID that are neither accepted nor
+	// revoked (declined ones included: it is the admin's list), newest first.
 	ListPendingInvitations(ctx context.Context, workspaceID string) ([]domain.Invitation, error)
 	UpdateInvitation(ctx context.Context, inv *domain.Invitation) error
+	// ListInvitationsForEmail lists the invitations to email (compared lowercased) that
+	// are not accepted, revoked nor declined, expire after now and have a workspace,
+	// newest first.
+	ListInvitationsForEmail(ctx context.Context, email string, now time.Time) ([]domain.Invitation, error)
+	// DeclineInvitation sets declined_at only when the invitation is neither accepted,
+	// revoked nor declined; ErrNotFound otherwise.
+	DeclineInvitation(ctx context.Context, id string, at time.Time) error
 
 	// --- agents ----------------------------------------------------------------------
 	CreateAgent(ctx context.Context, a *domain.Agent) error

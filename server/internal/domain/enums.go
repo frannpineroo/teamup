@@ -236,12 +236,15 @@ func (s AgentRunStatus) Valid() bool {
 	return false
 }
 
-// Provider identifies an OAuth provider supported by the auth broker.
+// Provider identifies a sign-in method: an OAuth provider of the auth broker, or email.
 type Provider string
 
 const (
 	ProviderGitHub Provider = "github"
 	ProviderGoogle Provider = "google"
+	ProviderEmail  Provider = "email"
 )
 
-func (p Provider) Valid() bool { return p == ProviderGitHub || p == ProviderGoogle }
+func (p Provider) Valid() bool {
+	return p == ProviderGitHub || p == ProviderGoogle || p == ProviderEmail
+}

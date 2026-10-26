@@ -318,11 +318,28 @@ func (s *Server) handleCreateWorkspaceInvitation(w http.ResponseWriter, r *http.
 		s.storeError(w, r, err, "workspace not found", "a pending invitation for that email already exists")
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"invitation": inv, "token": token})
+	writeJSON(w, http.StatusCreated, map[string]any{"invitation": inv, "token": token,
+		"emailSent": s.sendInvitationEmail(r, ws, inv)})
 }
 
-// handleListInvitations is GET /v1/workspaces/{id}/invitations: pending ones, expired
-// included and flagged.
+// sendInvitationEmail tells the invitee about inv. A failure is logged and reported as
+// false: the invitation stands and the admin can still share the token.
+func (s *Server) sendInvitationEmail(r *http.Request, ws *domain.Workspace, inv *domain.Invitation) bool {
+	ctx := r.Context()
+	inviter, err := s.store.GetUser(ctx, inv.InvitedBy)
+	if err != nil {
+		s.log.ErrorContext(ctx, "invitation email failed", "invitationId", inv.ID, "err", err)
+		return false
+	}
+	if err := s.mailer.Send(ctx, invitationMessage(inviter.Name, ws.Name, inv.Role, inv.Email, inv.ExpiresAt)); err != nil {
+		s.log.ErrorContext(ctx, "invitation email failed", "invitationId", inv.ID, "err", err)
+		return false
+	}
+	return true
+}
+
+// handleListInvitations is GET /v1/workspaces/{id}/invitations: pending ones, expired and
+// declined included and flagged.
 func (s *Server) handleListInvitations(w http.ResponseWriter, r *http.Request) {
 	ws, _, ok := s.projectAdmin(w, r)
 	if !ok {
@@ -334,19 +351,22 @@ func (s *Server) handleListInvitations(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	type pendingDTO struct {
-		ID        string         `json:"id"`
-		Email     string         `json:"email"`
-		Role      domain.OrgRole `json:"role"`
-		InvitedBy string         `json:"invitedBy"`
-		CreatedAt time.Time      `json:"createdAt"`
-		ExpiresAt time.Time      `json:"expiresAt"`
-		Expired   bool           `json:"expired"`
+		ID         string         `json:"id"`
+		Email      string         `json:"email"`
+		Role       domain.OrgRole `json:"role"`
+		InvitedBy  string         `json:"invitedBy"`
+		CreatedAt  time.Time      `json:"createdAt"`
+		ExpiresAt  time.Time      `json:"expiresAt"`
+		Expired    bool           `json:"expired"`
+		Declined   bool           `json:"declined"`
+		DeclinedAt *time.Time     `json:"declinedAt"`
 	}
 	now := s.now()
 	out := make([]pendingDTO, 0, len(list))
 	for _, inv := range list {
 		out = append(out, pendingDTO{ID: inv.ID, Email: inv.Email, Role: inv.Role, InvitedBy: inv.InvitedBy,
-			CreatedAt: inv.CreatedAt, ExpiresAt: inv.ExpiresAt, Expired: !now.Before(inv.ExpiresAt)})
+			CreatedAt: inv.CreatedAt, ExpiresAt: inv.ExpiresAt, Expired: !now.Before(inv.ExpiresAt),
+			Declined: inv.DeclinedAt != nil, DeclinedAt: inv.DeclinedAt})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].CreatedAt.After(out[j].CreatedAt) })
 	writeJSON(w, http.StatusOK, map[string]any{"invitations": out})
@@ -360,7 +380,7 @@ func (s *Server) handleRevokeInvitation(w http.ResponseWriter, r *http.Request) 
 	}
 	ctx := r.Context()
 	inv, err := s.store.GetInvitation(ctx, chi.URLParam(r, "invitationId"))
-	if err == nil && (inv.WorkspaceID != ws.ID || inv.AcceptedAt != nil || inv.RevokedAt != nil) {
+	if err == nil && (inv.WorkspaceID != ws.ID || inv.AcceptedAt != nil || inv.RevokedAt != nil || inv.DeclinedAt != nil) {
 		err = store.ErrNotFound
 	}
 	if err != nil {
