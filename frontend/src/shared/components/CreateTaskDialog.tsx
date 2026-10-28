@@ -6,6 +6,7 @@ import type { TaskPriority, TaskStatus } from '../../types'
 import { Dialog } from './Dialog'
 import { LabelPicker } from './LabelPicker'
 import { Button } from './Button'
+import { MenuButton } from './MenuButton'
 
 const STATUSES: { id: TaskStatus; label: string }[] = [
   { id: 'backlog', label: 'Backlog' },
@@ -27,7 +28,7 @@ export function CreateTaskDialog({ onClose, initialStatus = 'backlog' }: { onClo
   const [assignees, setAssignees] = useState<string[]>([])
   const [items, setItems] = useState<string[]>([])
   const [item, setItem] = useState('')
-  const toggle = (id: string) => setAssignees((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+  const chosen = workspace.members.filter((m) => assignees.includes(m.id))
   const add = () => {
     if (!item.trim()) return
     setItems((prev) => [...prev, item.trim()])
@@ -56,28 +57,38 @@ export function CreateTaskDialog({ onClose, initialStatus = 'backlog' }: { onClo
       >
         <input autoFocus aria-label="Task title" placeholder="Task title" value={title} onChange={(e) => setTitle(e.target.value)} />
         <textarea aria-label="Description" placeholder="Description" value={description} onChange={(e) => setDescription(e.target.value)} />
+        <div className="field-row">
+          <span>Status</span>
+          <MenuButton
+            label="Status"
+            display={STATUSES.find((s) => s.id === status)!.label}
+            value={status}
+            options={STATUSES}
+            onChange={(next) => setStatus(next as TaskStatus)}
+          />
+        </div>
+        <div className="field-row">
+          <span>Priority</span>
+          <MenuButton
+            label="Priority"
+            display={PRIORITIES.find((p) => p.id === priority)!.label}
+            value={priority}
+            options={PRIORITIES}
+            onChange={(next) => setPriority(next as TaskPriority)}
+          />
+        </div>
+        <div className="field-row">
+          <span>Assignees</span>
+          <MenuButton
+            label="Assignees"
+            display={chosen.length === 0 ? 'Nobody' : chosen.length > 2 ? `${chosen.length} people` : chosen.map(displayName).join(', ')}
+            value={assignees}
+            options={workspace.members.map((m) => ({ id: m.id, label: displayName(m), hint: m.kind === 'agent' ? <span className="mute">agent</span> : undefined }))}
+            onChange={(next) => setAssignees(next as string[])}
+          />
+        </div>
         <label className="field-row">
-          Status
-          <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value as TaskStatus)}>
-            {STATUSES.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field-row">
-          Priority
-          <select aria-label="Priority" value={priority} onChange={(e) => setPriority(e.target.value as TaskPriority)}>
-            {PRIORITIES.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field-row">
-          Due
+          <span>Due</span>
           <input type="date" aria-label="Due date" value={due} onChange={(e) => setDue(e.target.value)} />
         </label>
         <fieldset>
@@ -87,16 +98,6 @@ export function CreateTaskDialog({ onClose, initialStatus = 'backlog' }: { onClo
             onAdd={(name) => setLabels((prev) => (prev.some((l) => l.toLowerCase() === name.toLowerCase()) ? prev : [...prev, name]))}
             onRemove={(name) => setLabels((prev) => prev.filter((l) => l.toLowerCase() !== name.toLowerCase()))}
           />
-        </fieldset>
-        <fieldset>
-          <legend>Assignees</legend>
-          {workspace.members.map((m) => (
-            <label key={m.id} className="check-row">
-              <input type="checkbox" aria-label={displayName(m)} checked={assignees.includes(m.id)} onChange={() => toggle(m.id)} />
-              {displayName(m)}
-              <span className="mute">{m.kind}</span>
-            </label>
-          ))}
         </fieldset>
         <fieldset>
           <legend>Checklist</legend>
