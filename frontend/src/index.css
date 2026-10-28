@@ -2933,6 +2933,7 @@ button:focus-visible {
   border-radius: 10px;
   padding: 0;
   display: grid;
+  align-content: start;
   gap: 8px;
   min-height: 120px;
   border: 0;
@@ -4097,6 +4098,7 @@ button:focus-visible {
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  max-width: none;
   overflow: hidden;
   padding: 24px;
 }
