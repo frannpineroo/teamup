@@ -11,8 +11,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-
-	"github.com/go-git/go-git/v5"
 )
 
 // CloneError carries git's own explanation of a failed clone.
@@ -31,7 +29,7 @@ func IsRepo(path string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", ErrNotRepo, err)
 	}
-	repo, err := git.PlainOpenWithOptions(abs, &git.PlainOpenOptions{DetectDotGit: true})
+	repo, err := openRepo(abs)
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", ErrNotRepo, err)
 	}

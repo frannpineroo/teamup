@@ -42,7 +42,7 @@ func NormalizeRepoURL(raw string) string {
 // OriginURL returns the first URL of the origin remote of the clone at root, or "" when
 // it has no origin.
 func OriginURL(root string) (string, error) {
-	repo, err := git.PlainOpenWithOptions(root, &git.PlainOpenOptions{DetectDotGit: true})
+	repo, err := openRepo(root)
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", ErrNotRepo, err)
 	}
