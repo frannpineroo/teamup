@@ -64,7 +64,7 @@ func (c *Config) OAuthConfigured() bool { return c.GitHub.Configured() || c.Goog
 // when a value that is present is malformed.
 func Load() (*Config, error) {
 	cfg := &Config{
-		Addr:        envOr("TEAMUP_ADDR", ":8787"),
+		Addr:        envOr("TEAMUP_ADDR", ":8788"),
 		DatabaseURL: os.Getenv("TEAMUP_DB_URL"),
 		GitHub: OAuthClient{
 			ClientID:     os.Getenv("TEAMUP_GITHUB_CLIENT_ID"),
@@ -74,7 +74,7 @@ func Load() (*Config, error) {
 			ClientID:     os.Getenv("TEAMUP_GOOGLE_CLIENT_ID"),
 			ClientSecret: os.Getenv("TEAMUP_GOOGLE_CLIENT_SECRET"),
 		},
-		PublicURL: strings.TrimSuffix(envOr("TEAMUP_PUBLIC_URL", "http://localhost:8787"), "/"),
+		PublicURL: strings.TrimSuffix(envOr("TEAMUP_PUBLIC_URL", "http://localhost:8788"), "/"),
 	}
 
 	secret := os.Getenv("TEAMUP_JWT_SECRET")

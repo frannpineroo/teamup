@@ -69,7 +69,7 @@ automatically.
 
 ```bash
 cd server
-go run ./cmd/server                 # in-memory store on :8787
+go run ./cmd/server                 # in-memory store on :8788
 set -a; source ../.env; set +a      # then, to use Postgres:
 go run ./cmd/server
 go run ./cmd/seed -owner <email>    # after first sign-in: org + workspace you own, idempotent
@@ -87,7 +87,7 @@ go test ./...                       # set TEAMUP_TEST_DB_URL to include the Post
 ## Desktop
 
 The Wails app lives in `desktop/`. It talks to the server on `TEAMUP_SERVER_URL` (default
-`http://localhost:8787`), so start the server first.
+`http://localhost:8788`), so start the server first.
 
 ```bash
 desktop/scripts/build-frontend.sh   # builds frontend/ into the embed target
@@ -102,6 +102,27 @@ go test ./...
   deleted when their terminal tab ends.
 - The refresh token lives only in the OS keychain, under service `teamup` (account = server
   base URL); the access token is kept in memory.
+
+## Installed copy for daily use
+
+`scripts/local/install.sh` installs a separate copy for daily use on this Mac, so real work
+never shares data with development:
+
+| | Development | Installed copy |
+| --- | --- | --- |
+| App | `go run ./cmd/teamup` | `/Applications/teamup.app` |
+| Server | `:8788`, started by hand | `127.0.0.1:8787`, launchd `dev.teamup.local.server` |
+| Database | `teamup` | `teamup_local` (same container) |
+| Local data | `<UserConfigDir>/teamup` | `<UserConfigDir>/teamup-local` |
+
+- Run the script again to update the installed copy to the current code (quit the app first).
+- Daily `pg_dump` at 12:30 into `~/Documents/teamup-backups` (newest 14 kept), launchd
+  `dev.teamup.local.backup`. Restore with `scripts/local/restore.sh <dump>`.
+- Logs in `~/Library/Logs/teamup-local/`. Sign-in codes arrive in Mailpit.
+- The GitHub and Google OAuth apps call back to `http://localhost:8787`, so that address
+  belongs to the installed copy, which is the one that signs in with them. Development runs on
+  `:8788` and signs in by email.
+- Docker Desktop must start at login (Settings → General) for the server to come up.
 
 ## Secrets
 

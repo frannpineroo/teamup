@@ -20,7 +20,7 @@ func TestMemstoreDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !cfg.UsingMemStore() || cfg.Addr != ":8787" || cfg.SMTP.Configured() {
+	if !cfg.UsingMemStore() || cfg.Addr != ":8788" || cfg.SMTP.Configured() {
 		t.Fatalf("defaults = %+v", cfg)
 	}
 }

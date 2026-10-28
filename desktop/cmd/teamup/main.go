@@ -27,7 +27,12 @@ import (
 //go:embed all:dist
 var dist embed.FS
 
-const defaultServerURL = "http://localhost:8787"
+// Set with -ldflags "-X main.…" by scripts/local/install.sh, so the installed app talks to
+// its own server and keeps its data apart from the development build.
+var (
+	defaultServerURL = "http://localhost:8788"
+	dataDirName      = "teamup"
+)
 
 // emitter adapts the Wails event manager to syncsvc.Emitter.
 type emitter struct{ app *application.App }
@@ -50,7 +55,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	dataDir := filepath.Join(configDir, "teamup")
+	dataDir := filepath.Join(configDir, dataDirName)
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return err
 	}

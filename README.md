@@ -25,7 +25,7 @@ are normative. Every implementation follows them; see `AGENTS.md`.
 ```bash
 cd frontend
 npm install
-npm run dev          # http://localhost:5173, proxies /v1 to the server on :8787
+npm run dev          # http://localhost:5173, proxies /v1 to the server on :8788
 npm test -- --run
 npm run lint
 npm run build
@@ -38,7 +38,7 @@ Go version is pinned in `server/go.mod`. Router chi, Postgres driver pgx, migrat
 Without a database the server uses the in-memory store, which starts empty:
 
 ```bash
-cd server && go run ./cmd/server     # http://localhost:8787
+cd server && go run ./cmd/server     # http://localhost:8788
 ```
 
 With Postgres (the local Docker database on `127.0.0.1:5433` is described in `AGENTS.md`):
