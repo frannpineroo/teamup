@@ -133,7 +133,7 @@ func Open(ctx context.Context, path string, opts Options) (*Service, error) {
 	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
 		abs = resolved
 	}
-	repo, err := git.PlainOpenWithOptions(abs, &git.PlainOpenOptions{DetectDotGit: true})
+	repo, err := openRepo(abs)
 	if err != nil {
 		return nil, fmt.Errorf("gitsvc: open repository at %q: %w", abs, err)
 	}

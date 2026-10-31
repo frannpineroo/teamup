@@ -16,6 +16,12 @@ async function openCreateTask() {
   return ctx
 }
 
+// Opens a field's menu and picks an option; multi-select menus stay open.
+function pick(field: string, option: RegExp | string, role = 'menuitemradio') {
+  if (!screen.queryByRole('menu', { name: field })) fireEvent.click(screen.getByRole('button', { name: field }))
+  fireEvent.click(screen.getByRole(role, { name: option }))
+}
+
 const ops = (ctx: Awaited<ReturnType<typeof openCreateTask>>) => ctx.client.mutated.flat()
 
 describe('Create task', () => {
@@ -23,9 +29,10 @@ describe('Create task', () => {
     const ctx = await openCreateTask()
     fireEvent.change(screen.getByLabelText('Task title'), { target: { value: '  Login  ' } })
     fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'OAuth flow' } })
-    fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'in_progress' } })
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Ana' }))
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Bot' }))
+    pick('Status', 'In progress')
+    pick('Assignees', /^Ana/, 'menuitemcheckbox')
+    pick('Assignees', /^Bot/, 'menuitemcheckbox')
+    expect(screen.getByRole('button', { name: 'Assignees' }).textContent).toBe('Ana, Bot')
     const item = screen.getByLabelText('New checklist item')
     fireEvent.change(item, { target: { value: 'Tests' } })
     fireEvent.click(screen.getByRole('button', { name: 'Add item' }))
@@ -43,7 +50,7 @@ describe('Create task', () => {
 
   it('starts in Backlog and sends only what was filled in', async () => {
     const ctx = await openCreateTask()
-    expect((screen.getByLabelText('Status') as HTMLSelectElement).value).toBe('backlog')
+    expect(screen.getByRole('button', { name: 'Status' }).textContent).toBe('Backlog')
     fireEvent.change(screen.getByLabelText('Task title'), { target: { value: 'Ship' } })
     fireEvent.click(screen.getByRole('button', { name: 'Create' }))
     expect(ops(ctx).map((o) => [o.op, o.payload])).toEqual([['task.create', { title: 'Ship', status: 'backlog' }]])
@@ -71,7 +78,7 @@ describe('Create task', () => {
   it('sends priority, due date and labels (new ones created first)', async () => {
     const ctx = await openCreateTask()
     fireEvent.change(screen.getByLabelText('Task title'), { target: { value: 'Login' } })
-    fireEvent.change(screen.getByLabelText('Priority'), { target: { value: 'urgent' } })
+    pick('Priority', 'Urgent')
     fireEvent.change(screen.getByLabelText('Due date'), { target: { value: '2026-07-02' } })
     const search = screen.getByLabelText('Search labels')
     fireEvent.change(search, { target: { value: 'Docs' } })
@@ -86,6 +93,6 @@ describe('Create task', () => {
     const ctx = await openCreateTask()
     await act(async () => ctx.store.dispatch({ type: 'set-prompt', prompt: null }))
     await act(async () => ctx.store.dispatch({ type: 'set-prompt', prompt: 'create-task', status: 'review' }))
-    expect((screen.getByLabelText('Status') as HTMLSelectElement).value).toBe('review')
+    expect(screen.getByRole('button', { name: 'Status' }).textContent).toBe('Review')
   })
 })
