@@ -3,9 +3,12 @@
 package termsvc
 
 import (
+	"context"
 	"errors"
 	"os"
 	"os/exec"
+	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -149,6 +152,28 @@ func (p *proc) foreground() (int, bool) {
 func (p *proc) busy() bool {
 	pgrp, ok := p.foreground()
 	return ok && pgrp != p.cmd.Process.Pid
+}
+
+// foregroundArgs returns the argv of each process in the foreground process group.
+func (p *proc) foregroundArgs() [][]string {
+	pgrp, ok := p.foreground()
+	if !ok {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "ps", "-A", "-o", "pgid=", "-o", "args=").Output()
+	if err != nil {
+		return nil
+	}
+	group := strconv.Itoa(pgrp)
+	var processes [][]string
+	for _, line := range strings.Split(string(out), "\n") {
+		if fields := strings.Fields(line); len(fields) > 1 && fields[0] == group {
+			processes = append(processes, fields[1:])
+		}
+	}
+	return processes
 }
 
 // terminate hangs up the shell's session: SIGHUP to the shell and to the foreground job

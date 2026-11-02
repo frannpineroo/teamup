@@ -17,6 +17,7 @@ import (
 	"github.com/frannpineroo/teamup/desktop/internal/bridge"
 	"github.com/frannpineroo/teamup/desktop/internal/fakeserver"
 	"github.com/frannpineroo/teamup/desktop/internal/localstore"
+	"github.com/frannpineroo/teamup/desktop/internal/notify"
 	"github.com/frannpineroo/teamup/desktop/internal/syncsvc"
 )
 
@@ -99,16 +100,16 @@ func assertCode(t *testing.T, err error, code string) {
 }
 
 func TestMethodSetMatchesBridgeApi(t *testing.T) {
-	want := []string{"AcceptInvitation", "AcceptInvitationByID", "AgentCLIs", "AuthMethods", "CancelSignIn",
+	want := []string{"AcceptInvitation", "AcceptInvitationByID", "AgentCLIs", "AuthMethods", "CancelSignIn", "CheckAssignments",
 		"CloneTo", "CloneWorkspace", "CloseWorkspace", "CreateAgent",
 		"CreateInvitation", "CreateWorkspace", "DeclineInvitation", "DeleteWorkspace", "EmailSend", "EmailVerify",
 		"GitAllBranches", "GitBranches", "GitCheckout", "GitCommit", "GitCompare", "GitCreateBranch", "GitDefaultBase", "GitDiff", "GitFetch",
 		"GitFile", "GitHead", "GitIsMerged", "GitPull", "GitPush", "GitRecentBranches", "GitSchema", "GitStatus", "GitSync", "GitTree",
 		"InspectFolder", "LinkWorkspace", "ListAgents", "ListInvitations", "ListMembers", "ListMyInvitations", "ListWorkspaceMembers",
-		"Mutate", "OpenWorkspace", "PickWorkspaceFolder", "PublishPresence", "RecentWorkspaces", "RemoveMember", "Resume", "RevokeInvitation",
-		"Session", "SignIn", "SignOut", "SignedOutReason", "Snapshot",
+		"Mutate", "Notify", "OpenWorkspace", "PickWorkspaceFolder", "PublishPresence", "RecentWorkspaces", "RemoveMember", "Resume", "RevokeInvitation",
+		"SeeAssignment", "Session", "SignIn", "SignOut", "SignedOutReason", "Snapshot",
 		"TerminalClose", "TerminalList", "TerminalOpen", "TerminalResize", "TerminalSupported", "TerminalWrite",
-		"Typing", "UpdateMember", "UpdateWorkspace", "WorkspaceFolder"}
+		"Typing", "UnseenAssignments", "UpdateMember", "UpdateWorkspace", "WorkspaceFolder"}
 	var got []string
 	ty := reflect.TypeOf(&bridge.Bridge{})
 	for i := 0; i < ty.NumMethod(); i++ {
@@ -166,6 +167,36 @@ func TestErrorsCarryApiCodes(t *testing.T) {
 	if !strings.Contains(string(out), `"code":"bad_request"`) {
 		t.Fatalf("marshal = %s", out)
 	}
+}
+
+type fakeSender struct {
+	calls []string
+	got   notify.Target
+}
+
+func (f *fakeSender) Send(title, body string, target notify.Target) error {
+	f.calls = append(f.calls, title+"|"+body)
+	f.got = target
+	return nil
+}
+
+func TestNotifyPassesThroughToTheSender(t *testing.T) {
+	b, _ := signedInBridge(t, fakeserver.New(t), &auth.MemKeychain{})
+	if err := b.Notify("t", "b", `{"kind":"terminal"}`); err != nil {
+		t.Fatalf("without a notifier: %v", err)
+	}
+	sender := &fakeSender{}
+	b.Notifier = sender
+	if err := b.Notify("t", "b", `{"kind":"task","workspaceId":"w","taskId":"x"}`); err != nil {
+		t.Fatal(err)
+	}
+	if len(sender.calls) != 1 || sender.calls[0] != "t|b" {
+		t.Fatalf("calls = %v", sender.calls)
+	}
+	if sender.got != (notify.Target{Kind: "task", WorkspaceID: "w", TaskID: "x"}) {
+		t.Fatalf("target = %+v", sender.got)
+	}
+	assertCode(t, b.Notify("t", "b", "not json"), "bad_request")
 }
 
 func TestSnapshotAndMutateReachTheServer(t *testing.T) {

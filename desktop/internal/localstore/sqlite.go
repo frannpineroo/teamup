@@ -44,6 +44,11 @@ var migrations = [][]string{
 		// The last signed-in email and whether its session expired, for the sign-in screen.
 		`create table last_sign_in (id integer primary key check (id = 1), email text not null, reason text not null)`,
 	},
+	{
+		// shared/entities.md assignment_cursor and unseen_assignments.
+		`create table assignment_cursor (workspace_id text primary key, seq integer not null)`,
+		`create table unseen_assignments (workspace_id text not null, task_id text not null, task_title text not null, actor_id text not null, actor_name text not null, op_seq integer not null, at text not null, primary key (workspace_id, task_id))`,
+	},
 }
 
 type SQLite struct {
@@ -389,7 +394,7 @@ func (s *SQLite) ClaimOwner(ctx context.Context, userID string) (bool, error) {
 	}
 	reset := err == nil && current != userID
 	if reset {
-		for _, table := range []string{"snapshots", "ops", "outbox"} {
+		for _, table := range []string{"snapshots", "ops", "outbox", "assignment_cursor", "unseen_assignments"} {
 			if _, err := tx.ExecContext(ctx, `delete from `+table); err != nil {
 				return false, err
 			}
@@ -510,6 +515,63 @@ func (s *SQLite) PushCursors(ctx context.Context, workspaceID string) (map[strin
 		out[ref] = PushCursor{SHA: sha, At: t}
 	}
 	return out, rows.Err()
+}
+
+func (s *SQLite) AssignmentCursor(ctx context.Context, workspaceID string) (int64, bool, error) {
+	var seq int64
+	err := s.db.QueryRowContext(ctx, `select seq from assignment_cursor where workspace_id = ?`, workspaceID).Scan(&seq)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	return seq, err == nil, err
+}
+
+func (s *SQLite) SetAssignmentCursor(ctx context.Context, workspaceID string, seq int64) error {
+	_, err := s.db.ExecContext(ctx,
+		`insert into assignment_cursor (workspace_id, seq) values (?, ?)
+		 on conflict (workspace_id) do update set seq = excluded.seq`, workspaceID, seq)
+	return err
+}
+
+func (s *SQLite) DeleteAssignmentCursor(ctx context.Context, workspaceID string) error {
+	_, err := s.db.ExecContext(ctx, `delete from assignment_cursor where workspace_id = ?`, workspaceID)
+	return err
+}
+
+func (s *SQLite) AddUnseenAssignment(ctx context.Context, a Assignment) error {
+	_, err := s.db.ExecContext(ctx,
+		`insert into unseen_assignments (workspace_id, task_id, task_title, actor_id, actor_name, op_seq, at) values (?, ?, ?, ?, ?, ?, ?)
+		 on conflict (workspace_id, task_id) do update set task_title = excluded.task_title, actor_id = excluded.actor_id,
+		   actor_name = excluded.actor_name, op_seq = excluded.op_seq, at = excluded.at`,
+		a.WorkspaceID, a.TaskID, a.TaskTitle, a.ActorID, a.ActorName, a.OpSeq, a.At.UTC().Format(time.RFC3339))
+	return err
+}
+
+func (s *SQLite) UnseenAssignments(ctx context.Context) ([]Assignment, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`select workspace_id, task_id, task_title, actor_id, actor_name, op_seq, at from unseen_assignments order by op_seq`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Assignment
+	for rows.Next() {
+		var a Assignment
+		var at string
+		if err := rows.Scan(&a.WorkspaceID, &a.TaskID, &a.TaskTitle, &a.ActorID, &a.ActorName, &a.OpSeq, &at); err != nil {
+			return nil, err
+		}
+		if a.At, err = time.Parse(time.RFC3339, at); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+func (s *SQLite) SeeAssignment(ctx context.Context, workspaceID, taskID string) error {
+	_, err := s.db.ExecContext(ctx, `delete from unseen_assignments where workspace_id = ? and task_id = ?`, workspaceID, taskID)
+	return err
 }
 
 func (s *SQLite) SavePushCursors(ctx context.Context, workspaceID string, cursors map[string]PushCursor) error {

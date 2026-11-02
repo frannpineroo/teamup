@@ -4,6 +4,7 @@ import { ResizeHandle } from './shared/components/ResizeHandle'
 import { loadPanelOpen, savePanelOpen } from './lib/panelPref'
 import { loadSidebarOpen, saveSidebarOpen } from './lib/sidebarPref'
 import { ConnectionNotice } from './shared/components/ConnectionNotice'
+import { Alerts } from './shared/components/Alerts'
 import { Notifications } from './shared/components/Notifications'
 import { Overlays } from './shared/components/Overlays'
 import { TitleBar } from './shared/components/TitleBar'
@@ -150,7 +151,10 @@ export default function App() {
         )}
       </div>
       <ConnectionNotice />
-      <MemoNotifications />
+      <div className="notification-stack">
+        <Alerts />
+        <MemoNotifications />
+      </div>
       <MemoOverlays />
     </div>
   )

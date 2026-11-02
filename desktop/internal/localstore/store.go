@@ -24,6 +24,15 @@ type PushCursor struct {
 	At  time.Time
 }
 
+// Assignment is a task someone assigned to the user that they have not opened yet
+// (shared/entities.md unseen_assignments). TaskTitle is empty when the op did not carry it,
+// ActorName when the members could not be read.
+type Assignment struct {
+	WorkspaceID, TaskID, TaskTitle, ActorID, ActorName string
+	OpSeq                                              int64
+	At                                                 time.Time
+}
+
 type OutboxOp struct {
 	ID   string          // op id, the idempotency key
 	Body json.RawMessage // op JSON as the frontend sent it
@@ -86,5 +95,16 @@ type Store interface {
 	// folder (SetWorkspaceFolder with a different path) deletes them.
 	PushCursors(ctx context.Context, workspaceID string) (map[string]PushCursor, error)
 	SavePushCursors(ctx context.Context, workspaceID string, cursors map[string]PushCursor) error
+
+	// AssignmentCursor returns the last op seq read looking for assignments in a workspace;
+	// false when it has not been read yet.
+	AssignmentCursor(ctx context.Context, workspaceID string) (int64, bool, error)
+	SetAssignmentCursor(ctx context.Context, workspaceID string, seq int64) error
+	DeleteAssignmentCursor(ctx context.Context, workspaceID string) error
+	// AddUnseenAssignment upserts by workspace and task. UnseenAssignments is ordered by op
+	// seq. SeeAssignment removes one.
+	AddUnseenAssignment(ctx context.Context, a Assignment) error
+	UnseenAssignments(ctx context.Context) ([]Assignment, error)
+	SeeAssignment(ctx context.Context, workspaceID, taskID string) error
 	Close() error
 }

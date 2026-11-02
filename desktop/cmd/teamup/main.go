@@ -17,10 +17,12 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
+	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
 	"github.com/frannpineroo/teamup/desktop/internal/auth"
 	"github.com/frannpineroo/teamup/desktop/internal/bridge"
 	"github.com/frannpineroo/teamup/desktop/internal/localstore"
+	"github.com/frannpineroo/teamup/desktop/internal/notify"
 	"github.com/frannpineroo/teamup/desktop/internal/shell"
 )
 
@@ -85,14 +87,23 @@ func run() error {
 	em := &emitter{}
 	br := bridge.New(client, store, serverURL, em)
 	br.ContextDir = filepath.Join(dataDir, "context")
+	br.AssignmentInterval = time.Minute
 	bridge.SweepContext(br.ContextDir) // prompts left by a quit or a crash
+
+	services := []application.Service{application.NewService(br)}
+	// The notifications service fails the app's start outside a bundle: no go run.
+	var notifier *notifications.NotificationService
+	if exe, err := os.Executable(); err == nil && notify.InBundle(exe) {
+		notifier, br.Notifier = notify.New()
+		services = append(services, application.NewService(notifier))
+	}
 
 	// confirmQuit is assigned once app exists; ShouldQuit and the window hook call it.
 	var confirmQuit func() bool
 	app := application.New(application.Options{
 		Name:        "teamup",
 		Description: "teamup desktop",
-		Services:    []application.Service{application.NewService(br)},
+		Services:    services,
 		Assets:      application.AssetOptions{Handler: shell.Handler(application.BundledAssetFileServer(assets))},
 		Mac:         application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		ShouldQuit:  func() bool { return confirmQuit() },
@@ -165,5 +176,32 @@ func run() error {
 			e.Cancel()
 		}
 	})
+	if notifier != nil {
+		notifier.OnNotificationResponse(func(result notifications.NotificationResult) {
+			target, ok := notify.TargetFromResponse(result.Response)
+			if result.Error != nil || !ok {
+				return
+			}
+			application.InvokeSync(func() {
+				win.Show()
+				win.UnMinimise()
+				win.Focus()
+			})
+			app.Event.Emit("notification:open", target)
+		})
+		app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+			go func() {
+				if _, err := notifier.RequestNotificationAuthorization(); err != nil {
+					log.Printf("notifications: %v", err)
+				}
+				// Diagnostic, see AGENTS.md: open -a teamup --env TEAMUP_NOTIFY_TEST=1
+				if os.Getenv("TEAMUP_NOTIFY_TEST") == "1" {
+					if err := br.Notifier.Send("teamup", "Notifications work", notify.Target{Kind: "terminal"}); err != nil {
+						log.Printf("notifications: %v", err)
+					}
+				}
+			}()
+		})
+	}
 	return app.Run()
 }

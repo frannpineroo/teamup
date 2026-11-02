@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { client } from '../../client'
 import type { AgentClis, FolderInfo, RecentWorkspace, SessionWorkspace } from '../../client/types'
+import { useWorkspacesWithUnseen } from '../../store/assignments'
 import { useSession } from '../../store/session'
 import { terminal } from '../../store/terminal'
 import { explain } from './LinkRepo'
@@ -20,6 +21,7 @@ const folderName = (root: string) => root.split(/[\\/]/).filter(Boolean).pop() ?
  * Home with no project, and Desk inside one when no terminal is open. */
 export function Start() {
   const { session, openProject, refresh, notice, clearNotice } = useSession()
+  const withNew = useWorkspacesWithUnseen()
   const [recent, setRecent] = useState<RecentWorkspace[]>([])
   const [busy, setBusy] = useState<Action | null>(null)
   const busyRef = useRef(false)
@@ -207,8 +209,16 @@ export function Start() {
               <ul aria-label="Recent">
                 {rows.map(({ ws, where }) => (
                   <li key={ws.id}>
-                    <button type="button" className="start-project" onClick={() => openProject(ws.id)}>
-                      <b>{ws.name}</b>
+                    <button
+                      type="button"
+                      className="start-project"
+                      aria-label={withNew.has(ws.id) ? `${ws.name} ${where}, new tasks for you` : undefined}
+                      onClick={() => openProject(ws.id)}
+                    >
+                      <b>
+                        {ws.name}
+                        {withNew.has(ws.id) && <i className="new-dot" aria-hidden />}
+                      </b>
                       <span className="mute">{where}</span>
                     </button>
                   </li>

@@ -309,3 +309,78 @@ func TestLastSignIn(t *testing.T) {
 		t.Fatal("ClearLastSignIn kept the row")
 	}
 }
+
+func TestAssignmentCursor(t *testing.T) {
+	st := open(t, filepath.Join(t.TempDir(), "teamup.db"))
+	if _, ok, err := st.AssignmentCursor(ctx, "ws"); err != nil || ok {
+		t.Fatalf("absent cursor: ok = %v, err = %v", ok, err)
+	}
+	if err := st.SetAssignmentCursor(ctx, "ws", 40); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetAssignmentCursor(ctx, "ws", 41); err != nil {
+		t.Fatal(err)
+	}
+	if seq, ok, err := st.AssignmentCursor(ctx, "ws"); err != nil || !ok || seq != 41 {
+		t.Fatalf("cursor = %d, %v, %v", seq, ok, err)
+	}
+	if err := st.DeleteAssignmentCursor(ctx, "ws"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := st.AssignmentCursor(ctx, "ws"); ok {
+		t.Fatal("cursor survived the delete")
+	}
+}
+
+func TestUnseenAssignments(t *testing.T) {
+	st := open(t, filepath.Join(t.TempDir(), "teamup.db"))
+	at := time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC)
+	second := localstore.Assignment{WorkspaceID: "ws", TaskID: "t2", TaskTitle: "Two", ActorID: "u2", ActorName: "Ana", OpSeq: 9, At: at}
+	first := localstore.Assignment{WorkspaceID: "other", TaskID: "t1", ActorID: "u2", OpSeq: 3, At: at}
+	for _, a := range []localstore.Assignment{second, first} {
+		if err := st.AddUnseenAssignment(ctx, a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := st.UnseenAssignments(ctx)
+	if err != nil || len(got) != 2 || got[0] != first || got[1] != second {
+		t.Fatalf("unseen = %+v, %v", got, err)
+	}
+
+	second.ActorName, second.OpSeq = "Beto", 12
+	if err := st.AddUnseenAssignment(ctx, second); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := st.UnseenAssignments(ctx); len(got) != 2 || got[1] != second {
+		t.Fatalf("after the upsert: %+v", got)
+	}
+
+	if err := st.SeeAssignment(ctx, "ws", "t2"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := st.UnseenAssignments(ctx); len(got) != 1 || got[0] != first {
+		t.Fatalf("after seeing one: %+v", got)
+	}
+}
+
+func TestAnotherAccountStartsWithNoAssignments(t *testing.T) {
+	st := open(t, filepath.Join(t.TempDir(), "teamup.db"))
+	if _, err := st.ClaimOwner(ctx, "user-1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetAssignmentCursor(ctx, "ws", 40); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AddUnseenAssignment(ctx, localstore.Assignment{WorkspaceID: "ws", TaskID: "t", ActorID: "u", OpSeq: 1, At: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.ClaimOwner(ctx, "user-2"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := st.AssignmentCursor(ctx, "ws"); ok {
+		t.Fatal("the other account's cursor survived")
+	}
+	if got, _ := st.UnseenAssignments(ctx); len(got) != 0 {
+		t.Fatalf("the other account's marks survived: %+v", got)
+	}
+}

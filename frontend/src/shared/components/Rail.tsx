@@ -1,3 +1,4 @@
+import { useUnseenInWorkspace } from '../../store/assignments'
 import { useTerminal } from '../../store/terminal'
 import { useDomain, useUi } from '../../store/workspace'
 import { icons, UnreadBadge } from './ui'
@@ -20,13 +21,16 @@ export function Rail({ onToggleSidebar }: { onToggleSidebar(): void }) {
   const { view, openView, unread, workspace, currentUserId } = useDomain()
   const reviewCount = needsReviewCount(workspace.pullRequests, currentUserId)
   const { filePath } = useUi()
+  const newTasks = useUnseenInWorkspace(workspace.id).size > 0
   const running = useTerminal((s) => s.tabs.length > 0)
   const item = (id: View, label: string, icon: keyof typeof icons) => (
     <button
       key={id}
       type="button"
       className={view === id ? 'on' : ''}
-      aria-label={id === 'reviews' && reviewCount > 0 ? 'Reviews, needs your review' : label}
+      aria-label={
+        id === 'reviews' && reviewCount > 0 ? 'Reviews, needs your review' : id === 'tasks' && newTasks ? 'Tasks, assigned to you' : label
+      }
       title={label}
       aria-current={view === id ? 'page' : undefined}
       // With a file open, the highlighted view sits under it: clicking brings the view back.
@@ -34,6 +38,7 @@ export function Rail({ onToggleSidebar }: { onToggleSidebar(): void }) {
     >
       {icons[icon]}
       {id === 'reviews' && reviewCount > 0 && <i className="rail-review" aria-hidden />}
+      {id === 'tasks' && newTasks && <i className="rail-review" aria-hidden />}
       {id === 'team' && <UnreadBadge unread={unread.total} />}
       {id === 'terminal' && running && <i className="rail-live" aria-hidden />}
     </button>

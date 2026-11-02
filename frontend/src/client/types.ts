@@ -223,6 +223,42 @@ export type TerminalPort = {
   list(): Promise<TerminalInfo[]>
   onData(id: string, cb: (data: Uint8Array) => void): () => void
   onExit(id: string, cb: (code: number) => void): () => void
+  /** An agent in some tab finished its turn. `cli` is its display name. */
+  onWaiting(cb: (waiting: { id: string; cli: string }) => void): () => void
+}
+
+/** Where clicking a notification takes the user. */
+export type NotificationTarget = {
+  kind: 'terminal' | 'task'
+  workspaceId?: string
+  terminalId?: string
+  taskId?: string
+}
+
+/** macOS notifications. Only the installed app shows them; under go run notify does nothing. */
+export type NotificationPort = {
+  notify(title: string, body: string, target: NotificationTarget): Promise<void>
+  onOpen(cb: (target: NotificationTarget) => void): () => void
+}
+
+/** A task someone else assigned to the user, in any of their projects, not opened yet. */
+export type Assignment = {
+  workspaceId: string
+  workspaceName: string
+  taskId: string
+  taskTitle: string
+  actorId: string
+  actorName: string
+  opSeq: number
+  at: string
+}
+
+export type AssignmentPort = {
+  unseen(): Promise<Assignment[]>
+  see(workspaceId: string, taskId: string): Promise<void>
+  /** Reads every project now instead of at the next minute. */
+  check(): void
+  onNew(cb: (assignment: Assignment) => void): () => void
 }
 
 export type OrgMember = { user: User; role: OrgRole }
@@ -321,6 +357,8 @@ export type WorkspaceClient = {
   typing(workspaceId: string, threadId: string): void
   git: GitPort
   terminal: TerminalPort
+  notifications: NotificationPort
+  assignments: AssignmentPort
   // Org administration (REST, not ops). After createAgent the client refetches the snapshot.
   listMembers(orgId: string): Promise<OrgMember[]>
   listAgents(orgId: string): Promise<Agent[]>

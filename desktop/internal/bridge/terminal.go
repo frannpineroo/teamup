@@ -76,6 +76,7 @@ func (b *Bridge) TerminalOpen(cli, taskID string, taskSeq int, prompt string, co
 				opts.Input = c.Binary + "\r"
 				if ctxFile != "" {
 					opts.Input = launchWithPrompt(c, ctxFile)
+					opts.Armed = true
 				}
 			}
 		}

@@ -222,6 +222,36 @@ to the workspace deletes its rows; with no rows, the next read only records a ba
 read also stores a row with an empty `ref`, which marks the baseline as taken even when the
 clone has no remote refs yet.
 
+### `assignment_cursor`
+
+The last op seq the desktop has read in each workspace looking for tasks assigned to the user
+(phase 13). `GET /v1/workspaces/{id}/ops?since={seq}` of every project the user is in.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `workspace_id` | text pk | |
+| `seq` | integer not null | |
+
+Lives in the **local SQLite only**. With no row, the next read only records the head, so old
+assignments never alert. A 403 or 404 deletes the row.
+
+### `unseen_assignments`
+
+Tasks someone else assigned to the user that they have not opened on this device (phase 13).
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `workspace_id` | text not null | |
+| `task_id` | text not null | |
+| `task_title` | text not null | from `task.create`; empty for `task.assign`, which does not carry it |
+| `actor_id` | text not null | who assigned it |
+| `actor_name` | text not null | empty when the members could not be read |
+| `op_seq` | integer not null | |
+| `at` | text not null | the op's time, RFC 3339 |
+
+Primary key `(workspace_id, task_id)`. Lives in the **local SQLite only**, per device. Signing
+in with another account deletes both tables' rows.
+
 ### `integrations`
 
 | Column | Type | Notes |

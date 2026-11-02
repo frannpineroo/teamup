@@ -18,10 +18,11 @@ import (
 )
 
 type sink struct {
-	mu    sync.Mutex
-	out   map[string]*bytes.Buffer
-	exits map[string]int
-	sizes []int
+	mu      sync.Mutex
+	out     map[string]*bytes.Buffer
+	exits   map[string]int
+	sizes   []int
+	waiting []termsvc.Waiting
 }
 
 func newSink() *sink { return &sink{out: map[string]*bytes.Buffer{}, exits: map[string]int{}} }
@@ -38,6 +39,77 @@ func (s *sink) Emit(name string, data any) {
 		s.sizes = append(s.sizes, len(d.Data))
 	case termsvc.Exit:
 		s.exits[d.ID] = d.Code
+	case termsvc.Waiting:
+		s.waiting = append(s.waiting, d)
+	}
+}
+
+func (s *sink) waits() []termsvc.Waiting {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]termsvc.Waiting(nil), s.waiting...)
+}
+
+// fakeProgram puts a script on PATH that prints for 400 ms and then waits for a line.
+func fakeProgram(t *testing.T, name string) {
+	t.Helper()
+	dir := t.TempDir()
+	script := "#!/bin/sh\nfor i in 1 2 3 4 5 6 7 8; do echo line; sleep 0.05; done\nread answer\n"
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+func waitingOptions() termsvc.Options {
+	return termsvc.Options{Silence: 300 * time.Millisecond, MinWork: 100 * time.Millisecond,
+		Agents: map[string]string{"fakeagent": "Fake Agent"}}
+}
+
+func TestWaitingIsEmittedForAnAgent(t *testing.T) {
+	fakeProgram(t, "fakeagent")
+	em := newSink()
+	s := service(t, em, waitingOptions())
+	info := open(t, s, termsvc.OpenOptions{})
+	s.Write(info.ID, "fakeagent\r")
+	eventually(t, "terminal:waiting", func() bool { return len(em.waits()) > 0 })
+	time.Sleep(600 * time.Millisecond)
+	got := em.waits()
+	if len(got) != 1 || got[0] != (termsvc.Waiting{ID: info.ID, CLI: "Fake Agent"}) {
+		t.Fatalf("waiting = %+v", got)
+	}
+}
+
+func TestNoWaitingForAPlainProgram(t *testing.T) {
+	fakeProgram(t, "slowprint")
+	em := newSink()
+	s := service(t, em, waitingOptions())
+	info := open(t, s, termsvc.OpenOptions{})
+	s.Write(info.ID, "slowprint\r")
+	eventually(t, "the program's output", func() bool { return strings.Contains(em.text(info.ID), "line") })
+	time.Sleep(1500 * time.Millisecond)
+	if got := em.waits(); len(got) != 0 {
+		t.Fatalf("waiting = %+v", got)
+	}
+}
+
+func TestArmedTabWaitsWithoutInput(t *testing.T) {
+	fakeProgram(t, "fakeagent")
+	em := newSink()
+	s := service(t, em, waitingOptions())
+	open(t, s, termsvc.OpenOptions{Input: "fakeagent\r", Armed: true})
+	eventually(t, "terminal:waiting", func() bool { return len(em.waits()) > 0 })
+}
+
+func TestUnarmedTabDoesNotWait(t *testing.T) {
+	fakeProgram(t, "fakeagent")
+	em := newSink()
+	s := service(t, em, waitingOptions())
+	info := open(t, s, termsvc.OpenOptions{Input: "fakeagent\r"})
+	eventually(t, "the program's output", func() bool { return strings.Contains(em.text(info.ID), "line") })
+	time.Sleep(1500 * time.Millisecond)
+	if got := em.waits(); len(got) != 0 {
+		t.Fatalf("waiting = %+v", got)
 	}
 }
 

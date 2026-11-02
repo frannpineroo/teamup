@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { OpenPrDialog } from '../shared/components/OpenPrDialog'
 import { PrCard } from '../shared/components/PrCard'
 import { TaskThread } from '../shared/components/TaskThread'
@@ -6,6 +6,7 @@ import { WorkingOnThis, WorkOnThis } from '../shared/components/WorkOnThis'
 import { DuePill } from '../shared/components/DuePill'
 import { PriorityPill } from '../shared/components/PriorityPill'
 import { TaskLabels } from '../shared/components/TaskLabels'
+import { assignments } from '../store/assignments'
 import { useWorkspace } from '../store/workspace'
 import { Bar, icons, MemberChip, StatusBadge, TestMark } from '../shared/components/ui'
 import type { Task, TaskStatus } from '../types'
@@ -14,8 +15,9 @@ import { Button } from '../shared/components/Button'
 const NEXT: TaskStatus[] = ['backlog', 'in_progress', 'review', 'completed']
 
 export function TaskDetail({ task }: { task: Task }) {
-  const { index, dispatch, openFile, openMember } = useWorkspace()
+  const { index, dispatch, openFile, openMember, workspace } = useWorkspace()
   const [opening, setOpening] = useState(false)
+  useEffect(() => assignments.see(workspace.id, task.id), [workspace.id, task.id])
 
   return (
     <div className="page">

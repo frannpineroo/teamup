@@ -3,6 +3,7 @@ import { vi } from 'vitest'
 import { createTerminalRouter } from '../client/terminalEvents'
 import type {
   AgentClis,
+  Assignment,
   DbSchemaRead,
   PrCompare,
   GitBranchRef,
@@ -28,6 +29,7 @@ import type {
   Session,
   SnapshotDTO,
   SubscriptionHandlers,
+  NotificationTarget,
   TerminalInfo,
   TerminalTask,
   WorkspaceClient,
@@ -271,6 +273,7 @@ export class FakeClient implements WorkspaceClient {
     ],
   }
   private terminalSeq = 0
+  private terminalWaiting = new Set<(waiting: { id: string; cli: string }) => void>()
   terminal = {
     supported: vi.fn(async () => true),
     clis: vi.fn(async (_refresh?: boolean) => this.terminalClis),
@@ -286,6 +289,38 @@ export class FakeClient implements WorkspaceClient {
     list: vi.fn(async (): Promise<TerminalInfo[]> => []),
     onData: (id: string, cb: (b: Uint8Array) => void) => this.terminalRouter.onData(id, cb),
     onExit: (id: string, cb: (code: number) => void) => this.terminalRouter.onExit(id, cb),
+    onWaiting: (cb: (waiting: { id: string; cli: string }) => void) => {
+      this.terminalWaiting.add(cb)
+      return () => void this.terminalWaiting.delete(cb)
+    },
+    emitWaiting: (id: string, cli: string) => this.terminalWaiting.forEach((cb) => cb({ id, cli })),
+  }
+
+  private notificationOpeners = new Set<(target: NotificationTarget) => void>()
+  notifications = {
+    notify: vi.fn(async (_title: string, _body: string, _target: NotificationTarget) => {}),
+    onOpen: (cb: (target: NotificationTarget) => void) => {
+      this.notificationOpeners.add(cb)
+      return () => void this.notificationOpeners.delete(cb)
+    },
+  }
+  private assignmentListeners = new Set<(assignment: Assignment) => void>()
+  assignments = {
+    /** What the local store holds; `unseen` answers with it. */
+    stored: [] as Assignment[],
+    unseen: vi.fn(async (): Promise<Assignment[]> => this.assignments.stored),
+    see: vi.fn(async (_workspaceId: string, _taskId: string) => {}),
+    check: vi.fn(() => {}),
+    onNew: (cb: (assignment: Assignment) => void) => {
+      this.assignmentListeners.add(cb)
+      return () => void this.assignmentListeners.delete(cb)
+    },
+    emitNew: (assignment: Assignment) => this.assignmentListeners.forEach((cb) => cb(assignment)),
+  }
+
+  /** A click on a macOS notification. */
+  emitOpen(target: NotificationTarget) {
+    this.notificationOpeners.forEach((cb) => cb(target))
   }
 
   /** Delivers ops as the server would: same ids, with a seq. */

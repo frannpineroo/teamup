@@ -47,6 +47,18 @@ mkdir -p "$stage/Contents/MacOS"
 (cd "$root/desktop" && go build \
   -ldflags "-X main.defaultServerURL=http://127.0.0.1:$port -X main.dataDirName=teamup-local" \
   -o "$stage/Contents/MacOS/teamup" ./cmd/teamup)
+# macOS may need an icon to list the app under Notifications.
+mkdir -p "$stage/Contents/Resources"
+icons="$(mktemp -d)"
+iconset="$icons/teamup.iconset"
+mkdir -p "$iconset"
+qlmanage -t -s 1024 -o "$icons" "$root/frontend/public/favicon.svg" >/dev/null
+for size in 16 32 128 256 512; do
+  sips -z "$size" "$size" "$icons/favicon.svg.png" --out "$iconset/icon_${size}x${size}.png" >/dev/null
+  double=$((size * 2))
+  sips -z "$double" "$double" "$icons/favicon.svg.png" --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil -c icns -o "$stage/Contents/Resources/teamup.icns" "$iconset"
 cat >"$stage/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -56,6 +68,7 @@ cat >"$stage/Contents/Info.plist" <<EOF
   <key>CFBundleDisplayName</key><string>teamup</string>
   <key>CFBundleIdentifier</key><string>dev.teamup.local</string>
   <key>CFBundleExecutable</key><string>teamup</string>
+  <key>CFBundleIconFile</key><string>teamup</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$(git -C "$root" rev-parse --short HEAD)</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
@@ -65,6 +78,7 @@ cat >"$stage/Contents/Info.plist" <<EOF
 EOF
 rm -rf "$app"
 mv "$stage" "$app"
+codesign --force --deep --sign - "$app"
 
 echo "== launch agents"
 path="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"

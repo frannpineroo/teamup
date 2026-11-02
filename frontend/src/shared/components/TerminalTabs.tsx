@@ -10,6 +10,7 @@ export type StartTab = { on: boolean; onSelect(): void }
 export function TerminalTabs({ onClose, start }: { onClose(tab: TerminalTab): void; start?: StartTab }) {
   const tabs = useTerminal((s) => s.tabs)
   const activeId = useTerminal((s) => s.activeId)
+  const waiting = useTerminal((s) => s.waiting)
   const [editing, setEditing] = useState<string | null>(null)
   return (
     <div className="tabs-bar">
@@ -23,17 +24,20 @@ export function TerminalTabs({ onClose, start }: { onClose(tab: TerminalTab): vo
         )}
         {tabs.map((tab) => {
           const on = !start?.on && tab.id === activeId
+          const marked = waiting.includes(tab.id)
           return (
             <div key={tab.id} className={on ? 'tabs-item on' : 'tabs-item'}>
               <button
                 type="button"
                 role="tab"
                 aria-selected={on}
+                aria-label={marked ? `${tab.name}, waiting` : undefined}
                 onClick={() => terminal.select(tab.id)}
                 onDoubleClick={() => setEditing(tab.id)}
               >
                 <CliTag cli={tab.cli} />
                 <TerminalName tab={tab} editing={editing === tab.id} onDone={() => setEditing(null)} />
+                {marked && <i className="tab-waiting" aria-hidden />}
               </button>
               <button type="button" className="tabs-close" aria-label={`Close ${tab.name}`} onClick={() => onClose(tab)}>
                 ×

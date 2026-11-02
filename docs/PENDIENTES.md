@@ -279,6 +279,16 @@ filtros en menú, detalle y menús ajustados. No se ejecutó el recorrido visual
 no se afirma que estén en verde. No se modificaron server, bridge ni Go.
 
 
+## Fase 13 · Lo que quedó afuera (2026-11-02)
+
+La fase 13 cubrió solo dos avisos: el agente te espera y te asignaron una tarea. Quedan sin
+hacer, de lo que la fase pensaba al principio:
+
+- Avisos por menciones en chats.
+- Avisos por pedidos de review.
+- Bandeja de "lo que te toca".
+- `@todos`.
+
 ## 4. Limpieza local (resuelta 2026-09-14)
 
 Se hizo la limpieza que este archivo pedía antes de hacer checkout de la rama:

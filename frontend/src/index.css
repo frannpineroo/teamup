@@ -593,6 +593,22 @@ button:focus-visible {
   padding: 0 10px;
 }
 
+.tab-waiting,
+.new-dot {
+  flex: none;
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--blue);
+}
+
+.start-project .new-dot,
+.project-menu .new-dot {
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
 .tabs-item:hover {
   color: var(--text);
   background: var(--hover);
@@ -1733,7 +1749,7 @@ button:focus-visible {
   gap: 8px;
 }
 
-.notifications {
+.notification-stack {
   position: fixed;
   display: flex;
   flex-direction: column;
@@ -1742,6 +1758,12 @@ button:focus-visible {
   width: min(320px, calc(100vw - 32px));
   bottom: 16px;
   right: 16px;
+}
+
+.notifications {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .notification {
@@ -1769,6 +1791,16 @@ button:focus-visible {
 .notification-main b {
   color: var(--text);
   font-weight: 400;
+}
+
+.notification-main > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.notification-main small {
+  display: block;
+  font-size: inherit;
 }
 
 .toasts {

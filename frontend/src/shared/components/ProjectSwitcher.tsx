@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useWorkspacesWithUnseen } from '../../store/assignments'
 import { useSession } from '../../store/session'
 import { useDomain } from '../../store/workspace'
 import { NewProjectDialog } from './ProjectDialogs'
@@ -7,6 +8,7 @@ import { NewProjectDialog } from './ProjectDialogs'
 export function ProjectSwitcher() {
   const { session, openProject, goHome, refresh } = useSession()
   const { workspace, openView } = useDomain()
+  const withNew = useWorkspacesWithUnseen()
   const [open, setOpen] = useState(false)
   const [creating, setCreating] = useState(false)
   const box = useRef<HTMLDivElement>(null)
@@ -42,8 +44,15 @@ export function ProjectSwitcher() {
       {open && (
         <div className="project-menu" role="menu">
           {others.map((w) => (
-            <button key={w.id} role="menuitem" aria-label={w.name} type="button" onClick={pick(() => openProject(w.id))}>
+            <button
+              key={w.id}
+              role="menuitem"
+              aria-label={withNew.has(w.id) ? `${w.name}, new tasks for you` : w.name}
+              type="button"
+              onClick={pick(() => openProject(w.id))}
+            >
               {w.name}
+              {withNew.has(w.id) && <i className="new-dot" aria-hidden />}
               {/* Same-named projects stay apart by their repository. */}
               {w.repoUrl && <span className="mute"> {w.repoUrl}</span>}
             </button>

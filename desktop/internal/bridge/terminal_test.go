@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -336,4 +337,58 @@ func TestSweepContextRemovesLeftovers(t *testing.T) {
 		t.Fatalf("left = %v", left)
 	}
 	bridge.SweepContext(filepath.Join(t.TempDir(), "missing")) // no folder yet: no panic, no error
+}
+
+func TestAgentNamesComeFromTheCatalog(t *testing.T) {
+	names := bridge.AgentNames()
+	if len(names) != len(agentcli.Catalog) || names["claude"] != "Claude Code" || names["cursor-agent"] != "Cursor Agent" {
+		t.Fatalf("names = %v", names)
+	}
+}
+
+// waitingBridge runs a fake claude that prints for a moment and then waits.
+func waitingBridge(t *testing.T) (*bridge.Bridge, *capture) {
+	t.Helper()
+	b, em, _ := contextBridge(t)
+	bin := t.TempDir()
+	claude := "#!/bin/sh\nfor i in 1 2 3 4 5 6 7 8; do echo line; sleep 0.05; done\nread answer\n"
+	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(claude), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tsh := filepath.Join(t.TempDir(), "testsh")
+	body := "#!/bin/sh\nPATH=" + bin + ":/usr/bin:/bin; export PATH\nexec /bin/sh -i\n"
+	if err := os.WriteFile(tsh, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	b.Terminals = termsvc.New(em, termsvc.Options{Shell: tsh, Silence: 300 * time.Millisecond,
+		MinWork: 100 * time.Millisecond, Agents: bridge.AgentNames()})
+	t.Cleanup(b.Terminals.CloseAll)
+	return b, em
+}
+
+func (c *capture) sawWaiting() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Contains(c.events, "terminal:waiting")
+}
+
+func TestTabWithAPromptWaitsWithoutInput(t *testing.T) {
+	b, em := waitingBridge(t)
+	if _, err := b.TerminalOpen("claude", "task-12", 12, "body", 80, 24); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "terminal:waiting", em.sawWaiting)
+}
+
+func TestTabWithoutAPromptDoesNotWait(t *testing.T) {
+	b, em := waitingBridge(t)
+	info, err := b.TerminalOpen("claude", "", 0, "", 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the agent's output", func() bool { return strings.Contains(em.text(info.ID), "line") })
+	time.Sleep(1500 * time.Millisecond)
+	if em.sawWaiting() {
+		t.Fatal("a tab with no prompt and no input emitted terminal:waiting")
+	}
 }

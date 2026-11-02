@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { useCloseTerminal } from '../shared/components/CloseTerminal'
 import { DeskEmpty } from '../shared/components/DeskEmpty'
 import { Start } from '../shared/components/Start'
@@ -14,6 +15,11 @@ export function Desk({ visible, start, empty = 'start' }: { visible: boolean; st
   const activeId = useTerminal((s) => s.activeId)
   const error = useTerminal((s) => s.error)
   const close = useCloseTerminal()
+  const onScreen = visible && !start?.on
+  useEffect(() => {
+    terminal.setDeskVisible(onScreen)
+    return () => terminal.setDeskVisible(false)
+  }, [onScreen])
   return (
     <section className="desk" hidden={!visible} aria-label="Desk">
       {error && (
