@@ -96,7 +96,7 @@ go run ./cmd/teamup                 # needs the server on TEAMUP_SERVER_URL
 go test ./...
 ```
 
-- Local data lives in `<UserConfigDir>/teamup/teamup.db` (SQLite: snapshot, oplog tail, outbox, push cursors, and `device_workspaces`: each project's
+- Local data lives in `<UserConfigDir>/teamup/teamup.db` (SQLite: snapshot, oplog tail, outbox, push cursors, `assignment_cursor` and `unseen_assignments` (tasks assigned to you, read from every project's ops), and `device_workspaces`: each project's
   clone path and `last_opened_at`, which orders Recent on Home).
 - Task prompts for agent CLIs are written to `<UserConfigDir>/teamup/context/` (`0600`) and
   deleted when their terminal tab ends.
@@ -119,6 +119,9 @@ never shares data with development:
 - Daily `pg_dump` at 12:30 into `~/Documents/teamup-backups` (newest 14 kept), launchd
   `dev.teamup.local.backup`. Restore with `scripts/local/restore.sh <dump>`.
 - Logs in `~/Library/Logs/teamup-local/`. Sign-in codes arrive in Mailpit.
+- macOS notifications exist only here: the Wails service needs a bundle (ad hoc signed by the
+  script) and fails the start under `go run`, where only the alerts inside teamup show. To try
+  them: `open -a teamup --env TEAMUP_NOTIFY_TEST=1`.
 - The GitHub and Google OAuth apps call back to `http://localhost:8787`, so that address
   belongs to the installed copy, which is the one that signs in with them. Development runs on
   `:8788` and signs in by email.
