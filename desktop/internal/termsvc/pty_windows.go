@@ -18,3 +18,4 @@ func (p *proc) finished() <-chan struct{} { c := make(chan struct{}); close(c); 
 func (p *proc) wait() int                 { return -1 }
 func (p *proc) busy() bool                { return false }
 func (p *proc) terminate(time.Duration)   {}
+func (p *proc) foregroundArgs() []string  { return nil }

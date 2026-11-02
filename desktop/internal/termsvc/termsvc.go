@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -42,6 +43,7 @@ type OpenOptions struct {
 	Notice     string // shown before the prompt
 	OnExit     func() // called after terminal:exit, on its own goroutine
 	Cols, Rows int
+	Armed      bool // opened with a prompt: the agent already has work, with no input from the user
 }
 
 type Options struct {
@@ -49,6 +51,9 @@ type Options struct {
 	Flush     time.Duration
 	MaxChunk  int
 	KillAfter time.Duration
+	Silence   time.Duration     // output stops for this long: the agent is waiting
+	MinWork   time.Duration     // output after the user's input shorter than this is only echo
+	Agents    map[string]string // binary name to display name; only these emit terminal:waiting
 }
 
 type Service struct {
@@ -75,6 +80,12 @@ func New(emit Emitter, opts Options) *Service {
 	if opts.KillAfter <= 0 {
 		opts.KillAfter = 2 * time.Second
 	}
+	if opts.Silence <= 0 {
+		opts.Silence = 5 * time.Second
+	}
+	if opts.MinWork <= 0 {
+		opts.MinWork = time.Second
+	}
 	return &Service{emit: emit, opts: opts, sessions: map[string]*session{}}
 }
 
@@ -88,6 +99,7 @@ func (s *Service) Open(o OpenOptions) (Info, error) {
 		return Info{}, err
 	}
 	sess := &session{info: Info{ID: id, CLI: o.CLI, Title: o.Title, TaskID: o.TaskID}, proc: p, onExit: o.OnExit}
+	sess.turn.armed = o.Armed
 	s.mu.Lock()
 	s.sessions[id] = sess
 	s.mu.Unlock()
@@ -106,7 +118,11 @@ func (s *Service) get(id string) *session {
 
 func (s *Service) Write(id, data string) {
 	if sess := s.get(id); sess != nil {
-		_, _ = sess.proc.write([]byte(data))
+		b := []byte(data)
+		sess.turnMu.Lock()
+		sess.turn.input(b, time.Now())
+		sess.turnMu.Unlock()
+		_, _ = sess.proc.write(b)
 	}
 }
 
@@ -160,6 +176,33 @@ type session struct {
 	info   Info
 	proc   *proc
 	onExit func()
+
+	turnMu   sync.Mutex
+	turn     turn
+	checking atomic.Bool // a look at the foreground process is under way
+}
+
+// checkWaiting emits terminal:waiting if an agent holds the terminal's foreground. It looks
+// on its own goroutine, one at a time, so a program ringing the bell cannot slow the output.
+// With anything else in the foreground the turn stays armed.
+func (s *Service) checkWaiting(sess *session) {
+	if len(s.opts.Agents) == 0 || !sess.checking.CompareAndSwap(false, true) {
+		return
+	}
+	go func() {
+		defer sess.checking.Store(false)
+		cli, ok := agentIn(sess.proc.foregroundArgs(), s.opts.Agents)
+		if !ok {
+			return
+		}
+		sess.turnMu.Lock()
+		armed := sess.turn.armed
+		sess.turn.armed = false
+		sess.turnMu.Unlock()
+		if armed {
+			s.emit.Emit("terminal:waiting", Waiting{ID: sess.info.ID, CLI: cli})
+		}
+	}()
 }
 
 // pump batches the PTY output: a chunk goes out after Flush, or as soon as it reaches
@@ -184,6 +227,9 @@ func (s *Service) pump(sess *session) {
 	var pending []byte
 	timer := time.NewTimer(time.Hour)
 	timer.Stop()
+	silence := time.NewTimer(time.Hour)
+	silence.Stop()
+	defer silence.Stop()
 	flush := func() {
 		for len(pending) > 0 {
 			n := min(len(pending), s.opts.MaxChunk)
@@ -207,6 +253,13 @@ func (s *Service) pump(sess *session) {
 				}
 				return
 			}
+			sess.turnMu.Lock()
+			rang := sess.turn.output(b, time.Now())
+			sess.turnMu.Unlock()
+			silence.Reset(s.opts.Silence)
+			if rang {
+				s.checkWaiting(sess)
+			}
 			if len(pending) == 0 {
 				timer.Reset(s.opts.Flush)
 			}
@@ -216,6 +269,13 @@ func (s *Service) pump(sess *session) {
 			}
 		case <-timer.C:
 			flush()
+		case <-silence.C:
+			sess.turnMu.Lock()
+			quiet := sess.turn.silent(time.Now(), s.opts.Silence, s.opts.MinWork)
+			sess.turnMu.Unlock()
+			if quiet {
+				s.checkWaiting(sess)
+			}
 		}
 	}
 }

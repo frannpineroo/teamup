@@ -64,7 +64,17 @@ type Bridge struct {
 
 func New(a *auth.Client, st localstore.Store, serverURL string, emit syncsvc.Emitter) *Bridge {
 	return &Bridge{auth: a, store: st, serverURL: serverURL, emit: emit, workspaces: map[string]*syncsvc.Workspace{},
-		Terminals: termsvc.New(emit, termsvc.Options{}), CLIs: &agentcli.Detector{}}
+		Terminals: termsvc.New(emit, termsvc.Options{Agents: AgentNames()}), CLIs: &agentcli.Detector{}}
+}
+
+// AgentNames maps each agent CLI's binary to its display name. A function, not a method, so
+// it is not bound on window.teamup.
+func AgentNames() map[string]string {
+	names := make(map[string]string, len(agentcli.Catalog))
+	for _, c := range agentcli.Catalog {
+		names[c.Binary] = c.Name
+	}
+	return names
 }
 
 // Notify posts a macOS notification. targetJSON is a notify.Target; clicking the
