@@ -1,5 +1,6 @@
 /**
- * Alerts that wait for the user: an agent waiting in a terminal. Unlike the teammates' activity
+ * Alerts that wait for the user: an agent waiting in a terminal, a task assigned to them
+ * (store/assignments.ts). Unlike the teammates' activity
  * toasts (store/notifications.ts) they do not go away on their own. An alert also goes out as a
  * macOS notification when the window is not in front.
  */
@@ -15,6 +16,9 @@ const MAX_VISIBLE = 3
 
 let state: Alert[] = []
 let project: string | null = null
+let openProject: ((id: string) => void) | null = null
+/** A task to open as soon as its project is up. WorkspaceProvider takes it from here. */
+let pendingOpen: { workspaceId: string; taskId: string } | null = null
 const listeners = new Set<() => void>()
 
 function set(next: Alert[]) {
@@ -31,8 +35,14 @@ export function useAlerts(): Alert[] {
   return useSyncExternalStore(subscribe, () => state)
 }
 
+export function useAlertPendingOpen() {
+  return useSyncExternalStore(subscribe, () => pendingOpen)
+}
+
 export function resetAlertsStore() {
   project = null
+  openProject = null
+  pendingOpen = null
   set([])
 }
 
@@ -61,6 +71,18 @@ export const alerts = {
   /** The open project, which an agent's alert names. Terminals end when a project closes. */
   setProject(name: string | null) {
     project = name
+  },
+
+  /** How to open a project, which only the shell knows. */
+  setOpenProject(open: (id: string) => void) {
+    openProject = open
+  },
+
+  getPendingOpen: () => pendingOpen,
+
+  clearPendingOpen() {
+    pendingOpen = null
+    for (const l of listeners) l()
   },
 
   raise(alert: Alert) {
@@ -97,5 +119,10 @@ export const alerts = {
 export function openTarget(target: NotificationTarget) {
   if (target.kind === 'terminal' && terminal.getState().tabs.some((t) => t.id === target.terminalId)) {
     terminal.select(target.terminalId!)
+  }
+  if (target.kind === 'task' && target.workspaceId && target.taskId) {
+    pendingOpen = { workspaceId: target.workspaceId, taskId: target.taskId }
+    for (const l of listeners) l()
+    openProject?.(target.workspaceId)
   }
 }

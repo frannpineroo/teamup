@@ -241,6 +241,26 @@ export type NotificationPort = {
   onOpen(cb: (target: NotificationTarget) => void): () => void
 }
 
+/** A task someone else assigned to the user, in any of their projects, not opened yet. */
+export type Assignment = {
+  workspaceId: string
+  workspaceName: string
+  taskId: string
+  taskTitle: string
+  actorId: string
+  actorName: string
+  opSeq: number
+  at: string
+}
+
+export type AssignmentPort = {
+  unseen(): Promise<Assignment[]>
+  see(workspaceId: string, taskId: string): Promise<void>
+  /** Reads every project now instead of at the next minute. */
+  check(): void
+  onNew(cb: (assignment: Assignment) => void): () => void
+}
+
 export type OrgMember = { user: User; role: OrgRole }
 
 /** Body of POST /v1/orgs/{orgId}/agents. The server derives `initials` when omitted. */
@@ -338,6 +358,7 @@ export type WorkspaceClient = {
   git: GitPort
   terminal: TerminalPort
   notifications: NotificationPort
+  assignments: AssignmentPort
   // Org administration (REST, not ops). After createAgent the client refetches the snapshot.
   listMembers(orgId: string): Promise<OrgMember[]>
   listAgents(orgId: string): Promise<Agent[]>

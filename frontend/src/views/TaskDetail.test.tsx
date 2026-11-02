@@ -25,6 +25,21 @@ const working = (actorId: string, activity: string) => ({
   currentTaskId: 'task-12', updatedAt: '2026-10-01T00:00:00Z',
 })
 
+describe('TaskDetail assignments', () => {
+  it('opening an assigned task sees it', async () => {
+    const client = await freshClient()
+    client.assignments.stored = [
+      { workspaceId: 'ws-1', workspaceName: 'W', taskId: 'task-12', taskTitle: '', actorId: 'user-2', actorName: '', opSeq: 1, at: '2026-11-02T12:00:00Z' },
+    ]
+    const { assignments, unseenInWorkspace } = await import('../store/assignments')
+    await assignments.load()
+    expect(unseenInWorkspace('ws-1').size).toBe(1)
+    await openDetail({}, client)
+    await vi.waitFor(() => expect(unseenInWorkspace('ws-1').size).toBe(0))
+    expect(client.assignments.see).toHaveBeenCalledWith('ws-1', 'task-12')
+  })
+})
+
 describe('TaskDetail working', () => {
   afterEach(async () => {
     const { resetTerminalStore } = await import('../store/terminal')

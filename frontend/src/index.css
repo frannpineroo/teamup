@@ -593,12 +593,20 @@ button:focus-visible {
   padding: 0 10px;
 }
 
-.tab-waiting {
+.tab-waiting,
+.new-dot {
   flex: none;
+  display: inline-block;
   width: 5px;
   height: 5px;
   border-radius: 50%;
   background: var(--blue);
+}
+
+.start-project .new-dot,
+.project-menu .new-dot {
+  margin-left: 6px;
+  vertical-align: middle;
 }
 
 .tabs-item:hover {

@@ -1,5 +1,6 @@
 import { memo, useState } from 'react'
 import { isOverdue, shortDate } from '../../lib/due'
+import { useUnseenInWorkspace } from '../../store/assignments'
 import { useDomain } from '../../store/workspace'
 import type { Task, TaskStatus } from '../../types'
 import { LabelChip } from './LabelChip'
@@ -24,7 +25,8 @@ export const TaskCard = memo(function TaskCard({
   onDragStart: (id: string) => void
   onDragEnd: () => void
 }) {
-  const { index, dispatch, openTask } = useDomain()
+  const { index, dispatch, openTask, workspace } = useDomain()
+  const isNew = useUnseenInWorkspace(workspace.id).has(task.id)
   const [menu, setMenu] = useState(false)
   const labels = task.labelIds.map((id) => index.labelsById.get(id)).filter((l) => l !== undefined)
   const people = task.participantIds.map((id) => index.membersById.get(id)).filter((m) => m !== undefined)
@@ -67,7 +69,7 @@ export const TaskCard = memo(function TaskCard({
         type="button"
         className="task-card-main"
         draggable
-        aria-label={`#${task.seq} ${task.title}`}
+        aria-label={`#${task.seq} ${task.title}${isNew ? ', new for you' : ''}`}
         onDragStart={(e) => {
           e.dataTransfer?.setData('text/plain', task.id)
           onDragStart(task.id)
@@ -77,6 +79,7 @@ export const TaskCard = memo(function TaskCard({
       >
         <span className="task-card-title">{task.title}</span>
         <span className="task-card-foot">
+          {isNew && <i className="new-dot" aria-hidden />}
           <span className="mute">#{task.seq}</span>
           {labels.length > 0 && (
             <span className="label-list">

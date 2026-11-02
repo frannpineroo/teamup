@@ -34,6 +34,8 @@ import {
   type WorkspaceIndex,
 } from './selectors'
 import type { LoadState } from './status'
+import { alerts, useAlertPendingOpen } from './alerts'
+import { assignments, assignsToMe } from './assignments'
 import { liveTaskTabs, useTerminal } from './terminal'
 import { createTypingApi, TYPING_THROTTLE_MS, TypingCtx } from './typing'
 import { workingTarget } from './working'
@@ -534,6 +536,8 @@ export function WorkspaceProvider({
               if (op.op === 'message.create') typingApi.clear((op.payload as { threadId: string }).threadId, op.actorId)
             }
             setEntities((prev) => applyOps(prev, ops))
+            // The minute's check would find it too; this is only so the alert comes now.
+            if (ops.some((op) => assignsToMe(op, session.user.id))) client.assignments.check()
             for (const op of ops) if (op.seq && op.seq > lastSeqRef.current) lastSeqRef.current = op.seq
           },
           // Each frame is the server's whole, already swept list (shared/api.md): an actor
@@ -735,6 +739,21 @@ export function WorkspaceProvider({
     setRecentTaskIds(noteRecentTask(workspace.id, id))
     setUi((prev) => ({ ...prev, view: 'tasks', taskId: id, filePath: null, focus: { type: 'task', id }, paletteOpen: false, prompt: null }))
   })
+
+  // --- assignments: what is on screen, and the task an alert asked to open ----------------
+  const tasksRef = useRef(index.tasksById)
+  tasksRef.current = index.tasksById
+  const taskOnScreen = ui.view === 'tasks' && !ui.filePath ? ui.taskId : null
+  useEffect(() => {
+    assignments.setPlace({ workspaceId: workspace.id, taskId: taskOnScreen, task: (id) => tasksRef.current.get(id) })
+    return () => assignments.setPlace(null)
+  }, [workspace.id, taskOnScreen])
+  const pendingOpen = useAlertPendingOpen()
+  useEffect(() => {
+    if (pendingOpen?.workspaceId !== workspace.id || !index.tasksById.has(pendingOpen.taskId)) return
+    openTask(pendingOpen.taskId)
+    alerts.clearPendingOpen()
+  }, [pendingOpen, workspace.id, index, openTask])
 
   const openFile = useStableCallback((path: string) => {
     setUi((prev) => ({ ...prev, filePath: path, focus: { type: 'file', path }, paletteOpen: false, prompt: null }))

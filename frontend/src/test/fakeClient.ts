@@ -3,6 +3,7 @@ import { vi } from 'vitest'
 import { createTerminalRouter } from '../client/terminalEvents'
 import type {
   AgentClis,
+  Assignment,
   DbSchemaRead,
   PrCompare,
   GitBranchRef,
@@ -303,6 +304,20 @@ export class FakeClient implements WorkspaceClient {
       return () => void this.notificationOpeners.delete(cb)
     },
   }
+  private assignmentListeners = new Set<(assignment: Assignment) => void>()
+  assignments = {
+    /** What the local store holds; `unseen` answers with it. */
+    stored: [] as Assignment[],
+    unseen: vi.fn(async (): Promise<Assignment[]> => this.assignments.stored),
+    see: vi.fn(async (_workspaceId: string, _taskId: string) => {}),
+    check: vi.fn(() => {}),
+    onNew: (cb: (assignment: Assignment) => void) => {
+      this.assignmentListeners.add(cb)
+      return () => void this.assignmentListeners.delete(cb)
+    },
+    emitNew: (assignment: Assignment) => this.assignmentListeners.forEach((cb) => cb(assignment)),
+  }
+
   /** A click on a macOS notification. */
   emitOpen(target: NotificationTarget) {
     this.notificationOpeners.forEach((cb) => cb(target))

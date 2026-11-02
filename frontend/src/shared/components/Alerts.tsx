@@ -1,15 +1,18 @@
 import { useEffect } from 'react'
 import { alerts, openTarget, useAlerts } from '../../store/alerts'
+import { assignments } from '../../store/assignments'
 import { useSession } from '../../store/session'
 import { Button } from './Button'
 
 /** What waits for the user, at the bottom right, until they open or dismiss it. */
 export function Alerts() {
   const items = useAlerts()
-  const { session, screen } = useSession()
+  const { session, screen, openProject } = useSession()
   const project = screen.kind === 'project' ? (session?.workspaces.find((w) => w.id === screen.id)?.name ?? null) : null
   useEffect(() => alerts.setProject(project), [project])
+  useEffect(() => alerts.setOpenProject(openProject), [openProject])
   useEffect(() => alerts.start(), [])
+  useEffect(() => assignments.start(), [])
   if (items.length === 0) return null
   return (
     <div className="notifications" role="status" aria-label="Alerts">

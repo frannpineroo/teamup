@@ -43,6 +43,8 @@ import {
   type Session,
   type SnapshotDTO,
   type SubscriptionHandlers,
+  type Assignment,
+  type AssignmentPort,
   type NotificationPort,
   type NotificationTarget,
   type TerminalInfo,
@@ -121,6 +123,9 @@ type BridgeApi = {
   TerminalClose(id: string): Promise<void>
   TerminalList(): Promise<TerminalInfo[]>
   Notify(title: string, body: string, targetJson: string): Promise<void>
+  UnseenAssignments(): Promise<Assignment[]>
+  SeeAssignment(workspaceId: string, taskId: string): Promise<void>
+  CheckAssignments(): Promise<void>
 }
 
 type WailsRuntime = {
@@ -440,6 +445,26 @@ export class BridgeClient implements WorkspaceClient {
       this.listenNotifications()
       this.notificationOpeners.add(cb)
       return () => this.notificationOpeners.delete(cb)
+    },
+  }
+
+  private readonly assignmentListeners = new Set<(assignment: Assignment) => void>()
+  private assignmentEventsOn = false
+
+  readonly assignments: AssignmentPort = {
+    unseen: () => viaBridge(this.api.UnseenAssignments()),
+    see: (workspaceId, taskId) => viaBridge(this.api.SeeAssignment(workspaceId, taskId)),
+    check: () => void this.api.CheckAssignments().catch(() => {}),
+    onNew: (cb) => {
+      if (!this.assignmentEventsOn && window.wails) {
+        this.assignmentEventsOn = true
+        window.wails.Events.On('assignment:new', (event) => {
+          const assignment = payloadOf<Assignment>(event)
+          if (assignment) this.assignmentListeners.forEach((listener) => listener(assignment))
+        })
+      }
+      this.assignmentListeners.add(cb)
+      return () => this.assignmentListeners.delete(cb)
     },
   }
 }

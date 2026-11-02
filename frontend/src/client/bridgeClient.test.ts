@@ -47,6 +47,44 @@ describe('BridgeClient.notifications', () => {
   })
 })
 
+describe('BridgeClient.assignments', () => {
+  it('maps the port to the bridge and delivers assignment:new', async () => {
+    const listeners: Record<string, (e: { data: unknown }) => void> = {}
+    const api = {
+      UnseenAssignments: vi.fn(async () => []),
+      SeeAssignment: vi.fn(async () => {}),
+      CheckAssignments: vi.fn(async () => {}),
+    }
+    Object.assign(window, {
+      teamup: api,
+      wails: { Events: { On: (name: string, cb: (e: { data: unknown }) => void) => ((listeners[name] = cb), () => {}) } },
+    })
+    const client = new BridgeClient()
+    expect(await client.assignments.unseen()).toEqual([])
+    await client.assignments.see('w', 't')
+    expect(api.SeeAssignment).toHaveBeenCalledWith('w', 't')
+    client.assignments.check()
+    expect(api.CheckAssignments).toHaveBeenCalledTimes(1)
+    const seen = vi.fn()
+    client.assignments.onNew(seen)
+    listeners['assignment:new']({ data: { taskId: 't' } })
+    expect(seen).toHaveBeenCalledWith({ taskId: 't' })
+  })
+
+  it('reports terminal:waiting to its listeners', () => {
+    const listeners: Record<string, (e: { data: unknown }) => void> = {}
+    Object.assign(window, {
+      teamup: {},
+      wails: { Events: { On: (name: string, cb: (e: { data: unknown }) => void) => ((listeners[name] = cb), () => {}) } },
+    })
+    const client = new BridgeClient()
+    const seen = vi.fn()
+    client.terminal.onWaiting(seen)
+    listeners['terminal:waiting']({ data: { id: 't1', cli: 'Codex' } })
+    expect(seen).toHaveBeenCalledWith({ id: 't1', cli: 'Codex' })
+  })
+})
+
 describe('BridgeClient.terminal', () => {
   it('decodes terminal:data by id and passes open through', async () => {
     const listeners: Record<string, (e: { data: unknown }) => void> = {}
