@@ -44,6 +44,25 @@ async function renderDesk(visible = true) {
 }
 
 describe('Desk', () => {
+  it('marks a waiting tab, and only that one, in its name', async () => {
+    const { terminal } = await renderDesk()
+    await act(async () => {
+      await terminal.openTab('claude')
+      await terminal.openTab('claude', 80, 24, undefined, 'second')
+    })
+    act(() => terminal.markWaiting('term-1'))
+    expect(screen.getByRole('tab', { name: 'Claude Code, waiting' })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: /second/ }).getAttribute('aria-label')).toBeNull()
+    expect(document.querySelectorAll('.tab-waiting')).toHaveLength(1)
+  })
+
+  it('tells the store whether a terminal is on screen', async () => {
+    const { terminal, rerender } = await renderDesk()
+    expect(terminal.getState().deskVisible).toBe(true)
+    rerender(false)
+    expect(terminal.getState().deskVisible).toBe(false)
+  })
+
   it('shows Start with no terminals', async () => {
     await renderDesk()
     expect(await screen.findByRole('button', { name: 'New shell' })).toBeTruthy()

@@ -40,7 +40,10 @@ export function TerminalView({ tab, visible }: { tab: TerminalTab; visible: bool
     const offData = client.terminal.onData(tab.id, (bytes) => term.write(bytes))
     // The program ended: the tab goes away, like a closed browser tab.
     const offExit = client.terminal.onExit(tab.id, () => terminal.exited(tab.id))
-    const input = term.onData((data) => client.terminal.write(tab.id, data))
+    const input = term.onData((data) => {
+      client.terminal.write(tab.id, data)
+      terminal.typed(tab.id)
+    })
     const resize = term.onResize(({ cols, rows }) => client.terminal.resize(tab.id, cols, rows))
     const observer = new ResizeObserver(() => {
       if (el.offsetParent !== null) fit.fit()

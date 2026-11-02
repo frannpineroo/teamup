@@ -17,7 +17,7 @@ afterEach(() => vi.restoreAllMocks())
 
 describe('terminal store', () => {
   it('starts with no tabs', () => {
-    expect(mod.terminal.getState()).toEqual({ tabs: [], activeId: null, reveal: 0, error: null })
+    expect(mod.terminal.getState()).toEqual({ tabs: [], activeId: null, reveal: 0, error: null, waiting: [], deskVisible: false })
   })
 
   it('opens a tab, makes it active and reveals it', async () => {

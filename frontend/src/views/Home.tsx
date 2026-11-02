@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTerminal } from '../store/terminal'
+import { Alerts } from '../shared/components/Alerts'
 import { TitleBar } from '../shared/components/TitleBar'
 import { ProfileMenu } from '../shared/components/ProfileMenu'
 import { Account } from '../shared/components/settings/Account'
@@ -69,6 +70,9 @@ export function Home() {
       )}
       {/* With no terminals Desk shows Start itself. */}
       <Desk visible={!settings} start={{ on: count > 0 && showStart, onSelect: () => setShowStart(true) }} />
+      <div className="notification-stack">
+        <Alerts />
+      </div>
     </div>
   )
 }

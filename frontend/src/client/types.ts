@@ -223,6 +223,8 @@ export type TerminalPort = {
   list(): Promise<TerminalInfo[]>
   onData(id: string, cb: (data: Uint8Array) => void): () => void
   onExit(id: string, cb: (code: number) => void): () => void
+  /** An agent in some tab finished its turn. `cli` is its display name. */
+  onWaiting(cb: (waiting: { id: string; cli: string }) => void): () => void
 }
 
 /** Where clicking a notification takes the user. */

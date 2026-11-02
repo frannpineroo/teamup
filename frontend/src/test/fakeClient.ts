@@ -272,6 +272,7 @@ export class FakeClient implements WorkspaceClient {
     ],
   }
   private terminalSeq = 0
+  private terminalWaiting = new Set<(waiting: { id: string; cli: string }) => void>()
   terminal = {
     supported: vi.fn(async () => true),
     clis: vi.fn(async (_refresh?: boolean) => this.terminalClis),
@@ -287,6 +288,11 @@ export class FakeClient implements WorkspaceClient {
     list: vi.fn(async (): Promise<TerminalInfo[]> => []),
     onData: (id: string, cb: (b: Uint8Array) => void) => this.terminalRouter.onData(id, cb),
     onExit: (id: string, cb: (code: number) => void) => this.terminalRouter.onExit(id, cb),
+    onWaiting: (cb: (waiting: { id: string; cli: string }) => void) => {
+      this.terminalWaiting.add(cb)
+      return () => void this.terminalWaiting.delete(cb)
+    },
+    emitWaiting: (id: string, cli: string) => this.terminalWaiting.forEach((cb) => cb({ id, cli })),
   }
 
   private notificationOpeners = new Set<(target: NotificationTarget) => void>()
