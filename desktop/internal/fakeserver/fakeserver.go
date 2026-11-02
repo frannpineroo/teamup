@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -86,6 +87,7 @@ type Server struct {
 	streamStatus int
 	// orgFailNext answers the next org/project REST calls with these statuses
 	orgFailNext []int
+	opsCalls    int
 }
 
 // New starts a fake server that is closed when the test ends.
@@ -110,6 +112,7 @@ func New(t *testing.T) *Server {
 	mux.HandleFunc("POST /v1/auth/logout", s.handleLogout)
 	mux.HandleFunc("GET /v1/me", s.authorized(s.handleMe))
 	mux.HandleFunc("GET /v1/workspaces/{id}/snapshot", s.authorized(s.handleSnapshot))
+	mux.HandleFunc("GET /v1/workspaces/{id}/ops", s.authorized(s.handleOps))
 	mux.HandleFunc("POST /v1/workspaces/{id}/mutations", s.authorized(s.handleMutations))
 	mux.HandleFunc("GET /v1/workspaces/{id}/stream", s.handleStream)
 	mux.HandleFunc("GET /v1/orgs/{orgId}/members", s.authorized(s.handleOrg))
@@ -292,6 +295,35 @@ func (s *Server) OrgCalls() []string {
 }
 
 // handleOrg records an org REST call and answers with a small echo body.
+// handleOps serves GET ops?since from what Push stored; every workspace shares them.
+func (s *Server) handleOps(w http.ResponseWriter, r *http.Request) {
+	since, _ := strconv.ParseInt(r.URL.Query().Get("since"), 10, 64)
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.opsCalls++
+	out := []json.RawMessage{}
+	hasMore := false
+	for _, op := range s.ops {
+		var head struct {
+			Seq int64 `json:"seq"`
+		}
+		_ = json.Unmarshal(op, &head)
+		if head.Seq <= since {
+			continue
+		}
+		if limit > 0 && len(out) == limit {
+			hasMore = true
+			break
+		}
+		out = append(out, op)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ops": out, "seq": s.seq, "hasMore": hasMore})
+}
+
+// OpsCalls counts GET ops requests.
+func (s *Server) OpsCalls() int { s.mu.Lock(); defer s.mu.Unlock(); return s.opsCalls }
+
 func (s *Server) handleOrg(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	s.mu.Lock()

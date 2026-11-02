@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/frannpineroo/teamup/desktop/internal/agentcli"
+	"github.com/frannpineroo/teamup/desktop/internal/assignwatch"
 	"github.com/frannpineroo/teamup/desktop/internal/auth"
 	"github.com/frannpineroo/teamup/desktop/internal/gitsvc"
 	"github.com/frannpineroo/teamup/desktop/internal/localstore"
@@ -34,6 +35,9 @@ type Bridge struct {
 	workspaces map[string]*syncsvc.Workspace
 	signingIn  *signInAttempt // the SignIn in flight, for CancelSignIn
 
+	watcher     *assignwatch.Watcher
+	stopWatcher func()
+
 	// PickFolder opens the system folder dialog; main wires it to Wails. It is a field,
 	// not a method, so it is not bound on window.teamup.
 	PickFolder func() (string, error)
@@ -53,6 +57,10 @@ type Bridge struct {
 	// Notifier posts macOS notifications; nil outside a .app, where Notify does nothing. A
 	// field, so it is not bound on window.teamup.
 	Notifier notify.Sender
+
+	// AssignmentInterval is how often the watcher reads every project's ops, while there is
+	// a session; zero means it does not run. A field, so it is not bound on window.teamup.
+	AssignmentInterval time.Duration
 
 	scanMu sync.Mutex // one push scan at a time; see scanPushes
 
@@ -115,6 +123,7 @@ func (b *Bridge) Session() (json.RawMessage, error) {
 	}
 	if unreachable(err) && b.hasStoredSession() {
 		if cached, found, cerr := b.store.Me(ctx); cerr == nil && found {
+			b.startAssignments() // it keeps trying until the server answers
 			return cached, nil
 		}
 	}
@@ -267,7 +276,11 @@ func (b *Bridge) remember(ctx context.Context, me json.RawMessage) error {
 	if err := b.store.SaveLastSignIn(ctx, body.User.Email); err != nil {
 		return err
 	}
-	return b.store.SaveMe(ctx, me)
+	if err := b.store.SaveMe(ctx, me); err != nil {
+		return err
+	}
+	b.startAssignments()
+	return nil
 }
 
 func (b *Bridge) stopWorkspaces() {
@@ -278,6 +291,7 @@ func (b *Bridge) stopWorkspaces() {
 	for _, w := range running {
 		w.Stop()
 	}
+	b.stopAssignments()
 }
 
 // SignOut stops every sync loop, revokes the session and forgets the cached /me and the

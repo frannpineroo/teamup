@@ -87,6 +87,7 @@ func run() error {
 	em := &emitter{}
 	br := bridge.New(client, store, serverURL, em)
 	br.ContextDir = filepath.Join(dataDir, "context")
+	br.AssignmentInterval = time.Minute
 	bridge.SweepContext(br.ContextDir) // prompts left by a quit or a crash
 
 	services := []application.Service{application.NewService(br)}
