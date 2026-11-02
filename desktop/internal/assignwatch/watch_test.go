@@ -259,21 +259,20 @@ func TestMeFailingChangesNothing(t *testing.T) {
 	}
 }
 
-func TestPokeChecksNow(t *testing.T) {
+func TestRunWaitsForTheFirstPoke(t *testing.T) {
 	h := newHarness(t, "ws")
 	h.setCursor(t, "ws", 40)
+	h.api.pages["ws"] = []page{{ops: []string{assignOp(41, "t", me, "user-2")}, head: 41}}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { defer close(done); h.w.Run(ctx) }()
 	defer func() { cancel(); <-done }()
 
-	deadline := time.Now().Add(5 * time.Second)
-	for len(h.api.called()) == 0 && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
+	// Nobody may be listening yet: an assignment emitted now would be lost with the cursor moved.
+	time.Sleep(50 * time.Millisecond)
+	if got := h.api.called(); len(got) != 0 {
+		t.Fatalf("checked before anyone asked: %v", got)
 	}
-	h.api.mu.Lock()
-	h.api.pages["ws"] = []page{{ops: []string{assignOp(41, "t", me, "user-2")}, head: 41}}
-	h.api.mu.Unlock()
 	h.w.Poke()
 	select {
 	case a := <-h.emitted:

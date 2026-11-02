@@ -46,6 +46,7 @@ func TestAssignmentsFromTheWatcherReachTheFrontend(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The first pass records the head and alerts nothing.
+	b.CheckAssignments()
 	eventuallyTrue(t, "first pass", func() bool { return srv.OpsCalls() > 0 })
 	srv.Push(assignOpJSON(1, "task-1", srv.UserID(), "someone"))
 	b.CheckAssignments()
@@ -78,6 +79,7 @@ func TestWatcherStopsOnSignOut(t *testing.T) {
 	if _, err := b.Session(); err != nil {
 		t.Fatal(err)
 	}
+	b.CheckAssignments()
 	eventuallyTrue(t, "first pass", func() bool { return srv.OpsCalls() > 0 })
 	if err := b.SignOut(); err != nil {
 		t.Fatal(err)
@@ -115,6 +117,7 @@ func TestOneWatcherForManySessions(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	b.CheckAssignments()
 	eventuallyTrue(t, "first pass", func() bool { return srv.OpsCalls() > 0 })
 	time.Sleep(100 * time.Millisecond)
 	if got := srv.OpsCalls(); got != 1 {

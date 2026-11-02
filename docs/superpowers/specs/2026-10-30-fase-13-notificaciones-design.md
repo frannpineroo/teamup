@@ -61,7 +61,10 @@ Dos disparadores. Cada uno produce **los dos avisos**:
 
 ### Disparador 2: te asignaron una tarea
 
-- Textos: título "<Persona> assigned you #<n>", cuerpo "<título de la tarea> · <proyecto>".
+- Textos: título "<Persona> assigned you #<n>", cuerpo "<título de la tarea> · <proyecto>". El
+  `#<n>` y el título solo se conocen en el proyecto abierto o si vienen en el op (`task.create`):
+  si no, "<Persona> assigned you a task" y cuerpo "<proyecto>". No se baja el snapshot de otro
+  proyecto para esto.
 - Cuenta en **cualquiera de tus proyectos**, no solo el abierto. Si te la asignás vos mismo, no
   avisa. Si te asignan varias de golpe, un aviso por tarea.
 - Cuenta tanto `task.assign` hacia vos como `task.create` con vos en `assigneeIds` (el diálogo

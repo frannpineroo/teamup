@@ -141,6 +141,18 @@ describe('coming back to the tab', () => {
   })
 })
 
+describe('starting', () => {
+  it('drops the alert of a tab that went away while nobody listened', async () => {
+    const { terminal, alerts } = await twoTabs()
+    client.terminal.emitWaiting('term-2', 'Claude Code')
+    stop()
+    await terminal.closeTab('term-2')
+    expect(alerts.getState()).toHaveLength(1)
+    stop = alerts.start()
+    expect(alerts.getState()).toEqual([])
+  })
+})
+
 describe('opening a target', () => {
   it('a notification click selects the tab', async () => {
     const { terminal } = await twoTabs()

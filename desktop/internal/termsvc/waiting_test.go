@@ -64,7 +64,8 @@ func TestOneNoticePerTurn(t *testing.T) {
 }
 
 func TestTerminalReportsDoNotArm(t *testing.T) {
-	for _, report := range []string{"\x1b[I", "\x1b[O", "\x1b[Mabc", "\x1b[<0;10;5M", "\x1b[12;40R", "\x1b[?1;2c", "\x1b]10;rgb:ff/ff/ff\x07", "\x1b[I\x1b[O"} {
+	for _, report := range []string{"\x1b[I", "\x1b[O", "\x1b[Mabc", "\x1b[<0;10;5M", "\x1b[12;40R", "\x1b[?1;2c", "\x1b]10;rgb:ff/ff/ff\x07", "\x1b[I\x1b[O",
+		"\x1b[?2004;2$y", "\x1b[0n", "\x1b[?12;40R", "\x1b[8;24;80t"} {
 		tr := &turn{}
 		tr.input([]byte(report), t0)
 		tr.output([]byte("x"), t0.Add(2*time.Second))
@@ -122,15 +123,33 @@ func TestOSCSplitAcrossReads(t *testing.T) {
 	}
 }
 
-func TestAgentNameMatchesAnyWordOfArgv(t *testing.T) {
+func TestAgentIsTheProgramNotAnArgument(t *testing.T) {
 	agents := map[string]string{"claude": "Claude Code", "codex": "Codex"}
-	if got, ok := agentIn([]string{"node", "/opt/homebrew/bin/codex", "--yes"}, agents); !ok || got != "Codex" {
-		t.Fatalf("got %q, %v", got, ok)
+	for _, c := range []struct {
+		argv []string
+		want string
+	}{
+		{[]string{"claude"}, "Claude Code"},
+		{[]string{"/Users/me/.local/bin/claude", "--resume"}, "Claude Code"},
+		{[]string{"claude", "fix", "codex"}, "Claude Code"},
+		{[]string{"node", "/opt/homebrew/bin/codex", "--yes"}, "Codex"},
+		{[]string{"node", "--no-warnings", "/opt/homebrew/bin/codex"}, "Codex"},
+		{[]string{"/bin/sh", "/tmp/claude"}, "Claude Code"},
+		{[]string{"python3.12", "/usr/local/bin/claude"}, "Claude Code"},
+		{[]string{"npm", "install", "-g", "@openai/codex"}, ""},
+		{[]string{"node", "/usr/bin/npm", "install", "-g", "@openai/codex"}, ""},
+		{[]string{"git", "clone", "https://github.com/openai/codex"}, ""},
+		{[]string{"vim", "claude"}, ""},
+		{[]string{"rg", "claude"}, ""},
+		{[]string{"-zsh"}, ""},
+		{[]string{"node"}, ""},
+	} {
+		got, ok := agentIn([][]string{c.argv}, agents)
+		if got != c.want || ok != (c.want != "") {
+			t.Errorf("%v: got %q, %v", c.argv, got, ok)
+		}
 	}
-	if got, ok := agentIn([]string{"claude", "fix", "codex"}, agents); !ok || got != "Claude Code" {
-		t.Fatalf("first match should win: got %q, %v", got, ok)
-	}
-	if _, ok := agentIn([]string{"npm", "run", "dev"}, agents); ok {
-		t.Fatal("npm counted as an agent")
+	if got, ok := agentIn([][]string{{"less"}, {"codex"}}, agents); !ok || got != "Codex" {
+		t.Errorf("a pipeline: got %q, %v", got, ok)
 	}
 }

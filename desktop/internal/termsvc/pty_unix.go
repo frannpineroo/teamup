@@ -154,8 +154,8 @@ func (p *proc) busy() bool {
 	return ok && pgrp != p.cmd.Process.Pid
 }
 
-// foregroundArgs returns the words of the command lines in the foreground process group.
-func (p *proc) foregroundArgs() []string {
+// foregroundArgs returns the argv of each process in the foreground process group.
+func (p *proc) foregroundArgs() [][]string {
 	pgrp, ok := p.foreground()
 	if !ok {
 		return nil
@@ -167,13 +167,13 @@ func (p *proc) foregroundArgs() []string {
 		return nil
 	}
 	group := strconv.Itoa(pgrp)
-	var words []string
+	var processes [][]string
 	for _, line := range strings.Split(string(out), "\n") {
 		if fields := strings.Fields(line); len(fields) > 1 && fields[0] == group {
-			words = append(words, fields[1:]...)
+			processes = append(processes, fields[1:])
 		}
 	}
-	return words
+	return processes
 }
 
 // terminate hangs up the shell's session: SIGHUP to the shell and to the foreground job

@@ -19,6 +19,8 @@ export type Place = {
 
 let unseen: Assignment[] = []
 let place: Place | null = null
+/** Tasks seen while a load is on its way: its answer may predate them. */
+let seenWhileLoading: Set<string> | null = null
 const listeners = new Set<() => void>()
 
 function setUnseen(next: Assignment[]) {
@@ -89,33 +91,42 @@ export const assignments = {
     place = next
   },
 
-  /** The marks from the last session. Their alerts already went out, so none go out again. */
+  /** The marks from the last session. Their alerts already went out, so none go out again.
+   * What happened since the read began wins over its answer. */
   async load() {
+    const seen = new Set<string>()
+    seenWhileLoading = seen
     const list = await client.assignments.unseen().catch(() => null)
+    seenWhileLoading = null
     if (!list) return
-    setUnseen(list)
-    const keys = new Set(list.map((a) => alertKey(a.workspaceId, a.taskId)))
-    alerts.dismissWhere((a) => a.target.kind === 'task' && !keys.has(a.key))
+    const stored = list.filter(
+      (a) => !seen.has(alertKey(a.workspaceId, a.taskId)) && !unseen.some(isTask(a.workspaceId, a.taskId)),
+    )
+    setUnseen([...stored, ...unseen])
   },
 
   see(workspaceId: string, taskId: string) {
-    if (!unseen.some(isTask(workspaceId, taskId))) return
+    seenWhileLoading?.add(alertKey(workspaceId, taskId))
+    if (!seenWhileLoading && !unseen.some(isTask(workspaceId, taskId))) return
     setUnseen(unseen.filter((a) => !isTask(workspaceId, taskId)(a)))
     alerts.dismiss(alertKey(workspaceId, taskId))
     void client.assignments.see(workspaceId, taskId).catch(() => {})
   },
 
-  /** Listens while the shell is up; the returned function stops it. */
+  /** Listens while there is a session; the returned function stops it and forgets the
+   * account's marks and alerts. The first check waits until this side can hear its answer. */
   start(): () => void {
-    void assignments.load()
     const onFocus = () => {
       if (place?.taskId) assignments.see(place.workspaceId, place.taskId)
     }
     const stop = client.assignments.onNew(onNew)
     window.addEventListener('focus', onFocus)
+    void assignments.load().then(() => client.assignments.check())
     return () => {
       window.removeEventListener('focus', onFocus)
       stop()
+      setUnseen([])
+      alerts.dismissWhere((a) => a.target.kind === 'task')
     }
   },
 }

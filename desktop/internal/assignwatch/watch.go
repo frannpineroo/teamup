@@ -56,18 +56,20 @@ func (w *Watcher) Poke() {
 	}
 }
 
-// Run checks at once and then every Interval, or on Poke, until ctx ends.
+// Run checks on Poke and every Interval until ctx ends. It does not check on entry: nobody may
+// be listening yet, and an assignment emitted then would be lost with its cursor already moved.
+// The frontend pokes once it listens.
 func (w *Watcher) Run(ctx context.Context) {
 	ticker := time.NewTicker(w.Interval)
 	defer ticker.Stop()
 	for {
-		w.Check(ctx)
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
 		case <-w.pokeChan():
 		}
+		w.Check(ctx)
 	}
 }
 

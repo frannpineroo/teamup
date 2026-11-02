@@ -30,8 +30,7 @@ var terminalReports = regexp.MustCompile(`^(?:` +
 	`\x1b\[[IO]` +
 	`|\x1b\[M(?s:.{3})` +
 	`|\x1b\[<[0-9;]*[Mm]` +
-	`|\x1b\[[0-9;]*R` +
-	`|\x1b\[[?>][0-9;]*c` +
+	`|\x1b\[[?>]?[0-9;]*(?:\$y|[cnRt])` +
 	`|\x1b[\]P][^\x07\x1b]*(?:\x07|\x1b\\)` +
 	`)+$`)
 
@@ -108,13 +107,33 @@ func oscNotifies(head string) bool {
 	return strings.HasPrefix(head, "9;") || strings.HasPrefix(head, "777;")
 }
 
-// agentIn returns the display name of the first word of argv that is an agent's binary.
-// It looks at every word because npm installs run as "node /…/bin/codex".
-func agentIn(argv []string, agents map[string]string) (string, bool) {
-	for _, word := range argv {
-		if name, ok := agents[filepath.Base(word)]; ok {
+// agentIn returns the display name of the first process whose program is an agent, given the
+// argv of each process. An argument is not the program: "npm install -g @openai/codex" is npm.
+func agentIn(processes [][]string, agents map[string]string) (string, bool) {
+	for _, argv := range processes {
+		if name, ok := agents[filepath.Base(program(argv))]; ok {
 			return name, true
 		}
 	}
 	return "", false
+}
+
+// interpreters run another program named in their arguments: npm installs an agent as
+// "node /…/bin/codex", and a script runs as "/bin/sh /…/claude".
+var interpreters = regexp.MustCompile(`^(?:node|bun|deno|python[0-9.]*|sh|bash|zsh|dash)$`)
+
+// program returns the word of argv that names what is running.
+func program(argv []string) string {
+	if len(argv) == 0 {
+		return ""
+	}
+	if !interpreters.MatchString(filepath.Base(argv[0])) {
+		return argv[0]
+	}
+	for _, word := range argv[1:] {
+		if !strings.HasPrefix(word, "-") {
+			return word
+		}
+	}
+	return ""
 }

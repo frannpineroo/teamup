@@ -108,12 +108,49 @@ describe('assignment store', () => {
     expect(client.notifications.notify).not.toHaveBeenCalled()
   })
 
-  it('loading drops the alerts of tasks that are no longer unseen', async () => {
-    const { assignments, alerts } = await stores()
+  it('asks for the first check only after loading and listening', async () => {
+    const { assignments } = await stores()
+    stop()
+    client.assignments.check.mockClear()
+    let finish = (_list: Assignment[]) => {}
+    client.assignments.unseen.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+    stop = assignments.start()
+    expect(client.assignments.check).not.toHaveBeenCalled()
+    finish([])
+    await waitFor(() => expect(client.assignments.check).toHaveBeenCalledTimes(1))
+  })
+
+  it('a task seen while loading does not get its mark back', async () => {
+    const { assignments, unseenInWorkspace } = await stores()
     client.assignments.emitNew(assigned())
-    client.assignments.stored = []
-    await assignments.load()
+    let finish = (_list: Assignment[]) => {}
+    client.assignments.unseen.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+    const loading = assignments.load()
+    assignments.see('ws-2', 'task-1')
+    finish([assigned()])
+    await loading
+    expect(unseenInWorkspace('ws-2').size).toBe(0)
+  })
+
+  it('an assignment arriving while loading keeps its mark and alert', async () => {
+    const { assignments, alerts, unseenInWorkspace } = await stores()
+    let finish = (_list: Assignment[]) => {}
+    client.assignments.unseen.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+    const loading = assignments.load()
+    client.assignments.emitNew(assigned())
+    finish([])
+    await loading
+    expect(unseenInWorkspace('ws-2')).toEqual(new Set(['task-1']))
+    expect(alerts.getState()).toHaveLength(1)
+  })
+
+  it('stopping forgets the account: another one starts clean', async () => {
+    const { alerts, unseenInWorkspace } = await stores()
+    client.assignments.emitNew(assigned())
+    stop()
+    expect(unseenInWorkspace('ws-2').size).toBe(0)
     expect(alerts.getState()).toEqual([])
+    stop = () => {}
   })
 
   it('twenty at once: three alerts, twenty marks', async () => {
@@ -144,6 +181,26 @@ describe('assignment store', () => {
   })
 })
 
+describe('assignments while a project boots', () => {
+  it('an assignment during the boot screen still alerts once the project is up', async () => {
+    const client = await freshClient()
+    client.sessionValue = session()
+    vi.spyOn(client, 'snapshot').mockImplementation(() => new Promise(() => {}))
+    const { Root } = await import('../Root')
+    const { TestSession } = await import('../test/testSession')
+    const { alerts } = await import('./alerts')
+    render(
+      <TestSession>
+        <Root />
+      </TestSession>,
+    )
+    await screen.findByRole('status')
+    await waitFor(() => expect(client.assignments.check).toHaveBeenCalled())
+    act(() => client.assignments.emitNew(assigned()))
+    expect(alerts.getState()).toHaveLength(1)
+  })
+})
+
 describe('assignments in an open project', () => {
   it('opens the pending task once the project is up', async () => {
     const client = await freshClient()
@@ -152,8 +209,8 @@ describe('assignments in an open project', () => {
     const stop = assignments.start()
     alerts.setOpenProject(() => {})
     openTarget({ kind: 'task', workspaceId: 'ws-1', taskId: 'task-1' })
-    const { store } = await bootWorkspace({ tasks: [task('task-1')] }, undefined, { client })
-    await waitFor(() => expect(store.recentTaskIds).toEqual(['task-1']))
+    const booted = await bootWorkspace({ tasks: [task('task-1')] }, undefined, { client })
+    await waitFor(() => expect(booted.store.recentTaskIds).toEqual(['task-1']))
     expect(alerts.getPendingOpen()).toBeNull()
     stop()
   })

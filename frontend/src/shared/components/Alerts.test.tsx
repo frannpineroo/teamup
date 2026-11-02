@@ -16,13 +16,17 @@ beforeEach(async () => {
 
 async function renderAlerts() {
   const { SessionCtx } = await import('../../store/session')
-  const { Alerts } = await import('./Alerts')
+  const { Alerts, useAlertsRunning } = await import('./Alerts')
+  const Shell = () => {
+    useAlertsRunning()
+    return <Alerts />
+  }
   const { terminal } = await import('../../store/terminal')
   const ws = client.sessionValue!.workspaces[0]
   const api = { session: client.sessionValue!, screen: { kind: 'project', id: ws.id } } as unknown as SessionApi
   render(
     <SessionCtx.Provider value={api}>
-      <Alerts />
+      <Shell />
     </SessionCtx.Provider>,
   )
   await act(async () => {

@@ -99,8 +99,9 @@ export const alerts = {
     if (state.some(pred)) set(state.filter((a) => !pred(a)))
   },
 
-  /** Listens while the shell is up; the returned function stops it. */
+  /** Listens while there is a session; the returned function stops it. */
   start(): () => void {
+    followTerminalMarks()
     const onFocus = () => terminal.windowFocused()
     const stops = [
       client.terminal.onWaiting(onWaiting),
