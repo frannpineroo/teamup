@@ -43,6 +43,8 @@ import {
   type Session,
   type SnapshotDTO,
   type SubscriptionHandlers,
+  type NotificationPort,
+  type NotificationTarget,
   type TerminalInfo,
   type TerminalPort,
   type WorkspaceClient,
@@ -118,6 +120,7 @@ type BridgeApi = {
   TerminalResize(id: string, cols: number, rows: number): Promise<void>
   TerminalClose(id: string): Promise<void>
   TerminalList(): Promise<TerminalInfo[]>
+  Notify(title: string, body: string, targetJson: string): Promise<void>
 }
 
 type WailsRuntime = {
@@ -406,5 +409,27 @@ export class BridgeClient implements WorkspaceClient {
     list: () => viaBridge(this.api.TerminalList()),
     onData: (id, cb) => this.terminalRouter.onData(id, cb),
     onExit: (id, cb) => this.terminalRouter.onExit(id, cb),
+  }
+
+  private readonly notificationOpeners = new Set<(target: NotificationTarget) => void>()
+  private notificationEventsOn = false
+
+  /** One listener for the app's lifetime, like listenTerminal. */
+  private listenNotifications() {
+    if (this.notificationEventsOn || !window.wails) return
+    this.notificationEventsOn = true
+    window.wails.Events.On('notification:open', (event) => {
+      const target = payloadOf<NotificationTarget>(event)
+      if (target) this.notificationOpeners.forEach((cb) => cb(target))
+    })
+  }
+
+  readonly notifications: NotificationPort = {
+    notify: (title, body, target) => viaBridge(this.api.Notify(title, body, JSON.stringify(target))),
+    onOpen: (cb) => {
+      this.listenNotifications()
+      this.notificationOpeners.add(cb)
+      return () => this.notificationOpeners.delete(cb)
+    },
   }
 }

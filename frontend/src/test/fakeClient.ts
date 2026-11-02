@@ -28,6 +28,7 @@ import type {
   Session,
   SnapshotDTO,
   SubscriptionHandlers,
+  NotificationTarget,
   TerminalInfo,
   TerminalTask,
   WorkspaceClient,
@@ -286,6 +287,19 @@ export class FakeClient implements WorkspaceClient {
     list: vi.fn(async (): Promise<TerminalInfo[]> => []),
     onData: (id: string, cb: (b: Uint8Array) => void) => this.terminalRouter.onData(id, cb),
     onExit: (id: string, cb: (code: number) => void) => this.terminalRouter.onExit(id, cb),
+  }
+
+  private notificationOpeners = new Set<(target: NotificationTarget) => void>()
+  notifications = {
+    notify: vi.fn(async (_title: string, _body: string, _target: NotificationTarget) => {}),
+    onOpen: (cb: (target: NotificationTarget) => void) => {
+      this.notificationOpeners.add(cb)
+      return () => void this.notificationOpeners.delete(cb)
+    },
+  }
+  /** A click on a macOS notification. */
+  emitOpen(target: NotificationTarget) {
+    this.notificationOpeners.forEach((cb) => cb(target))
   }
 
   /** Delivers ops as the server would: same ids, with a seq. */

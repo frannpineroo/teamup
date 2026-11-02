@@ -20,6 +20,33 @@ describe('bridgeError', () => {
   })
 })
 
+describe('BridgeClient.notifications', () => {
+  it('sends the target as JSON and delivers notification:open to every listener', async () => {
+    const listeners: Record<string, (e: { data: unknown }) => void> = {}
+    const api = { Notify: vi.fn(async () => {}) }
+    Object.assign(window, {
+      teamup: api,
+      wails: { Events: { On: (name: string, cb: (e: { data: unknown }) => void) => ((listeners[name] = cb), () => {}) } },
+    })
+    const client = new BridgeClient()
+    await client.notifications.notify('t', 'b', { kind: 'terminal', terminalId: 'term-1' })
+    expect(api.Notify).toHaveBeenCalledWith('t', 'b', '{"kind":"terminal","terminalId":"term-1"}')
+
+    const first = vi.fn()
+    const second = vi.fn()
+    const off = client.notifications.onOpen(first)
+    client.notifications.onOpen(second)
+    listeners['notification:open']({ data: { kind: 'task', workspaceId: 'w', taskId: 'x' } })
+    expect(first).toHaveBeenCalledWith({ kind: 'task', workspaceId: 'w', taskId: 'x' })
+    expect(second).toHaveBeenCalledTimes(1)
+
+    off()
+    listeners['notification:open']({ data: { kind: 'terminal', terminalId: 'term-2' } })
+    expect(first).toHaveBeenCalledTimes(1)
+    expect(second).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe('BridgeClient.terminal', () => {
   it('decodes terminal:data by id and passes open through', async () => {
     const listeners: Record<string, (e: { data: unknown }) => void> = {}

@@ -15,7 +15,7 @@ var Methods = []string{"Session", "SignIn", "SignOut", "Snapshot", "Mutate", "Pu
 	"Typing", "Resume", "GitTree", "GitFile", "GitDiff", "GitStatus", "GitBranches", "GitHead",
 	"OpenWorkspace", "PickWorkspaceFolder", "WorkspaceFolder", "CloneWorkspace", "ListMembers", "ListAgents", "CreateAgent",
 	"CreateInvitation", "AcceptInvitation",
-	"TerminalSupported", "AgentCLIs", "TerminalOpen", "TerminalWrite", "TerminalResize", "TerminalClose", "TerminalList",
+	"TerminalSupported", "AgentCLIs", "TerminalOpen", "TerminalWrite", "TerminalResize", "TerminalClose", "TerminalList", "Notify",
 	"GitSync", "GitFetch", "GitAllBranches", "GitRecentBranches", "GitSchema", "GitCheckout", "GitCreateBranch", "GitPull", "GitCommit", "GitPush", "GitCompare", "GitDefaultBase", "GitIsMerged",
 	"CreateWorkspace", "UpdateWorkspace", "ListWorkspaceMembers", "ListInvitations", "RevokeInvitation",
 	"RecentWorkspaces", "InspectFolder", "CloneTo", "LinkWorkspace", "CloseWorkspace",

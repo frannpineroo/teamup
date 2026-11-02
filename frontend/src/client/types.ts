@@ -225,6 +225,20 @@ export type TerminalPort = {
   onExit(id: string, cb: (code: number) => void): () => void
 }
 
+/** Where clicking a notification takes the user. */
+export type NotificationTarget = {
+  kind: 'terminal' | 'task'
+  workspaceId?: string
+  terminalId?: string
+  taskId?: string
+}
+
+/** macOS notifications. Only the installed app shows them; under go run notify does nothing. */
+export type NotificationPort = {
+  notify(title: string, body: string, target: NotificationTarget): Promise<void>
+  onOpen(cb: (target: NotificationTarget) => void): () => void
+}
+
 export type OrgMember = { user: User; role: OrgRole }
 
 /** Body of POST /v1/orgs/{orgId}/agents. The server derives `initials` when omitted. */
@@ -321,6 +335,7 @@ export type WorkspaceClient = {
   typing(workspaceId: string, threadId: string): void
   git: GitPort
   terminal: TerminalPort
+  notifications: NotificationPort
   // Org administration (REST, not ops). After createAgent the client refetches the snapshot.
   listMembers(orgId: string): Promise<OrgMember[]>
   listAgents(orgId: string): Promise<Agent[]>
