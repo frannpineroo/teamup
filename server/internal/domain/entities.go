@@ -355,8 +355,18 @@ type Presence struct {
 	Progress      *int          `json:"progress"`
 	CurrentTaskID *string       `json:"currentTaskId"`
 	FilePath      *string       `json:"filePath"`
-	UpdatedAt     time.Time     `json:"updatedAt"`
-	ExpiresAt     time.Time     `json:"expiresAt"`
+	// Worktrees are the user's worktrees on their device, while they are connected.
+	Worktrees []PresenceWorktree `json:"worktrees,omitempty"`
+	UpdatedAt time.Time          `json:"updatedAt"`
+	ExpiresAt time.Time          `json:"expiresAt"`
+}
+
+// PresenceWorktree is one worktree in a presence entry. Working means an agent runs in it.
+type PresenceWorktree struct {
+	Name    string  `json:"name"`
+	Branch  string  `json:"branch"`
+	TaskID  *string `json:"taskId,omitempty"`
+	Working bool    `json:"working"`
 }
 
 // Ptr is a convenience for the many nullable columns in this model.

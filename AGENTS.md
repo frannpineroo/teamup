@@ -96,8 +96,10 @@ go run ./cmd/teamup                 # needs the server on TEAMUP_SERVER_URL
 go test ./...
 ```
 
-- Local data lives in `<UserConfigDir>/teamup/teamup.db` (SQLite: snapshot, oplog tail, outbox, push cursors, `assignment_cursor` and `unseen_assignments` (tasks assigned to you, read from every project's ops), and `device_workspaces`: each project's
+- Local data lives in `<UserConfigDir>/teamup/teamup.db` (SQLite: snapshot, oplog tail, outbox, push cursors, `assignment_cursor` and `unseen_assignments` (tasks assigned to you, read from every project's ops), `device_worktrees` (name and task of each worktree; `git worktree list` is the source of truth), and `device_workspaces`: each project's
   clone path and `last_opened_at`, which orders Recent on Home).
+- Worktrees live next to the clone, in `<repo>.worktrees/<name>`. The worktree of the active
+  terminal tab is the git context: every `Git*` bridge call reads it.
 - Task prompts for agent CLIs are written to `<UserConfigDir>/teamup/context/` (`0600`) and
   deleted when their terminal tab ends.
 - The refresh token lives only in the OS keychain, under service `teamup` (account = server

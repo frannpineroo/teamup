@@ -721,3 +721,46 @@ describe('role changes while the project is open', () => {
     await waitFor(() => expect(booted.store.workspaceRole).toBe('member'))
   })
 })
+
+describe('git reads that overlap', () => {
+  it('an older answer does not overwrite a newer one', async () => {
+    const client = await freshClient()
+    const booted = await bootWorkspace({}, undefined, { client })
+    await act(async () => {})
+    const folders: ((f: { path: string; state: 'linked'; branch: string }) => void)[] = []
+    client.git.folder.mockImplementation(() => new Promise((r) => folders.push(r)))
+    const statuses: ((s: { staged: string[]; unstaged: string[]; untracked: string[]; changes: { path: string; kind: string }[] }) => void)[] = []
+    client.git.status.mockImplementation(() => new Promise((r) => statuses.push(r as never)) as never)
+    act(() => booted.store.reloadGit())
+    act(() => booted.store.reloadGit())
+    await act(async () => folders[1]({ path: '/new', state: 'linked', branch: 'new' }))
+    await act(async () => folders[0]({ path: '/old', state: 'linked', branch: 'old' }))
+    expect((booted.store.gitFolder as { folder?: { branch: string } }).folder?.branch).toBe('new')
+    expect(statuses).toHaveLength(1)
+  })
+})
+
+describe('presence worktrees', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('publishes the worktrees, and again when a tab opens in one', async () => {
+    const client = await freshClient()
+    client.worktrees.stored = [
+      { path: '/r', name: 'main', branch: 'main', head: 's', main: true },
+      { path: '/w/a', name: 'Login', branch: 'task-1-login', head: 's', main: false, taskId: 'task-1' },
+    ]
+    const spy = vi.spyOn(client, 'publishPresence')
+    await bootWorkspace({ tasks: [task('task-1')] }, undefined, { client })
+    await waitFor(() =>
+      expect(spy.mock.lastCall?.[1].worktrees).toEqual([{ name: 'Login', branch: 'task-1-login', taskId: 'task-1', working: false }]),
+    )
+    const { terminal } = await import('./terminal')
+    await act(() => terminal.openTab('claude', 80, 24, undefined, undefined, '/w/a'))
+    await waitFor(() =>
+      expect(spy.mock.lastCall?.[1].worktrees).toEqual([{ name: 'Login', branch: 'task-1-login', taskId: 'task-1', working: true }]),
+    )
+    terminal.closeAll()
+  })
+})

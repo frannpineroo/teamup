@@ -42,6 +42,7 @@ este documento no las reemplaza, solo secuencia el trabajo sobre ellas.
 | 11 | Contexto de tarea para el agente ("Trabajar en esto") | ✅ Hecha | `fase-11-contexto-agente`, ver `docs/superpowers/specs/2026-10-01-contexto-de-tarea-design.md` |
 | 12 | Revisión de código dentro de teamup | ✅ Hecha | `fase-12-revision`, ver `docs/superpowers/specs/2026-10-12-fase-12-revision-design.md` |
 | 13 | Notificaciones: agente esperando y tarea asignada (menciones, reviews y bandeja quedan en `PENDIENTES.md`) | ✅ Hecha | `fase-13-notificaciones`, ver `docs/superpowers/specs/2026-10-30-fase-13-notificaciones-design.md` |
+| W | Worktrees: uno por tarea, Work on this reclama la tarea, Team worktrees en Overview | ✅ Hecha | `worktrees`, ver `docs/superpowers/specs/2026-10-31-worktrees-design.md` |
 | 14 | Búsqueda global | 📝 Planeada | ver "Fases planeadas" |
 
 R5 y R5b: cerradas y fusionadas en `main`; suite completa en verde (server, desktop y

@@ -26,7 +26,7 @@ func (b *Bridge) setActive(workspaceID string) {
 	b.gitMu.Lock()
 	defer b.gitMu.Unlock()
 	if b.active != workspaceID {
-		b.active, b.git, b.gitFor = workspaceID, nil, ""
+		b.active, b.git, b.gitFor, b.selected = workspaceID, nil, "", ""
 	}
 }
 
@@ -36,8 +36,9 @@ func (b *Bridge) activeID() string {
 	return b.active
 }
 
-// linked opens (or reuses) the active workspace's clone. svc is nil unless the folder
-// is linked and still a repository.
+// linked opens (or reuses) the git context: the worktree selected with WorktreeSelect while
+// its folder exists, else the active workspace's clone. svc is nil unless the folder is linked
+// and still a repository.
 func (b *Bridge) linked(ctx context.Context) (Folder, *gitsvc.Service, error) {
 	id := b.activeID()
 	if id == "" {
@@ -54,6 +55,13 @@ func (b *Bridge) linked(ctx context.Context) (Folder, *gitsvc.Service, error) {
 		return Folder{Path: path, State: "missing"}, nil, nil
 	}
 	b.gitMu.Lock()
+	if b.selected != "" {
+		if _, err := os.Stat(b.selected); err == nil {
+			path = b.selected
+		} else {
+			b.selected = ""
+		}
+	}
 	svc := b.git
 	if b.gitFor != path {
 		svc = nil
@@ -133,7 +141,7 @@ func (b *Bridge) linkTo(ctx context.Context, workspaceID, path string) (Folder, 
 		return Folder{Path: root, State: "linked", Branch: branch}, nil
 	}
 	b.gitMu.Lock()
-	b.git, b.gitFor = nil, ""
+	b.git, b.gitFor, b.selected = nil, "", ""
 	b.gitMu.Unlock()
 	f, _, err := b.linked(ctx)
 	return f, toError(err)

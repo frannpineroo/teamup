@@ -333,7 +333,11 @@ func (s *Service) fingerprint() repoFingerprint {
 	if ref, err := s.repo.Head(); err == nil {
 		fp.head = ref.Hash().String()
 	}
-	if st, err := os.Stat(filepath.Join(s.root, ".git", "index")); err == nil {
+	index := filepath.Join(s.root, ".git", "index")
+	if private, linked := linkedGitDir(s.root); linked {
+		index = filepath.Join(private, "index")
+	}
+	if st, err := os.Stat(index); err == nil {
 		fp.indexMod = st.ModTime()
 	}
 	if st, err := os.Stat(s.root); err == nil {

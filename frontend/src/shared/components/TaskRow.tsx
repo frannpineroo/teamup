@@ -1,3 +1,4 @@
+import { worksOn } from '../../lib/worktrees'
 import { memo } from 'react'
 import { isOverdue, shortDate } from '../../lib/due'
 import { useDomain } from '../../store/workspace'
@@ -33,7 +34,7 @@ export const TaskRow = memo(function TaskRow({ task, onOpen }: { task: Task; onO
       </span>
       {task.dueDate && <span className={`due${isOverdue(task) ? ' overdue' : ''}`}>{shortDate(task.dueDate)}</span>}
       {task.checklist.length > 0 && <span className="mute">{`${done}/${task.checklist.length}`}</span>}
-      {workspace.members.some(m => m.state === 'working' && m.currentTaskId === task.id) && <span className="task-working">Working now</span>}
+      {workspace.members.some((m) => worksOn(m, task.id)) && <span className="task-working">Working now</span>}
       {task.pr && <span className="mute">PR #{task.pr.number}</span>}
       <PriorityDot priority={task.priority} />
     </button>

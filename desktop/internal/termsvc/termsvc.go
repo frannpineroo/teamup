@@ -23,6 +23,8 @@ type Info struct {
 	Title  string `json:"title"`
 	Active bool   `json:"active"`
 	TaskID string `json:"taskId,omitempty"` // the task the tab was opened for, if any
+	// Worktree is the folder of the worktree the tab runs in; empty without a clone.
+	Worktree string `json:"worktree,omitempty"`
 }
 
 type Data struct {
@@ -38,6 +40,7 @@ type Exit struct {
 type OpenOptions struct {
 	CLI, Title string
 	TaskID     string
+	Worktree   string
 	Dir        string
 	Input      string // typed into the shell as soon as it starts
 	Notice     string // shown before the prompt
@@ -98,7 +101,7 @@ func (s *Service) Open(o OpenOptions) (Info, error) {
 	if err != nil {
 		return Info{}, err
 	}
-	sess := &session{info: Info{ID: id, CLI: o.CLI, Title: o.Title, TaskID: o.TaskID}, proc: p, onExit: o.OnExit}
+	sess := &session{info: Info{ID: id, CLI: o.CLI, Title: o.Title, TaskID: o.TaskID, Worktree: o.Worktree}, proc: p, onExit: o.OnExit}
 	sess.turn.armed = o.Armed
 	s.mu.Lock()
 	s.sessions[id] = sess
@@ -141,10 +144,22 @@ func (s *Service) Close(id string) {
 // CloseAll ends every session and waits until each shell has exited and its foreground
 // program has been given its grace period (or killed), so quitting leaves no orphans.
 func (s *Service) CloseAll() {
+	s.closeWhere(func(*session) bool { return true })
+}
+
+// CloseWorktree does the same for the sessions of one worktree, so nothing is left writing in
+// its folder.
+func (s *Service) CloseWorktree(path string) {
+	s.closeWhere(func(sess *session) bool { return sess.info.Worktree == path })
+}
+
+func (s *Service) closeWhere(match func(*session) bool) {
 	s.mu.Lock()
 	all := make([]*session, 0, len(s.sessions))
 	for _, sess := range s.sessions {
-		all = append(all, sess)
+		if match(sess) {
+			all = append(all, sess)
+		}
 	}
 	s.mu.Unlock()
 	var wg sync.WaitGroup

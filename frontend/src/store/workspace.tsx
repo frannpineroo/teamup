@@ -34,9 +34,12 @@ import {
   type WorkspaceIndex,
 } from './selectors'
 import type { LoadState } from './status'
+import type { PresenceWorktree } from '../domain/types'
 import { alerts, useAlertPendingOpen } from './alerts'
 import { assignments, assignsToMe } from './assignments'
-import { liveTaskTabs, useTerminal } from './terminal'
+import { activeWorktree, liveTaskTabs, useTerminal } from './terminal'
+import { resetWorktreesStore, useWorktrees, worktrees } from './worktrees'
+import { presenceWorktrees } from '../lib/worktrees'
 import { createTypingApi, TYPING_THROTTLE_MS, TypingCtx } from './typing'
 import { workingTarget } from './working'
 import type {
@@ -95,6 +98,7 @@ type Action =
   | { type: 'delete-label'; labelId: string }
   | { type: 'update-task'; taskId: string; patch: { title?: string; description?: string; branch?: string | null } }
   | { type: 'assign'; taskId: string; memberId: string }
+  | { type: 'claim-task'; taskId: string }
   | { type: 'unassign'; taskId: string; memberId: string }
   | { type: 'add-checklist-item'; taskId: string; text: string }
   | { type: 'update-checklist-item'; itemId: string; patch: { text?: string; done?: boolean } }
@@ -457,24 +461,27 @@ export function WorkspaceProvider({
       })
   }, [markMissing])
 
-  const reloadGitStatus = useCallback(
-    (): Promise<GitChange[]> =>
-      client.git
-        .status()
-        .then((s) => s.changes ?? [])
-        .catch(() => [])
-        .then((changes) => {
-          if (!cancelledRef.current) setGitChanges(changes)
-          return changes
-        }),
-    [],
-  )
+  // Reads overlap, and the git context may change between them: only the latest counts.
+  const statusGenRef = useRef(0)
+  const reloadGitStatus = useCallback((): Promise<GitChange[]> => {
+    const gen = ++statusGenRef.current
+    return client.git
+      .status()
+      .then((s) => s.changes ?? [])
+      .catch(() => [])
+      .then((changes) => {
+        if (!cancelledRef.current && gen === statusGenRef.current) setGitChanges(changes)
+        return changes
+      })
+  }, [])
 
+  const folderGenRef = useRef(0)
   const reloadGit = useCallback(() => {
+    const gen = ++folderGenRef.current
     client.git
       .folder()
       .then((folder) => {
-        if (cancelledRef.current) return
+        if (cancelledRef.current || gen !== folderGenRef.current) return
         setGitFolder({ status: 'ready', folder })
         if (folder.state !== 'linked') return
         reloadGitTree()
@@ -484,7 +491,7 @@ export function WorkspaceProvider({
         })
       })
       .catch((err) => {
-        if (cancelledRef.current) return
+        if (cancelledRef.current || gen !== folderGenRef.current) return
         setGitFolder({
           status: 'error',
           message: err instanceof Error && err.message ? err.message : 'Could not read the linked folder',
@@ -565,6 +572,7 @@ export function WorkspaceProvider({
         })
 
         reloadGit()
+        void worktrees.reload()
         setBoot({ status: 'ready' })
       } catch (err) {
         if (cancelledRef.current || gen !== bootGenRef.current) return
@@ -587,16 +595,47 @@ export function WorkspaceProvider({
     return () => {
       cancelledRef.current = true
       unsubscribeRef.current?.()
+      resetWorktreesStore()
     }
   }, [startBoot])
 
   // --- the linked clone changes outside teamup: reload when the window comes back -------
   useEffect(() => {
     if (boot.status !== 'ready') return
-    const onFocus = () => reloadGit()
+    const onFocus = () => {
+      reloadGit()
+      void worktrees.reload()
+    }
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
   }, [boot.status, reloadGit])
+
+  // --- the git context is the worktree of the active tab --------------------------------
+  // One select at a time, ending on the latest: Wails runs calls concurrently, and a slower
+  // earlier one would leave Git on another tab's worktree. A folder that cannot be selected
+  // falls back to the clone. Nothing read from the previous worktree stays.
+  const gitContext = useTerminal(activeWorktree)
+  const gitContextRef = useRef('')
+  const selectingRef = useRef(false)
+  useEffect(() => {
+    if (gitContext === gitContextRef.current) return
+    gitContextRef.current = gitContext
+    if (selectingRef.current) return
+    selectingRef.current = true
+    void (async () => {
+      let applied: string | null = null
+      while (applied !== gitContextRef.current) {
+        applied = gitContextRef.current
+        await client.worktrees.select(applied).catch(() => client.worktrees.select('').catch(() => {}))
+      }
+      selectingRef.current = false
+      if (cancelledRef.current) return
+      inflightFiles.current.clear()
+      fileGenRef.current.clear()
+      setGitFiles({})
+      reloadGit()
+    })()
+  }, [gitContext, reloadGit])
 
   // --- publish presence when what the user is looking at, or works on, changes -----------
   // A live terminal tab opened for a task means working on it; otherwise presence follows
@@ -605,16 +644,21 @@ export function WorkspaceProvider({
   const working = useMemo(() => workingTarget(taskTabs, entities.tasks), [taskTabs, entities.tasks])
   const workingTaskId = working?.taskId
   const workingActivity = working?.activity
+  const myWorktrees = useWorktrees()
+  const terminalTabs = useTerminal((s) => s.tabs)
+  // A string, so the effect below runs when the list changes, not on every new array.
+  const worktreesKey = JSON.stringify(presenceWorktrees(myWorktrees, terminalTabs))
   useEffect(() => {
     const workspaceId = workspaceIdRef.current
     if (!workspaceId || !currentUserId) return
+    const worktrees = JSON.parse(worktreesKey) as PresenceWorktree[]
     client.publishPresence(
       workspaceId,
       workingTaskId
-        ? { state: 'working', activity: workingActivity ?? '', currentTaskId: workingTaskId, filePath: ui.filePath }
-        : { state: 'active', activity: activityLabel(ui.focus), currentTaskId: ui.taskId, filePath: ui.filePath },
+        ? { state: 'working', activity: workingActivity ?? '', currentTaskId: workingTaskId, filePath: ui.filePath, worktrees }
+        : { state: 'active', activity: activityLabel(ui.focus), currentTaskId: ui.taskId, filePath: ui.filePath, worktrees },
     )
-  }, [ui.focus, ui.taskId, ui.filePath, currentUserId, workingTaskId, workingActivity])
+  }, [ui.focus, ui.taskId, ui.filePath, currentUserId, workingTaskId, workingActivity, worktreesKey])
 
   // --- chats the viewer can see (Team shows the one-to-one conversation) -----------------
   const viewer = useMemo(
@@ -784,6 +828,7 @@ export function WorkspaceProvider({
     setGitFolder({ status: 'ready', folder })
     setGitFiles({})
     setGitTreeState({ status: 'loading' })
+    void worktrees.reload()
     if (folder.state !== 'linked') return
     reloadGitTree()
     void reloadGitStatus()
@@ -936,6 +981,19 @@ export function WorkspaceProvider({
         const actorKind = entities.agents[action.memberId] ? 'agent' : 'user'
         mutate([makeOp(author(), 'task.assign', action.taskId, { actorId: action.memberId, actorKind })])
         setUi((prev) => ({ ...prev, prompt: null, view: 'tasks', taskId: action.taskId, focus: { type: 'task', id: action.taskId } }))
+        return
+      }
+      // Starting a task takes it: I am assigned and it leaves the backlog, for the whole team to
+      // see. Unlike `assign` it stays where it is.
+      case 'claim-task': {
+        const task = index.tasksById.get(action.taskId)
+        if (!task || !currentUserId) return
+        const ops: AnyOp[] = []
+        if (!task.participantIds.includes(currentUserId)) {
+          ops.push(makeOp(author(), 'task.assign', action.taskId, { actorId: currentUserId, actorKind: 'user' }))
+        }
+        if (task.status === 'backlog') ops.push(makeOp(author(), 'task.update', action.taskId, { status: 'in_progress' }))
+        if (ops.length > 0) mutate(ops)
         return
       }
       case 'set-status':

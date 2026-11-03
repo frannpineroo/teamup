@@ -295,3 +295,76 @@ func TestStreamAcceptsConfiguredOrigin(t *testing.T) {
 	}
 	hello(t, c, 0)
 }
+
+// presenceEntry publishes a presence frame and returns this user's entry from the fan-out.
+func presenceEntry(t *testing.T, frame map[string]any) map[string]any {
+	t.Helper()
+	h := newHarness(t, false)
+	c := dialStream(t, h, h.tokenFor(testfixture.DefaultUserID))
+	hello(t, c, 0)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	frame["type"], frame["state"], frame["activity"] = "presence", "active", "idle"
+	if err := wsjson.Write(ctx, c, frame); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		got := readJSON(t, c)
+		if got["type"] != "presence" {
+			continue
+		}
+		return got["entries"].([]any)[0].(map[string]any)
+	}
+}
+
+func TestPresenceCarriesWorktrees(t *testing.T) {
+	entry := presenceEntry(t, map[string]any{"worktrees": []any{
+		map[string]any{"name": "login", "branch": "task-42-login", "taskId": "task-42", "working": true},
+		map[string]any{"name": "scratch", "branch": "", "working": false},
+	}})
+	list := entry["worktrees"].([]any)
+	first, second := list[0].(map[string]any), list[1].(map[string]any)
+	if len(list) != 2 || first["name"] != "login" || first["branch"] != "task-42-login" || first["taskId"] != "task-42" || first["working"] != true {
+		t.Fatalf("worktrees = %v", list)
+	}
+	if _, has := second["taskId"]; has || second["working"] != false {
+		t.Fatalf("loose = %v", second)
+	}
+}
+
+func TestPresenceWithoutWorktreesStillWorks(t *testing.T) {
+	entry := presenceEntry(t, map[string]any{})
+	if _, has := entry["worktrees"]; has || entry["state"] != "active" {
+		t.Fatalf("entry = %v", entry)
+	}
+}
+
+func TestPresenceDropsJunkWorktrees(t *testing.T) {
+	if entry := presenceEntry(t, map[string]any{"worktrees": "nope"}); entry["worktrees"] != nil {
+		t.Fatalf("not a list: %v", entry)
+	}
+	entry := presenceEntry(t, map[string]any{"worktrees": []any{"x", 3, map[string]any{"branch": "no-name"}, map[string]any{"name": "ok", "branch": 7, "taskId": 9, "working": "yes"}}})
+	list := entry["worktrees"].([]any)
+	only := list[0].(map[string]any)
+	if len(list) != 1 || only["name"] != "ok" || only["branch"] != "" || only["working"] != false {
+		t.Fatalf("worktrees = %v", list)
+	}
+	if _, has := only["taskId"]; has {
+		t.Fatalf("taskId = %v", only)
+	}
+}
+
+func TestPresenceCapsWorktrees(t *testing.T) {
+	var many []any
+	for range 25 {
+		many = append(many, map[string]any{"name": strings.Repeat("n", 300), "branch": strings.Repeat("b", 300)})
+	}
+	list := presenceEntry(t, map[string]any{"worktrees": many})["worktrees"].([]any)
+	if len(list) != 20 {
+		t.Fatalf("%d entries", len(list))
+	}
+	first := list[0].(map[string]any)
+	if len(first["name"].(string)) != 200 || len(first["branch"].(string)) != 200 {
+		t.Fatalf("name %d, branch %d", len(first["name"].(string)), len(first["branch"].(string)))
+	}
+}

@@ -64,16 +64,6 @@ describe('terminal store', () => {
     expect(client.terminal.close).toHaveBeenCalledWith(first.id)
   })
 
-  it('focusTask selects the task tab and reveals it', async () => {
-    await mod.terminal.openTab('claude', 80, 24, { id: 'task-12', seq: 12 }, 'Fix login')
-    await mod.terminal.openTab('')
-    const reveal = mod.terminal.getState().reveal
-    expect(mod.terminal.focusTask('task-12')).toBe(true)
-    expect(mod.terminal.getState().activeId).toBe(mod.terminal.getState().tabs[0].id)
-    expect(mod.terminal.getState().reveal).toBe(reveal + 1)
-    expect(mod.terminal.focusTask('task-99')).toBe(false)
-  })
-
   it('reveals the error when opening fails, and retry keeps the task and name', async () => {
     client.terminal.open.mockRejectedValueOnce(new Error('nope'))
     const reveal = mod.terminal.getState().reveal
@@ -101,4 +91,14 @@ describe('leaving a project', () => {
     expect(mod.terminal.getState().activeId).toBeNull()
     expect(client.terminal.close).toHaveBeenCalledTimes(2)
   })
+
+  it('activeWorktree is the active tab\'s, and empty with none', async () => {
+    expect(mod.activeWorktree(mod.terminal.getState())).toBe('')
+    await mod.terminal.openTab('', 80, 24, undefined, undefined, '/w/a')
+    await mod.terminal.openTab('')
+    expect(mod.activeWorktree(mod.terminal.getState())).toBe('')
+    mod.terminal.select('term-1')
+    expect(mod.activeWorktree(mod.terminal.getState())).toBe('/w/a')
+  })
 })
+

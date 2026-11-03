@@ -33,6 +33,13 @@ type Assignment struct {
 	At                                                 time.Time
 }
 
+// LocalWorktree is what git does not keep about a worktree on this device (shared/entities.md
+// device_worktrees): the name shown and the task it is for.
+type LocalWorktree struct {
+	WorkspaceID, Path, Name, TaskID string
+	CreatedAt                       time.Time
+}
+
 type OutboxOp struct {
 	ID   string          // op id, the idempotency key
 	Body json.RawMessage // op JSON as the frontend sent it
@@ -95,6 +102,11 @@ type Store interface {
 	// folder (SetWorkspaceFolder with a different path) deletes them.
 	PushCursors(ctx context.Context, workspaceID string) (map[string]PushCursor, error)
 	SavePushCursors(ctx context.Context, workspaceID string, cursors map[string]PushCursor) error
+
+	// LocalWorktrees is a workspace's rows, oldest first. SaveLocalWorktree upserts by path.
+	LocalWorktrees(ctx context.Context, workspaceID string) ([]LocalWorktree, error)
+	SaveLocalWorktree(ctx context.Context, w LocalWorktree) error
+	DeleteLocalWorktree(ctx context.Context, workspaceID, path string) error
 
 	// AssignmentCursor returns the last op seq read looking for assignments in a workspace;
 	// false when it has not been read yet.

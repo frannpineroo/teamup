@@ -72,9 +72,26 @@ describe('Database view', () => {
   })
 
   it('an error offers Retry', async () => {
-    const { client } = await boot((c) => c.git.schema.mockRejectedValueOnce(new Error('boom')))
-    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
-    await waitFor(() => expect(client.git.schema).toHaveBeenCalledTimes(2))
+    // It keeps failing until Retry: a git reload also reads the schema again, at no fixed moment,
+    // and a click during a read is dropped, so it clicks with none under way.
+    let failing = true
+    let reading = 0
+    await boot((c) => {
+      const read = c.git.schema.getMockImplementation()!
+      c.git.schema.mockImplementation(async (stamp: string) => {
+        reading += 1
+        await Promise.resolve()
+        reading -= 1
+        if (failing) throw new Error('boom')
+        return read(stamp)
+      })
+    })
+    const retry = await waitFor(() => {
+      expect(reading).toBe(0)
+      return screen.getByRole('button', { name: 'Retry' })
+    })
+    failing = false
+    fireEvent.click(retry)
     expect(await screen.findByText('2 tables · 1 new')).toBeTruthy()
   })
 

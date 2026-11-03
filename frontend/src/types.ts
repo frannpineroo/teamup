@@ -1,4 +1,4 @@
-import type { LabelColor, MessageAnchor, PrState, TaskPriority } from './domain/types'
+import type { LabelColor, MessageAnchor, PresenceWorktree, PrState, TaskPriority } from './domain/types'
 
 export type { LabelColor, MessageAnchor, PrState, TaskPriority }
 
@@ -66,6 +66,7 @@ export type Member = {
   activity: string
   progress?: number
   currentTaskId?: string
+  worktrees?: PresenceWorktree[]
   files?: string[]
   notes?: string[]
 }

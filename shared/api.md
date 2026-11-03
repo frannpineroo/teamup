@@ -471,7 +471,8 @@ Client to server:
 { "type": "hello", "clientId": "device-abc", "lastSeq": 1042 }
 { "type": "mutate", "ops": [ Op... ] }
 { "type": "presence", "state": "working", "activity": "Editing payment.service.ts",
-  "currentTaskId": "task-x", "filePath": "src/...", "progress": null }
+  "currentTaskId": "task-x", "filePath": "src/...", "progress": null,
+  "worktrees": [ { "name": "login", "branch": "task-42-login", "taskId": "task-x", "working": true } ] }
 { "type": "typing", "threadId": "thread-x" }
 { "type": "ping" }
 ```
@@ -496,6 +497,10 @@ Rules:
   `missed: true` and streams the gap as `ops` frames before any live traffic. If the gap
   exceeds the retention window it sets `resync: true` and the client refetches the
   snapshot.
+- `worktrees` lists the sender's worktrees on their device, so teammates only see those of whoever
+  is connected. `working` means an agent runs in it, and one person can be working on several
+  tasks at once; `currentTaskId` stays for older clients. The server keeps up to 20 well-formed
+  entries, with `name`, `branch` and `taskId` cut to 200 bytes, and drops the rest.
 - Presence heartbeat every 5 s; entries expire 15 s after `updatedAt`. Presence is never
   written to the oplog or Postgres.
 - The server echoes ops to every subscriber including the originator; clients skip their
@@ -669,13 +674,18 @@ installed unless the person runs it. Output arrives as the Wails events `termina
 `{ id, data }` (base64) and `terminal:exit` `{ id, code }`. Bridge error codes:
 `terminal_failed`, `terminal_unsupported`.
 
+A tab carries `worktree`, the folder of the worktree it runs in (absent without a clone; also
+in `list()`). `open` takes it as an optional last argument: omitted is the clone itself, and a
+folder that is not one of the clone's worktrees is refused with `bad_request`. The worktree of
+the active tab is the git context: every `git` call reads it.
+
 A tab opened with a task carries its `taskId` (also in `list()`) and is titled
 `#<seq> · <CLI>` (`#<seq>` for a plain shell). While such a tab is alive, the desktop
 publishes presence `working` with that `currentTaskId` and `activity`
 `Working on #<seq> with <CLI>` (`Working on #<seq>` for a shell). When a tab ends, the
 desktop reads the clone's reflog for new pushes (see `git.push`).
 
-With a `prompt`, the desktop writes it to `<UserConfigDir>/teamup/context/<taskId>.md`
+With a `prompt`, the desktop writes it to `<UserConfigDir>/teamup/context/<taskId>-<random>.md`, one per tab,
 (folder `0700`, file `0600`, deleted when the tab ends; `taskId` must match
 `[A-Za-z0-9_-]+`) and starts an installed CLI with `"$(cat '<path>')"` as its initial
 prompt (`-i` for Gemini CLI, `--prompt` for opencode, a positional argument otherwise). For a

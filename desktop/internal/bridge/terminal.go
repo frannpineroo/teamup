@@ -34,8 +34,10 @@ var safeTaskID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 // types that CLI's binary and Enter when it is installed, or only its install command
 // when it is not: teamup never runs an install on its own. With a task, the tab belongs to
 // it: the frontend shows its owner as working on that task while the tab lives. With a
-// prompt, the CLI starts with it as its first message (see writeContext).
-func (b *Bridge) TerminalOpen(cli, taskID string, taskSeq int, prompt string, cols, rows int) (termsvc.Info, error) {
+// prompt, the CLI starts with it as its first message (see writeContext). worktree is the
+// folder of one of the clone's worktrees, empty for the clone itself; any other folder is
+// refused, so an agent never lands somewhere it was not sent.
+func (b *Bridge) TerminalOpen(cli, taskID string, taskSeq int, prompt string, cols, rows int, worktree string) (termsvc.Info, error) {
 	if !b.Terminals.Supported() {
 		return termsvc.Info{}, errTerminalUnsupported
 	}
@@ -44,6 +46,9 @@ func (b *Bridge) TerminalOpen(cli, taskID string, taskSeq int, prompt string, co
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
+	if worktree != "" && !b.isWorktree(ctx, worktree) {
+		return termsvc.Info{}, errNoWorktree
+	}
 	var notices []string
 	ctxFile := ""
 	if prompt != "" && taskID != "" {
@@ -91,8 +96,14 @@ func (b *Bridge) TerminalOpen(cli, taskID string, taskSeq int, prompt string, co
 			opts.Title = fmt.Sprintf("#%d · %s", taskSeq, opts.Title)
 		}
 	}
-	dir, dirNotice := b.terminalDir(ctx)
+	dir, dirNotice, linked := b.terminalDir(ctx)
 	opts.Dir = dir
+	if linked {
+		opts.Worktree = dir
+	}
+	if worktree != "" {
+		opts.Dir, opts.Worktree, dirNotice = worktree, worktree, ""
+	}
 	if dirNotice != "" {
 		notices = append([]string{dirNotice}, notices...)
 	}
@@ -130,11 +141,17 @@ func (b *Bridge) writeContext(taskID, prompt string) (string, error) {
 	if strings.HasPrefix(prompt, "-") {
 		prompt = " " + prompt
 	}
-	path := filepath.Join(dir, taskID+".md")
-	if err := os.WriteFile(path, []byte(prompt), 0o600); err != nil {
+	// One file per tab: each is deleted when its tab ends, and a task can have several tabs.
+	file, err := os.CreateTemp(dir, taskID+"-*.md") // mode 0600
+	if err != nil {
 		return "", err
 	}
-	return path, os.Chmod(path, 0o600) // WriteFile keeps an existing file's mode
+	defer file.Close()
+	if _, err := file.WriteString(prompt); err != nil {
+		_ = os.Remove(file.Name())
+		return "", err
+	}
+	return file.Name(), nil
 }
 
 // SweepContext deletes the task prompts left in dir by a quit or a crash. main calls it
@@ -159,20 +176,20 @@ func launchWithPrompt(c agentcli.CLI, path string) string {
 }
 
 // terminalDir is the linked clone when there is one, else the home folder.
-func (b *Bridge) terminalDir(ctx context.Context) (dir, notice string) {
+func (b *Bridge) terminalDir(ctx context.Context) (dir, notice string, linked bool) {
 	home, _ := os.UserHomeDir()
 	id := b.activeID()
 	if id == "" {
-		return home, ""
+		return home, "", false
 	}
 	path, ok, err := b.store.WorkspaceFolder(ctx, id)
 	if err != nil || !ok {
-		return home, ""
+		return home, "", false
 	}
 	if st, err := os.Stat(path); err != nil || !st.IsDir() {
-		return home, missingFolderNotice
+		return home, missingFolderNotice, false
 	}
-	return path, ""
+	return path, "", true
 }
 
 func (b *Bridge) TerminalWrite(id, data string)            { b.Terminals.Write(id, data) }

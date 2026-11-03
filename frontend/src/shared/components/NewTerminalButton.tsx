@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { terminal } from '../../store/terminal'
+import { currentWorktree } from '../../store/worktrees'
 import { CliMenu } from './CliMenu'
 import { Button } from './Button'
 
@@ -27,7 +28,7 @@ export function NewTerminalButton({ className }: { className?: string }) {
           onClose={() => setOpen(false)}
           onPick={(cli) => {
             setOpen(false)
-            void terminal.openTab(cli)
+            void terminal.openTab(cli, 80, 24, undefined, undefined, currentWorktree())
           }}
         />
       )}

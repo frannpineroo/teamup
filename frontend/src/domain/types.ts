@@ -80,6 +80,9 @@ export type Integration = {
  * Presence is ephemeral. It arrives over the WebSocket, expires on a TTL, and is never
  * persisted server-side. Anything durable about an actor belongs on `User` or `Agent`.
  */
+/** One of a user's worktrees, as their presence tells it. `working`: an agent runs in it. */
+export type PresenceWorktree = { name: string; branch: string; taskId?: Id; working: boolean }
+
 export type Presence = {
   workspaceId: Id
   actorId: Id
@@ -89,6 +92,7 @@ export type Presence = {
   progress?: number | null
   currentTaskId?: Id | null
   filePath?: string | null
+  worktrees?: PresenceWorktree[]
   updatedAt: Timestamp
   expiresAt?: Timestamp
 }

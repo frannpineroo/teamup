@@ -2,6 +2,7 @@ import { isOnline } from '../lib/privacy'
 import { overviewSections } from '../lib/overview'
 import { useDomain } from '../store/workspace'
 import { TaskRow } from '../shared/components/TaskRow'
+import { TeamWorktrees } from '../shared/components/TeamWorktrees'
 import type { Task } from '../types'
 
 /** Overview: what I have, what is due and what is moving, as task rows. */
@@ -28,6 +29,7 @@ export function Overview() {
           </p>
         </div>
       </div>
+      <TeamWorktrees />
       {section('My tasks', mine, 'No open tasks assigned to you.')}
       {section('Due soon', dueSoon, 'Nothing due this week.')}
       {section('In motion', inMotion, 'No tasks in motion.')}

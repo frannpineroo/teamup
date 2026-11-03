@@ -66,6 +66,26 @@ func waitingOptions() termsvc.Options {
 		Agents: map[string]string{"fakeagent": "Fake Agent"}}
 }
 
+func TestCloseWorktreeEndsOnlyThoseAndWaits(t *testing.T) {
+	em := newSink()
+	s := service(t, em, termsvc.Options{KillAfter: 300 * time.Millisecond})
+	inside := open(t, s, termsvc.OpenOptions{Worktree: "/w/a"})
+	other := open(t, s, termsvc.OpenOptions{Worktree: "/w/b"})
+	s.Write(inside.ID, "trap '' HUP; sleep 30\r")
+	eventually(t, "the program to start", func() bool { return strings.Contains(em.text(inside.ID), "sleep 30") })
+	time.Sleep(100 * time.Millisecond)
+	s.CloseWorktree("/w/a")
+	for _, tab := range s.List() {
+		if tab.ID == inside.ID && tab.Active {
+			t.Fatal("CloseWorktree returned with a program still running")
+		}
+	}
+	eventually(t, "the tab to go", func() bool { _, gone := em.exit(inside.ID); return gone })
+	if _, gone := em.exit(other.ID); gone {
+		t.Fatal("closed another worktree's tab")
+	}
+}
+
 func TestWaitingIsEmittedForAnAgent(t *testing.T) {
 	fakeProgram(t, "fakeagent")
 	em := newSink()

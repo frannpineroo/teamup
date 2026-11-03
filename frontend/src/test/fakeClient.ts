@@ -30,6 +30,9 @@ import type {
   SnapshotDTO,
   SubscriptionHandlers,
   NotificationTarget,
+  Worktree,
+  WorktreeChanges,
+  WorktreeInput,
   TerminalInfo,
   TerminalTask,
   WorkspaceClient,
@@ -277,11 +280,11 @@ export class FakeClient implements WorkspaceClient {
   terminal = {
     supported: vi.fn(async () => true),
     clis: vi.fn(async (_refresh?: boolean) => this.terminalClis),
-    open: vi.fn(async (cli: string, _cols?: number, _rows?: number, task?: TerminalTask): Promise<TerminalInfo> => {
+    open: vi.fn(async (cli: string, _cols?: number, _rows?: number, task?: TerminalTask, worktree?: string): Promise<TerminalInfo> => {
       const name = this.terminalClis.clis.find((c) => c.id === cli)?.name
       // Same titles as the bridge: "#12 · Claude Code", or "#12" for a plain shell.
       const title = task ? (name ? `#${task.seq} · ${name}` : `#${task.seq}`) : (name ?? 'Shell')
-      return { id: `term-${(this.terminalSeq += 1)}`, cli, title, active: false, ...(task ? { taskId: task.id } : {}) }
+      return { id: `term-${(this.terminalSeq += 1)}`, cli, title, active: false, ...(task ? { taskId: task.id } : {}), ...(worktree ? { worktree } : {}) }
     }),
     write: vi.fn((_id: string, _data: string) => {}),
     resize: vi.fn((_id: string, _cols: number, _rows: number) => {}),
@@ -316,6 +319,35 @@ export class FakeClient implements WorkspaceClient {
       return () => void this.assignmentListeners.delete(cb)
     },
     emitNew: (assignment: Assignment) => this.assignmentListeners.forEach((cb) => cb(assignment)),
+  }
+
+  worktrees = {
+    /** What `list` answers with; `create`, `remove` and `link` keep it current. */
+    stored: [] as Worktree[],
+    list: vi.fn(async (): Promise<Worktree[]> => this.worktrees.stored),
+    create: vi.fn(async (input: WorktreeInput): Promise<Worktree> => {
+      const made: Worktree = {
+        path: `/repo.worktrees/${input.name}`,
+        name: input.name,
+        branch: input.branch,
+        head: 'sha-1',
+        main: false,
+        ...(input.taskId ? { taskId: input.taskId } : {}),
+      }
+      this.worktrees.stored = [...this.worktrees.stored, made]
+      return made
+    }),
+    rename: vi.fn(async (path: string, name: string) => {
+      this.worktrees.stored = this.worktrees.stored.map((w) => (w.path === path ? { ...w, name } : w))
+    }),
+    link: vi.fn(async (path: string, taskId: string) => {
+      this.worktrees.stored = this.worktrees.stored.map((w) => (w.path === path ? { ...w, taskId } : w))
+    }),
+    changes: vi.fn(async (_path: string): Promise<WorktreeChanges> => ({ uncommitted: 0, unpushed: 0, ignored: 0 })),
+    remove: vi.fn(async (path: string, _force: boolean, _seen: number) => {
+      this.worktrees.stored = this.worktrees.stored.filter((w) => w.path !== path)
+    }),
+    select: vi.fn(async (_path: string) => {}),
   }
 
   /** A click on a macOS notification. */

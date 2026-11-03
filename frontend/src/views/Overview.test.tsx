@@ -1,0 +1,95 @@
+import { act, fireEvent, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Presence } from '../domain/types'
+import { bootWorkspace, freshClient } from '../test/boot'
+import { task, user } from '../test/builders'
+import type { FakeClient } from '../test/fakeClient'
+
+vi.mock('../client', async () => (await import('../test/fakeClient')).clientMockFactory())
+
+const presence = (actorId: string, worktrees: Presence['worktrees']): Presence => ({
+  workspaceId: 'ws-1',
+  actorId,
+  actorKind: 'user',
+  state: 'active',
+  activity: '',
+  updatedAt: '2026-11-02T00:00:00Z',
+  worktrees,
+})
+
+async function boot(prepare?: (client: FakeClient) => void) {
+  const client = await freshClient()
+  prepare?.(client)
+  const booted = await bootWorkspace(
+    { tasks: [task('task-42', { seq: 42, title: 'Login', status: 'in_progress' })], users: [user('user-1', 'Fran'), user('user-2', 'Ana')] },
+    async () => {
+      const { Overview } = await import('./Overview')
+      return <Overview />
+    },
+    { client },
+  )
+  return { ...booted, client }
+}
+
+const section = () => within(screen.getByRole('region', { name: 'Team worktrees' }))
+
+afterEach(async () => {
+  const { resetTerminalStore } = await import('../store/terminal')
+  resetTerminalStore()
+})
+
+describe('Team worktrees', () => {
+  it('comes before My tasks and says when there are none', async () => {
+    await boot()
+    expect(section().getByText('No worktrees yet.')).toBeTruthy()
+    const heads = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
+    expect(heads.indexOf('Team worktrees')).toBeLessThan(heads.indexOf('My tasks'))
+  })
+
+  it('lists task or name, person, branch and status, and marks the same task', async () => {
+    const { client } = await boot()
+    act(() =>
+      client.handlers?.onPresence([
+        presence('user-1', [{ name: 'mine', branch: 'task-42-login', taskId: 'task-42', working: true }, { name: 'Docker', branch: 'try', working: false }]),
+        presence('user-2', [{ name: 'hers', branch: 'task-42-login', taskId: 'task-42', working: false }]),
+      ]),
+    )
+    const rows = section().getAllByRole('listitem').map((r) => r.textContent)
+    expect(rows).toHaveLength(3)
+    expect(rows[0]).toContain('#42 Login')
+    expect(rows[0]).toContain('Fran')
+    expect(rows[0]).toContain('task-42-login')
+    expect(rows[0]).toContain('Agent working')
+    expect(rows[0]).toContain('Same task')
+    expect(rows[1]).toContain('Docker')
+    expect(rows[1]).toContain('Loose')
+    expect(rows[1]).not.toContain('Same task')
+    expect(rows[2]).toContain('Ana')
+    expect(rows[2]).toContain('Idle')
+    expect(rows[2]).toContain('Same task')
+  })
+
+  it("a teammate's row is read-only", async () => {
+    const { client } = await boot()
+    act(() => client.handlers?.onPresence([presence('user-2', [{ name: 'hers', branch: 'b', taskId: 'task-42', working: false }])]))
+    expect(within(section().getByRole('listitem')).queryByRole('button')).toBeNull()
+  })
+
+  it('my row opens the terminal of that worktree', async () => {
+    const { client } = await boot((c) => {
+      c.worktrees.stored = [{ path: '/w/m', name: 'mine', branch: 'b', head: 's', main: false, taskId: 'task-42' }]
+    })
+    await vi.waitFor(() => expect(client.worktrees.list).toHaveBeenCalled())
+    act(() => client.handlers?.onPresence([presence('user-1', [{ name: 'mine', branch: 'b', taskId: 'task-42', working: false }])]))
+    const { terminal } = await import('../store/terminal')
+    fireEvent.click(await section().findByRole('button', { name: /Login/ }))
+    await vi.waitFor(() => expect(client.terminal.open).toHaveBeenCalledWith('', 80, 24, undefined, '/w/m'))
+    expect(terminal.getState().tabs).toHaveLength(1)
+  })
+
+  it('New worktree opens the dialog', async () => {
+    await boot()
+    fireEvent.click(section().getByRole('button', { name: 'New worktree' }))
+    expect(await screen.findByRole('dialog', { name: 'New worktree' })).toBeTruthy()
+  })
+})
