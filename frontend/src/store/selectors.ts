@@ -123,12 +123,13 @@ export function fileThreadId(path: string): Id {
 
 function memberBase(
   presence: Presence | undefined,
-): Pick<Member, 'state' | 'activity' | 'progress' | 'currentTaskId' | 'files'> {
+): Pick<Member, 'state' | 'activity' | 'progress' | 'currentTaskId' | 'worktrees' | 'files'> {
   return {
     state: presence?.state ?? 'offline',
     activity: presence?.activity ?? '',
     progress: presence?.progress ?? undefined,
     currentTaskId: presence?.currentTaskId ?? undefined,
+    worktrees: presence?.worktrees,
     files: presence?.filePath ? [presence.filePath] : undefined,
   }
 }

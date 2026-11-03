@@ -84,6 +84,7 @@ export type PresenceInput = {
   currentTaskId?: string | null
   filePath?: string | null
   progress?: number | null
+  worktrees?: Presence['worktrees']
 }
 
 export type SubscriptionHandlers = {

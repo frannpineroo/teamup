@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { client } from '../../client'
 import { displayName } from '../../lib/names'
+import { worksOn } from '../../lib/worktrees'
 import { terminal } from '../../store/terminal'
 import { useWorkOnTask } from '../../store/workOnTask'
 import { useWorkspace } from '../../store/workspace'
@@ -70,7 +71,7 @@ export function WorkOnThis({ task, className }: { task: Task; className?: string
 /** Teammates (and the viewer) whose presence says they work on this task right now. */
 export function WorkingOnThis({ taskId }: { taskId: string }) {
   const { workspace } = useWorkspace()
-  const working = workspace.members.filter((m) => m.state === 'working' && m.currentTaskId === taskId)
+  const working = workspace.members.filter((m) => worksOn(m, taskId))
   if (working.length === 0) return null
   return (
     <section className="block working-on-this">

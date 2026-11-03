@@ -3,6 +3,7 @@ package ws
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -281,12 +282,50 @@ func (h *Hub) onPresence(conn *Conn, raw map[string]any) {
 		i := int(n)
 		p.Progress = &i
 	}
+	p.Worktrees = parseWorktrees(raw["worktrees"])
 	h.mu.Lock()
 	if r := h.rooms[conn.workspaceID]; r != nil {
 		r.presence[conn.userID] = p
 	}
 	h.mu.Unlock()
 	h.broadcastPresence(conn.workspaceID)
+}
+
+// A client decides what its presence says, so its worktree list is bounded here.
+const (
+	maxPresenceWorktrees = 20
+	maxWorktreeText      = 200
+)
+
+// parseWorktrees keeps the well-formed entries of a presence frame's worktrees, up to the cap.
+func parseWorktrees(raw any) []domain.PresenceWorktree {
+	list, _ := raw.([]any)
+	var out []domain.PresenceWorktree
+	for _, item := range list {
+		entry, ok := item.(map[string]any)
+		name, _ := entry["name"].(string)
+		if !ok || name == "" {
+			continue
+		}
+		if len(out) == maxPresenceWorktrees {
+			break
+		}
+		branch, _ := entry["branch"].(string)
+		working, _ := entry["working"].(bool)
+		w := domain.PresenceWorktree{Name: truncate(name), Branch: truncate(branch), Working: working}
+		if taskID, _ := entry["taskId"].(string); taskID != "" {
+			w.TaskID = domain.Ptr(truncate(taskID))
+		}
+		out = append(out, w)
+	}
+	return out
+}
+
+func truncate(s string) string {
+	if len(s) <= maxWorktreeText {
+		return s
+	}
+	return strings.ToValidUTF8(s[:maxWorktreeText], "")
 }
 
 func (h *Hub) onTyping(conn *Conn, raw map[string]any) {

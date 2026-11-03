@@ -1,3 +1,4 @@
+import { isWorking } from '../../lib/worktrees'
 import { useDomain } from '../../store/workspace'
 import { useTerminal, terminal } from '../../store/terminal'
 import { SideSection } from './SideSection'
@@ -17,7 +18,7 @@ import { Button } from './Button'
 export function Sidebar() {
   const { view, dispatch, workspace, openMember } = useDomain()
   const tabs = useTerminal((state) => state.tabs)
-  const working = workspace.members.filter((member) => member.state === 'working')
+  const working = workspace.members.filter(isWorking)
   return (
     <aside className="sidebar" data-view={view}>
       <div className="sidebar-head">

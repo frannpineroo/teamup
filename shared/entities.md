@@ -317,8 +317,16 @@ Presence {
   progress     int?          // 0-100, agents only
   currentTaskId string?
   filePath     string?       // "is editing X", fed by the desktop GitService
+  worktrees    PresenceWorktree[]?  // the user's worktrees on their device
   updatedAt    timestamp
   expiresAt    timestamp     // updatedAt + 15s; heartbeat every 5s
+}
+
+PresenceWorktree {
+  name     string
+  branch   string          // empty on a detached HEAD
+  taskId   string?         // absent on a loose worktree
+  working  bool            // an agent runs in it
 }
 ```
 

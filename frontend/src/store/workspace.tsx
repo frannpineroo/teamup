@@ -34,9 +34,12 @@ import {
   type WorkspaceIndex,
 } from './selectors'
 import type { LoadState } from './status'
+import type { PresenceWorktree } from '../domain/types'
 import { alerts, useAlertPendingOpen } from './alerts'
 import { assignments, assignsToMe } from './assignments'
 import { liveTaskTabs, useTerminal } from './terminal'
+import { useWorktrees, worktrees } from './worktrees'
+import { presenceWorktrees } from '../lib/worktrees'
 import { createTypingApi, TYPING_THROTTLE_MS, TypingCtx } from './typing'
 import { workingTarget } from './working'
 import type {
@@ -565,6 +568,7 @@ export function WorkspaceProvider({
         })
 
         reloadGit()
+        void worktrees.reload()
         setBoot({ status: 'ready' })
       } catch (err) {
         if (cancelledRef.current || gen !== bootGenRef.current) return
@@ -605,16 +609,21 @@ export function WorkspaceProvider({
   const working = useMemo(() => workingTarget(taskTabs, entities.tasks), [taskTabs, entities.tasks])
   const workingTaskId = working?.taskId
   const workingActivity = working?.activity
+  const myWorktrees = useWorktrees()
+  const terminalTabs = useTerminal((s) => s.tabs)
+  // A string, so the effect below runs when the list changes, not on every new array.
+  const worktreesKey = JSON.stringify(presenceWorktrees(myWorktrees, terminalTabs))
   useEffect(() => {
     const workspaceId = workspaceIdRef.current
     if (!workspaceId || !currentUserId) return
+    const worktrees = JSON.parse(worktreesKey) as PresenceWorktree[]
     client.publishPresence(
       workspaceId,
       workingTaskId
-        ? { state: 'working', activity: workingActivity ?? '', currentTaskId: workingTaskId, filePath: ui.filePath }
-        : { state: 'active', activity: activityLabel(ui.focus), currentTaskId: ui.taskId, filePath: ui.filePath },
+        ? { state: 'working', activity: workingActivity ?? '', currentTaskId: workingTaskId, filePath: ui.filePath, worktrees }
+        : { state: 'active', activity: activityLabel(ui.focus), currentTaskId: ui.taskId, filePath: ui.filePath, worktrees },
     )
-  }, [ui.focus, ui.taskId, ui.filePath, currentUserId, workingTaskId, workingActivity])
+  }, [ui.focus, ui.taskId, ui.filePath, currentUserId, workingTaskId, workingActivity, worktreesKey])
 
   // --- chats the viewer can see (Team shows the one-to-one conversation) -----------------
   const viewer = useMemo(
