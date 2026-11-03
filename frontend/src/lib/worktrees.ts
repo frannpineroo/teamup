@@ -1,18 +1,23 @@
 import type { Worktree } from '../client/types'
-import type { PresenceWorktree } from '../domain/types'
+import type { PresenceWorktree, PrState } from '../domain/types'
 import type { TerminalTab } from '../store/terminal'
-import type { Member } from '../types'
+import type { Member, Task } from '../types'
 
-/** What this device tells the team: each worktree, working when a tab runs an agent or is
- * opened for a task, the signal "Working now" has always used. The primary is always there, so
- * it only counts while it has tabs; it has no task of its own and takes it from them. */
+/** A tab runs an agent or was opened for a task: the signal "Working now" has always used. */
+export function isAgentTab(tab: TerminalTab): boolean {
+  return Boolean(tab.cli || tab.taskId)
+}
+
+/** What this device tells the team: each worktree, working when one of its tabs is an agent's.
+ * The primary is always there, so it only counts while it has tabs; it has no task of its own
+ * and takes it from them. */
 export function presenceWorktrees(list: Worktree[], tabs: TerminalTab[]): PresenceWorktree[] {
   const out: PresenceWorktree[] = []
   for (const w of list) {
     const own = tabs.filter((t) => t.worktree === w.path)
     if (w.main && own.length === 0) continue
     const taskId = w.taskId ?? own.find((t) => t.taskId)?.taskId
-    out.push({ name: w.name, branch: w.branch, ...(taskId ? { taskId } : {}), working: own.some((t) => t.cli || t.taskId) })
+    out.push({ name: w.name, branch: w.branch, ...(taskId ? { taskId } : {}), working: own.some(isAgentTab) })
   }
   return out
 }
@@ -36,6 +41,29 @@ export function othersOnTask(members: Member[], me: string, taskId: string): { m
     member.id === me
       ? []
       : (member.worktrees ?? []).filter((w) => w.taskId === taskId).map((w) => ({ member, branch: w.branch })),
+  )
+}
+
+/** The worktree's work is over, so it offers to go. It never goes on its own. */
+export function worktreeDone(task: Task | undefined, prState: PrState | undefined): boolean {
+  return task?.status === 'completed' || prState === 'merged'
+}
+
+/** The second line of a worktree: its task and branch, or the sha on a detached HEAD. */
+export function worktreeDetail(worktree: { branch: string; head: string }, task?: { seq: number; title: string }): string {
+  const where = worktree.branch || worktree.head.slice(0, 7)
+  return task ? `#${task.seq} ${task.title} · ${where}` : where
+}
+
+/** A branch name for a loose worktree, from the name the user gave it. */
+export function branchFromName(name: string): string {
+  return (
+    name
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9._/-]+/g, '-')
+      .replace(/^[-./]+|[-./]+$/g, '') || 'worktree'
   )
 }
 

@@ -112,14 +112,6 @@ export const terminal = {
     if (err) await terminal.openTab(err.cli, 80, 24, err.task, err.name, err.worktree)
   },
 
-  /** Brings up the tab of a task, if there is one. */
-  focusTask(taskId: string): boolean {
-    const tab = [...state.tabs].reverse().find((t) => t.taskId === taskId)
-    if (!tab) return false
-    set({ activeId: tab.id, reveal: state.reveal + 1, waiting: without(tab.id) })
-    return true
-  },
-
   select(id: string) {
     set({ activeId: id, reveal: state.reveal + 1, waiting: without(id) })
   },

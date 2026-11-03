@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { Worktree } from '../client/types'
 import type { TerminalTab } from '../store/terminal'
 import type { Member } from '../types'
-import { isWorking, othersOnTask, presenceWorktrees, teamWorktrees, worksOn } from './worktrees'
+import { branchFromName, isWorking, othersOnTask, presenceWorktrees, teamWorktrees, worksOn, worktreeDetail, worktreeDone } from './worktrees'
+import type { Task } from '../types'
 
 const worktree = (path: string, overrides: Partial<Worktree> = {}): Worktree => ({
   path,
@@ -119,5 +120,31 @@ describe('teamWorktrees', () => {
 
   it('a worktree with no name-worthy presence yields no rows', () => {
     expect(teamWorktrees([member('a')])).toEqual([])
+  })
+})
+
+describe('worktreeDone', () => {
+  it('a completed task or a merged PR, nothing else', () => {
+    expect(worktreeDone({ status: 'completed' } as Task, undefined)).toBe(true)
+    expect(worktreeDone({ status: 'review' } as Task, 'merged')).toBe(true)
+    expect(worktreeDone({ status: 'review' } as Task, 'open')).toBe(false)
+    expect(worktreeDone(undefined, undefined)).toBe(false)
+  })
+})
+
+describe('worktreeDetail', () => {
+  it('shows the task and branch, or the short sha when detached', () => {
+    expect(worktreeDetail({ branch: 'task-42', head: 'abcdef123' }, { seq: 42, title: 'Login' })).toBe('#42 Login · task-42')
+    expect(worktreeDetail({ branch: 'b', head: 'abcdef123' })).toBe('b')
+    expect(worktreeDetail({ branch: '', head: 'abcdef123' })).toBe('abcdef1')
+  })
+})
+
+describe('branchFromName', () => {
+  it('makes a name git accepts', () => {
+    expect(branchFromName('Probar Docker')).toBe('probar-docker')
+    expect(branchFromName('Revisión #3')).toBe('revision-3')
+    expect(branchFromName('feat/x')).toBe('feat/x')
+    expect(branchFromName('..!!')).toBe('worktree')
   })
 })

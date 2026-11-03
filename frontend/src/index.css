@@ -474,6 +474,57 @@ button:focus-visible {
   visibility: visible;
 }
 
+.worktree-group {
+  min-width: 0;
+}
+
+.worktree-group + .worktree-group {
+  margin-top: 2px;
+}
+
+.worktree-group > .row {
+  width: 100%;
+}
+
+.worktree-group .side-row:not(:hover, :focus-within) .side-row-more:not([aria-expanded='true']) {
+  display: none;
+}
+
+.worktree-main {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 0;
+  height: auto;
+  padding: 4px 6px;
+}
+
+.worktree-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.worktree-tag {
+  flex: none;
+  font-size: 12px;
+}
+
+.worktree-detail {
+  overflow: hidden;
+  text-align: left;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.worktree-done {
+  color: var(--blue);
+  font-size: 12px;
+  text-align: left;
+}
+
 .connected-row {
   align-items: flex-start;
   gap: 8px;
@@ -4044,6 +4095,7 @@ button:focus-visible {
 .side-row-label {
   flex: 1;
   min-width: 0;
+  text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

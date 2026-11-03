@@ -55,18 +55,6 @@ describe('TaskDetail working', () => {
     await vi.waitFor(() => expect(terminal.getState().tabs.at(-1)?.name).toBe('Login'))
   })
 
-  it('with a live tab it focuses it instead of opening another', async () => {
-    const { client } = await openDetail()
-    const { terminal } = await import('../store/terminal')
-    await act(() => terminal.openTab('claude', 80, 24, { id: 'task-12', seq: 12 }))
-    client.terminal.open.mockClear()
-    const reveal = terminal.getState().reveal
-    fireEvent.click(await screen.findByRole('button', { name: 'Work on this' }))
-    expect(screen.queryByRole('menu')).toBeNull()
-    expect(client.terminal.open).not.toHaveBeenCalled()
-    expect(terminal.getState().reveal).toBe(reveal + 1)
-  })
-
   it('is hidden when the terminal is not supported', async () => {
     const client = await freshClient()
     client.terminal.supported.mockResolvedValue(false)
@@ -94,81 +82,189 @@ async function pick(name = 'Claude Code') {
   fireEvent.click(await screen.findByRole('menuitem', { name }))
 }
 
-describe('Work on this with task context (fase 11)', () => {
+const primary = { path: '/repo', name: 'main', branch: 'main', head: 's', main: true }
+
+/** A project with a clone, so Work on this uses worktrees. */
+async function linkedDetail(overrides: Partial<SnapshotDTO> = {}) {
+  const client = await freshClient()
+  client.worktrees.stored = [primary]
+  const booted = await openDetail(overrides, client)
+  return { ...booted, client }
+}
+
+const opsOf = (client: FakeClient) => client.mutated.flat().map((o) => [o.op, o.payload])
+
+describe('Work on this in a worktree', () => {
   afterEach(async () => {
     const { resetTerminalStore } = await import('../store/terminal')
     resetTerminalStore()
   })
 
-  it('creates the task branch, saves it and opens the CLI with the prompt', async () => {
+  it('creates a worktree on the task branch and opens the agent there, without touching the primary', async () => {
+    const { client } = await linkedDetail()
+    client.mutated = []
+    await pick()
+    await vi.waitFor(() => expect(client.terminal.open).toHaveBeenCalled())
+    expect(client.worktrees.create).toHaveBeenCalledWith({ name: 'task-12-login', branch: 'task-12-login', taskId: 'task-12' })
+    expect(client.git.checkout).not.toHaveBeenCalled()
+    expect(client.git.createBranch).not.toHaveBeenCalled()
+    expect(client.mutated.flat()).toContainEqual(expect.objectContaining({ op: 'task.update', entityId: 'task-12', payload: { branch: 'task-12-login' } }))
+    const [, , , opened, where] = client.terminal.open.mock.lastCall!
+    expect(where).toBe('/repo.worktrees/task-12-login')
+    expect(opened).toMatchObject({ id: 'task-12', seq: 12 })
+    expect(opened!.prompt).toContain('# Task #12: Login')
+    expect(opened!.prompt).toContain('Branch: task-12-login')
+  })
+
+  it('uses the branch the task already has and does not save it again', async () => {
+    const { client } = await linkedDetail({ tasks: [task('task-12', { seq: 12, title: 'Login', branch: 'feat/login' })] })
+    client.mutated = []
+    await pick()
+    await vi.waitFor(() => expect(client.terminal.open).toHaveBeenCalled())
+    expect(client.worktrees.create).toHaveBeenCalledWith({ name: 'feat/login', branch: 'feat/login', taskId: 'task-12' })
+    expect(opsOf(client)).not.toContainEqual(['task.update', { branch: 'feat/login' }])
+  })
+
+  it('claims: assigns me and moves backlog to in progress', async () => {
+    const { client } = await linkedDetail()
+    client.mutated = []
+    await pick()
+    await vi.waitFor(() => expect(client.terminal.open).toHaveBeenCalled())
+    expect(opsOf(client)).toContainEqual(['task.assign', { actorId: 'user-1', actorKind: 'user' }])
+    expect(opsOf(client)).toContainEqual(['task.update', { status: 'in_progress' }])
+  })
+
+  it('claiming again sends nothing: already assigned, and not in backlog', async () => {
+    const { client } = await linkedDetail({
+      tasks: [task('task-12', { seq: 12, title: 'Login', branch: 'b', status: 'review' })],
+      taskAssignees: [{ taskId: 'task-12', actorId: 'user-1', actorKind: 'user' }],
+    })
+    client.mutated = []
+    await pick()
+    await vi.waitFor(() => expect(client.terminal.open).toHaveBeenCalled())
+    expect(client.mutated.flat()).toEqual([])
+  })
+
+  it('claiming does not leave the view it was started from', async () => {
+    const { client, store } = await linkedDetail()
+    await pick()
+    await vi.waitFor(() => expect(client.terminal.open).toHaveBeenCalled())
+    expect(store.view).toBe('tasks')
+  })
+
+  it('an existing worktree of mine opens a new tab with the prompt, and creates nothing', async () => {
+    const client = await freshClient()
+    client.worktrees.stored = [primary, { path: '/w/12', name: 'mine', branch: 'other-branch', head: 's', main: false, taskId: 'task-12' }]
+    await openDetail({ tasks: [task('task-12', { seq: 12, title: 'Login', branch: 'other-branch' })] }, client)
+    const { terminal } = await import('../store/terminal')
+    await act(() => terminal.openTab('claude', 80, 24, { id: 'task-12', seq: 12 }, undefined, '/w/12'))
+    client.terminal.open.mockClear()
+    await pick()
+    await vi.waitFor(() => expect(client.terminal.open).toHaveBeenCalledTimes(1))
+    expect(client.worktrees.create).not.toHaveBeenCalled()
+    const [, , , opened, where] = client.terminal.open.mock.lastCall!
+    expect(where).toBe('/w/12')
+    expect(opened!.prompt).toContain('Branch: other-branch')
+  })
+
+  it('a branch already on the primary uses the primary', async () => {
+    const client = await freshClient()
+    client.worktrees.stored = [{ ...primary, branch: 'feat/login' }]
+    await openDetail({ tasks: [task('task-12', { seq: 12, title: 'Login', branch: 'feat/login' })] }, client)
+    await pick()
+    await vi.waitFor(() => expect(client.terminal.open).toHaveBeenCalled())
+    expect(client.terminal.open.mock.lastCall![4]).toBe('/repo')
+    expect(client.worktrees.create).not.toHaveBeenCalled()
+    expect(client.worktrees.link).not.toHaveBeenCalled()
+    expect(client.git.checkout).not.toHaveBeenCalled()
+  })
+
+  it('a branch on a loose worktree links it and uses it, saving the branch on the task', async () => {
+    const client = await freshClient()
+    client.worktrees.stored = [primary, { path: '/w/l', name: 'loose', branch: 'task-12-login', head: 's', main: false }]
+    await openDetail({}, client)
+    client.mutated = []
+    await pick()
+    await vi.waitFor(() => expect(client.terminal.open).toHaveBeenCalled())
+    expect(client.worktrees.link).toHaveBeenCalledWith('/w/l', 'task-12')
+    expect(client.terminal.open.mock.lastCall![4]).toBe('/w/l')
+    expect(opsOf(client)).toContainEqual(['task.update', { branch: 'task-12-login' }])
+  })
+
+  describe('when a teammate has a worktree for the task', () => {
+    const teammate = {
+      workspaceId: 'ws-1',
+      actorId: 'user-2',
+      actorKind: 'user' as const,
+      state: 'active' as const,
+      activity: '',
+      updatedAt: '2026-11-02T00:00:00Z',
+      worktrees: [{ name: 'task-12-login', branch: 'task-12-login', taskId: 'task-12', working: true }],
+    }
+    const warned = async () => {
+      const booted = await linkedDetail({
+        tasks: [task('task-12', { seq: 12, title: 'Login', branch: 'task-12-login' })],
+        users: [user('user-1', 'Fran'), user('user-2', 'Ana')],
+      })
+      act(() => booted.client.handlers?.onPresence([teammate]))
+      booted.client.mutated = []
+      await pick()
+      await screen.findByRole('dialog')
+      return booted
+    }
+
+    it('warns with the exact text and creates nothing yet', async () => {
+      const { client } = await warned()
+      expect(screen.getByText('Ana is already working on #12 in a worktree (task-12-login). You can go ahead; you will join as an assignee.')).toBeTruthy()
+      expect(client.worktrees.create).not.toHaveBeenCalled()
+      expect(client.mutated.flat()).toEqual([])
+    })
+
+    it('Cancel creates nothing and claims nothing', async () => {
+      const { client } = await warned()
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(client.worktrees.create).not.toHaveBeenCalled()
+      expect(client.mutated.flat()).toEqual([])
+    })
+
+    it('Create my worktree uses the same branch and adds me as an assignee', async () => {
+      const { client } = await warned()
+      fireEvent.click(screen.getByRole('button', { name: 'Create my worktree' }))
+      await vi.waitFor(() => expect(client.terminal.open).toHaveBeenCalled())
+      expect(client.worktrees.create).toHaveBeenCalledWith({ name: 'task-12-login', branch: 'task-12-login', taskId: 'task-12' })
+      expect(opsOf(client)).toContainEqual(['task.assign', { actorId: 'user-1', actorKind: 'user' }])
+    })
+  })
+
+  it('without a clone it claims and opens with the prompt and no branch', async () => {
     const { client } = await openDetail()
     client.mutated = []
     await pick()
     await vi.waitFor(() => expect(client.terminal.open).toHaveBeenCalled())
-    expect(client.git.createBranch).toHaveBeenCalledWith('task-12-login')
-    expect(client.mutated.flat()).toContainEqual(expect.objectContaining({ op: 'task.update', entityId: 'task-12', payload: { branch: 'task-12-login' } }))
-    const [, , , task] = client.terminal.open.mock.lastCall!
-    expect(task).toMatchObject({ id: 'task-12', seq: 12 })
-    expect(task!.prompt).toContain('# Task #12: Login')
-    expect(task!.prompt).toContain('Branch: task-12-login')
-  })
-
-  it('checks out the branch the task already has', async () => {
-    const { client } = await openDetail({ tasks: [task('task-12', { seq: 12, title: 'Login', branch: 'feat/login' })] })
-    await pick()
-    await vi.waitFor(() => expect(client.terminal.open).toHaveBeenCalled())
-    expect(client.git.checkout).toHaveBeenCalledWith('feat/login')
-    expect(client.git.createBranch).not.toHaveBeenCalled()
-  })
-
-  it('reuses a local branch with the task name instead of creating it', async () => {
-    const client = await freshClient()
-    client.git.branches.mockResolvedValue(['main', 'task-12-login'])
-    await openDetail({}, client)
-    await pick()
-    await vi.waitFor(() => expect(client.terminal.open).toHaveBeenCalled())
-    expect(client.git.checkout).toHaveBeenCalledWith('task-12-login')
-    expect(client.git.createBranch).not.toHaveBeenCalled()
-    expect(client.mutated.flat()).toContainEqual(expect.objectContaining({ op: 'task.update', payload: { branch: 'task-12-login' } }))
-  })
-
-  it('does not touch git when already on the task branch', async () => {
-    const client = await freshClient()
-    client.git.folder.mockResolvedValue({ path: '/repo', state: 'linked', branch: 'feat/login' })
-    await openDetail({ tasks: [task('task-12', { seq: 12, title: 'Login', branch: 'feat/login' })] }, client)
-    await pick()
-    await vi.waitFor(() => expect(client.terminal.open).toHaveBeenCalled())
-    expect(client.git.checkout).not.toHaveBeenCalled()
-    expect(client.git.createBranch).not.toHaveBeenCalled()
-  })
-
-  it('without a linked folder it opens with the prompt and no branch', async () => {
-    const client = await freshClient()
-    client.git.folder.mockResolvedValue({ path: '', state: 'none', branch: '' })
-    await openDetail({}, client)
-    await pick()
-    await vi.waitFor(() => expect(client.terminal.open).toHaveBeenCalled())
-    expect(client.git.createBranch).not.toHaveBeenCalled()
+    expect(client.worktrees.create).not.toHaveBeenCalled()
     expect(client.terminal.open.mock.lastCall![3]!.prompt).not.toContain('Branch:')
+    expect(client.terminal.open.mock.lastCall!.length).toBe(4)
+    expect(opsOf(client)).toContainEqual(['task.update', { status: 'in_progress' }])
   })
 
-  it('on a git error shows it and opens only on Open anyway, with the current branch', async () => {
-    const client = await freshClient()
-    client.git.createBranch.mockRejectedValue(Object.assign(new Error('Your local changes would be overwritten'), { code: 'git_failed' }))
-    await openDetail({}, client)
+  it('a failed create shows the error, opens nothing, offers no way to open elsewhere, and Retry tries again', async () => {
+    const { client } = await linkedDetail()
+    client.worktrees.create.mockRejectedValueOnce(new Error('could not create directory'))
+    client.mutated = []
     await pick()
-    expect(await screen.findByText('Your local changes would be overwritten')).toBeTruthy()
+    expect(await screen.findByText('could not create directory')).toBeTruthy()
     expect(client.terminal.open).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Open anyway' }))
+    expect(screen.queryByRole('button', { name: 'Open anyway' })).toBeNull()
+    expect(opsOf(client)).not.toContainEqual(['task.update', { status: 'in_progress' }])
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     await vi.waitFor(() => expect(client.terminal.open).toHaveBeenCalled())
-    expect(client.terminal.open.mock.lastCall![3]!.prompt).toContain('Branch: main')
-    expect(screen.queryByText('Your local changes would be overwritten')).toBeNull()
+    expect(screen.queryByText('could not create directory')).toBeNull()
   })
 
   it('Cancel clears the error without opening', async () => {
-    const client = await freshClient()
-    client.git.createBranch.mockRejectedValue(new Error('nope'))
-    await openDetail({}, client)
+    const { client } = await linkedDetail()
+    client.worktrees.create.mockRejectedValueOnce(new Error('nope'))
     await pick()
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
     expect(screen.queryByText('nope')).toBeNull()
@@ -177,26 +273,50 @@ describe('Work on this with task context (fase 11)', () => {
 
   it('shows Preparing… and opens a single tab on a double pick', async () => {
     const client = await freshClient()
+    client.worktrees.stored = [primary]
     let release!: () => void
-    client.git.createBranch.mockImplementation(() => new Promise((r) => { release = () => r({ path: '/repo', state: 'linked', branch: 'task-12-login' }) }))
+    const made = { path: '/w/n', name: 'n', branch: 'n', head: 's', main: false }
+    client.worktrees.create.mockImplementation(() => new Promise((r) => { release = () => r(made) }))
     await openDetail({}, client)
     await pick()
     const busy = await screen.findByRole('button', { name: 'Preparing…' })
     expect((busy as HTMLButtonElement).disabled).toBe(true)
+    await vi.waitFor(() => expect(client.worktrees.create).toHaveBeenCalled())
     await act(async () => release())
     await vi.waitFor(() => expect(client.terminal.open).toHaveBeenCalledTimes(1))
-    expect(client.git.createBranch).toHaveBeenCalledTimes(1)
+    expect(client.worktrees.create).toHaveBeenCalledTimes(1)
   })
 
-  it('a git error on one task does not follow to another task', async () => {
+  it('an error on one task does not follow to another task', async () => {
     const client = await freshClient()
-    client.git.createBranch.mockRejectedValue(new Error('conflict on A'))
+    client.worktrees.stored = [primary]
+    client.worktrees.create.mockRejectedValue(new Error('conflict on A'))
     const { store } = await openDetail({ tasks: [task('task-12', { seq: 12, title: 'Login' }), task('task-13', { seq: 13, title: 'Other' })] }, client)
     await pick()
     expect(await screen.findByText('conflict on A')).toBeTruthy()
     await act(() => store.dispatch({ type: 'open-task', id: 'task-13' }))
     expect(screen.queryByText('conflict on A')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Open anyway' })).toBeNull()
+  })
+})
+
+describe('the git context', () => {
+  afterEach(async () => {
+    const { resetTerminalStore } = await import('../store/terminal')
+    resetTerminalStore()
+  })
+
+  it('follows the active tab, and reloads git when it changes', async () => {
+    const { client } = await linkedDetail()
+    const { terminal } = await import('../store/terminal')
+    expect(client.worktrees.select).not.toHaveBeenCalled()
+    await act(() => terminal.openTab('', 80, 24, undefined, undefined, '/w/a'))
+    await vi.waitFor(() => expect(client.worktrees.select).toHaveBeenLastCalledWith('/w/a'))
+    const reads = client.git.status.mock.calls.length
+    await act(() => terminal.openTab('', 80, 24, undefined, undefined, '/repo'))
+    await vi.waitFor(() => expect(client.worktrees.select).toHaveBeenLastCalledWith('/repo'))
+    await vi.waitFor(() => expect(client.git.status.mock.calls.length).toBeGreaterThan(reads))
+    act(() => terminal.select('term-1'))
+    await vi.waitFor(() => expect(client.worktrees.select).toHaveBeenLastCalledWith('/w/a'))
   })
 })
 

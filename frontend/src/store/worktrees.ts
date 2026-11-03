@@ -4,7 +4,7 @@
  */
 import { useSyncExternalStore } from 'react'
 import { client } from '../client'
-import type { Worktree } from '../client/types'
+import type { Worktree, WorktreeInput } from '../client/types'
 
 let state: Worktree[] = []
 const listeners = new Set<() => void>()
@@ -33,4 +33,31 @@ export const worktrees = {
   async reload() {
     set(await client.worktrees.list().catch(() => []))
   },
+
+  async create(input: WorktreeInput): Promise<Worktree> {
+    const made = await client.worktrees.create(input)
+    await worktrees.reload()
+    return made
+  },
+
+  async rename(path: string, name: string) {
+    await client.worktrees.rename(path, name)
+    await worktrees.reload()
+  },
+
+  async link(path: string, taskId: string) {
+    await client.worktrees.link(path, taskId)
+    await worktrees.reload()
+  },
+
+  async remove(path: string, force: boolean) {
+    await client.worktrees.remove(path, force)
+    await worktrees.reload()
+  },
+}
+
+/** The worktree that belongs to a task: the one linked to it, else the one on its branch, which
+ * git would not let another worktree check out. */
+export function mineForTask(list: Worktree[], taskId: string, branch: string): Worktree | undefined {
+  return list.find((w) => w.taskId === taskId) ?? list.find((w) => w.branch === branch)
 }

@@ -1,0 +1,239 @@
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Worktree } from '../../client/types'
+import { bootWorkspace, freshClient } from '../../test/boot'
+import { pullRequest, task } from '../../test/builders'
+
+vi.mock('../../client', async () => (await import('../../test/fakeClient')).clientMockFactory())
+
+const primary: Worktree = { path: '/repo', name: 'main', branch: 'main', head: 'abcdef123', main: true }
+const login: Worktree = { path: '/w/login', name: 'Login', branch: 'task-42-login', head: 'abcdef123', main: false, taskId: 'task-42' }
+const loose: Worktree = { path: '/w/loose', name: 'Docker', branch: '', head: 'abcdef123', main: false }
+
+async function boot(list: Worktree[] = [primary, login, loose], overrides: Parameters<typeof bootWorkspace>[0] = {}) {
+  const client = await freshClient()
+  client.worktrees.stored = list
+  await bootWorkspace({ tasks: [task('task-42', { seq: 42, title: 'Login con Google', status: 'in_progress' })], ...overrides }, async () => {
+    const { Sidebar } = await import('./Sidebar')
+    return <Sidebar />
+  }, { client })
+  const { terminal } = await import('../../store/terminal')
+  const section = await screen.findByRole('region', { name: 'Worktrees' })
+  return { client, terminal, section: within(section) }
+}
+
+const group = (name: string) => within(screen.getByRole('group', { name }))
+const actions = async (name: string, item: string) => {
+  fireEvent.click(group(name).getByRole('button', { name: `Actions for ${name}` }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: item }))
+}
+
+beforeEach(() => localStorage.clear())
+afterEach(async () => {
+  const { resetTerminalStore } = await import('../../store/terminal')
+  resetTerminalStore()
+})
+
+describe('WorktreeList', () => {
+  it('lists the primary first, with its label and no menu', async () => {
+    await boot()
+    const names = screen.getAllByRole('group').map((g) => g.getAttribute('aria-label'))
+    expect(names).toEqual(['main', 'Login', 'Docker'])
+    expect(group('main').getByText('primary')).toBeTruthy()
+    expect(group('main').queryByRole('button', { name: 'Actions for main' })).toBeNull()
+  })
+
+  it('shows the task and branch, or the short sha when detached', async () => {
+    await boot()
+    expect(group('Login').getByText('#42 Login con Google · task-42-login')).toBeTruthy()
+    expect(group('Docker').getByText('abcdef1')).toBeTruthy()
+  })
+
+  it('groups the tabs under their worktree, and shows a dot with an agent alive', async () => {
+    const { terminal } = await boot()
+    await act(() => terminal.openTab('', 80, 24, undefined, 'shell tab', '/w/loose'))
+    expect(group('Docker').getByRole('button', { name: 'shell tab' })).toBeTruthy()
+    expect(group('Docker').queryByLabelText('Agent working')).toBeNull()
+    await act(() => terminal.openTab('claude', 80, 24, undefined, 'agent tab', '/w/login'))
+    expect(group('Login').getByRole('button', { name: 'agent tab' })).toBeTruthy()
+    expect(group('Login').getByLabelText('Agent working')).toBeTruthy()
+  })
+
+  it('clicking a worktree opens its first terminal', async () => {
+    const { terminal } = await boot()
+    await act(async () => {
+      await terminal.openTab('', 80, 24, undefined, 'first', '/w/login')
+      await terminal.openTab('', 80, 24, undefined, 'other', '/w/loose')
+    })
+    fireEvent.click(group('Login').getByRole('button', { name: /^Login/ }))
+    expect(terminal.getState().activeId).toBe('term-1')
+  })
+
+  it('clicking a worktree with no terminal opens a shell in it', async () => {
+    const { client } = await boot()
+    fireEvent.click(group('Login').getByRole('button', { name: /^Login/ }))
+    await waitFor(() => expect(client.terminal.open).toHaveBeenCalledWith('', 80, 24, undefined, '/w/login'))
+  })
+
+  it('the + of a worktree opens a shell in it', async () => {
+    const { client } = await boot()
+    fireEvent.click(group('Docker').getByRole('button', { name: 'New terminal in Docker' }))
+    await waitFor(() => expect(client.terminal.open).toHaveBeenCalledWith('', 80, 24, undefined, '/w/loose'))
+  })
+
+  it('a done task offers to remove and never removes on its own', async () => {
+    const { client } = await boot([primary, login], { tasks: [task('task-42', { seq: 42, title: 'Login', status: 'completed' })] })
+    fireEvent.click(group('Login').getByRole('button', { name: 'Task done · Remove worktree?' }))
+    await waitFor(() => expect(client.worktrees.remove).toHaveBeenCalledWith('/w/login', false))
+  })
+
+  it('a merged PR offers it too; a task in progress does not', async () => {
+    const { client } = await boot([primary, login], { pullRequests: [pullRequest('pr-1', { taskId: 'task-42', state: 'merged' })] })
+    expect(group('Login').getByRole('button', { name: 'Task done · Remove worktree?' })).toBeTruthy()
+    expect(client.worktrees.remove).not.toHaveBeenCalled()
+  })
+
+  it('in progress there is no such offer', async () => {
+    await boot([primary, login])
+    expect(screen.queryByRole('button', { name: 'Task done · Remove worktree?' })).toBeNull()
+  })
+})
+
+describe('removing a worktree', () => {
+  it('clean and with no tabs it goes without force and without asking', async () => {
+    const { client } = await boot()
+    await actions('Docker', 'Remove')
+    await waitFor(() => expect(client.worktrees.remove).toHaveBeenCalledWith('/w/loose', false))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Docker' })).toBeNull())
+  })
+
+  it('with changes it shows the numbers and forces only after confirming', async () => {
+    const { client, terminal } = await boot()
+    client.worktrees.changes.mockResolvedValue({ uncommitted: 3, unpushed: 2 })
+    await act(() => terminal.openTab('', 80, 24, undefined, 'tab', '/w/loose'))
+    await actions('Docker', 'Remove')
+    expect(await screen.findByText('3 uncommitted changes · 2 unpushed commits · 1 terminal will close')).toBeTruthy()
+    expect(client.worktrees.remove).not.toHaveBeenCalled()
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(client.worktrees.remove).toHaveBeenCalledWith('/w/loose', true))
+    expect(client.terminal.close).toHaveBeenCalledWith('term-1')
+    expect(terminal.getState().tabs).toEqual([])
+  })
+
+  it('open tabs alone ask, and go without force', async () => {
+    const { client, terminal } = await boot()
+    await act(() => terminal.openTab('', 80, 24, undefined, 'tab', '/w/loose'))
+    await actions('Docker', 'Remove')
+    expect(await screen.findByText('1 terminal will close')).toBeTruthy()
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(client.worktrees.remove).toHaveBeenCalledWith('/w/loose', false))
+  })
+
+  it('Cancel does nothing', async () => {
+    const { client, terminal } = await boot()
+    client.worktrees.changes.mockResolvedValue({ uncommitted: 1, unpushed: 0 })
+    await act(() => terminal.openTab('', 80, 24, undefined, 'tab', '/w/loose'))
+    await actions('Docker', 'Remove')
+    await screen.findByText('1 uncommitted change · 1 terminal will close')
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }))
+    expect(client.worktrees.remove).not.toHaveBeenCalled()
+    expect(terminal.getState().tabs).toHaveLength(1)
+  })
+
+  it('a failure stays on screen', async () => {
+    const { client } = await boot()
+    client.worktrees.remove.mockRejectedValueOnce(new Error('it is locked'))
+    await actions('Docker', 'Remove')
+    expect(await screen.findByText('it is locked')).toBeTruthy()
+  })
+})
+
+describe('rename and link', () => {
+  it('renaming changes the name, not the branch', async () => {
+    const { client } = await boot()
+    await actions('Login', 'Rename')
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Name' }), { target: { value: 'Otro' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(client.worktrees.rename).toHaveBeenCalledWith('/w/login', 'Otro'))
+    expect(await screen.findByRole('group', { name: 'Otro' })).toBeTruthy()
+  })
+
+  it('linking ties it to the task and claims it', async () => {
+    const { client } = await boot()
+    client.mutated = []
+    await actions('Docker', 'Link to task')
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Task' }), { target: { value: 'task-42' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Link' }))
+    await waitFor(() => expect(client.worktrees.link).toHaveBeenCalledWith('/w/loose', 'task-42'))
+    expect(client.mutated.flat().map((o) => o.op)).toContain('task.assign')
+  })
+})
+
+describe('New worktree', () => {
+  const open = async (section: ReturnType<typeof within>) => {
+    fireEvent.click(section.getByRole('button', { name: 'New worktree' }))
+    return within(await screen.findByRole('dialog'))
+  }
+
+  it('with no task it creates a loose one from the chosen branch', async () => {
+    const { client, section } = await boot()
+    client.git.allBranches.mockResolvedValue([{ name: 'develop', remote: false }, { name: 'origin/main', remote: true }] as never)
+    const dialog = await open(section)
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Name' }), { target: { value: 'Probar Docker' } })
+    await dialog.findByRole('option', { name: 'develop' })
+    fireEvent.change(dialog.getByRole('combobox', { name: 'Start from' }), { target: { value: 'develop' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(client.worktrees.create).toHaveBeenCalledWith({ name: 'Probar Docker', branch: 'probar-docker', base: 'develop' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(client.terminal.open).not.toHaveBeenCalled()
+  })
+
+  it('needs a name', async () => {
+    const { section } = await boot()
+    const dialog = await open(section)
+    expect((dialog.getByRole('button', { name: 'Create' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('with a task it behaves like Work on this', async () => {
+    const { client, section } = await boot([primary], { tasks: [task('task-7', { seq: 7, title: 'Pagos' })] })
+    client.mutated = []
+    const dialog = await open(section)
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Name' }), { target: { value: 'pagos' } })
+    fireEvent.change(dialog.getByRole('combobox', { name: 'Task' }), { target: { value: 'task-7' } })
+    await dialog.findByRole('option', { name: 'Claude Code' })
+    fireEvent.change(dialog.getByRole('combobox', { name: 'Open with' }), { target: { value: 'claude' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(client.terminal.open).toHaveBeenCalled())
+    expect(client.worktrees.create).toHaveBeenCalledWith({ name: 'pagos', branch: 'task-7-pagos', taskId: 'task-7' })
+    const [cli, , , opened, where] = client.terminal.open.mock.lastCall!
+    expect(cli).toBe('claude')
+    expect(opened!.prompt).toContain('# Task #7: Pagos')
+    expect(where).toBe('/repo.worktrees/pagos')
+    expect(client.mutated.flat().map((o) => o.op)).toContain('task.assign')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('a failure stays in the dialog', async () => {
+    const { client, section } = await boot()
+    client.worktrees.create.mockRejectedValueOnce(new Error('no permission'))
+    const dialog = await open(section)
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Name' }), { target: { value: 'x' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Create' }))
+    expect(await dialog.findByText('no permission')).toBeTruthy()
+  })
+})
+
+describe('without a clone', () => {
+  it('tabs stay in a plain Terminals section', async () => {
+    const client = await freshClient()
+    await bootWorkspace({}, async () => {
+      const { Sidebar } = await import('./Sidebar')
+      return <Sidebar />
+    }, { client })
+    const { terminal } = await import('../../store/terminal')
+    await act(() => terminal.openTab(''))
+    expect(screen.getByRole('region', { name: 'Terminals' })).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Worktrees' })).toBeNull()
+  })
+})

@@ -1,3 +1,5 @@
+import { useWorktrees } from '../../store/worktrees'
+import { WorktreeList } from './WorktreeList'
 import { isWorking } from '../../lib/worktrees'
 import { useDomain } from '../../store/workspace'
 import { useTerminal, terminal } from '../../store/terminal'
@@ -18,6 +20,7 @@ import { Button } from './Button'
 export function Sidebar() {
   const { view, dispatch, workspace, openMember } = useDomain()
   const tabs = useTerminal((state) => state.tabs)
+  const hasClone = useWorktrees().length > 0
   const working = workspace.members.filter(isWorking)
   return (
     <aside className="sidebar" data-view={view}>
@@ -36,7 +39,8 @@ export function Sidebar() {
 
       {view === 'terminal' && (
         <>
-          {tabs.length > 0 && <SideSection id="desk-terminals" title="Terminals">
+          {hasClone && <WorktreeList />}
+          {!hasClone && tabs.length > 0 && <SideSection id="desk-terminals" title="Terminals">
             {tabs.map((tab) => (
               <button key={tab.id} className="row" onClick={() => terminal.select(tab.id)}>
                 {icons.terminal}

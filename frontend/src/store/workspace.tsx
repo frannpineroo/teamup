@@ -37,8 +37,8 @@ import type { LoadState } from './status'
 import type { PresenceWorktree } from '../domain/types'
 import { alerts, useAlertPendingOpen } from './alerts'
 import { assignments, assignsToMe } from './assignments'
-import { liveTaskTabs, useTerminal } from './terminal'
-import { useWorktrees, worktrees } from './worktrees'
+import { activeWorktree, liveTaskTabs, useTerminal } from './terminal'
+import { resetWorktreesStore, useWorktrees, worktrees } from './worktrees'
 import { presenceWorktrees } from '../lib/worktrees'
 import { createTypingApi, TYPING_THROTTLE_MS, TypingCtx } from './typing'
 import { workingTarget } from './working'
@@ -98,6 +98,7 @@ type Action =
   | { type: 'delete-label'; labelId: string }
   | { type: 'update-task'; taskId: string; patch: { title?: string; description?: string; branch?: string | null } }
   | { type: 'assign'; taskId: string; memberId: string }
+  | { type: 'claim-task'; taskId: string }
   | { type: 'unassign'; taskId: string; memberId: string }
   | { type: 'add-checklist-item'; taskId: string; text: string }
   | { type: 'update-checklist-item'; itemId: string; patch: { text?: string; done?: boolean } }
@@ -591,16 +592,29 @@ export function WorkspaceProvider({
     return () => {
       cancelledRef.current = true
       unsubscribeRef.current?.()
+      resetWorktreesStore()
     }
   }, [startBoot])
 
   // --- the linked clone changes outside teamup: reload when the window comes back -------
   useEffect(() => {
     if (boot.status !== 'ready') return
-    const onFocus = () => reloadGit()
+    const onFocus = () => {
+      reloadGit()
+      void worktrees.reload()
+    }
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
   }, [boot.status, reloadGit])
+
+  // --- the git context is the worktree of the active tab --------------------------------
+  const gitContext = useTerminal(activeWorktree)
+  const gitContextRef = useRef('')
+  useEffect(() => {
+    if (gitContext === gitContextRef.current) return
+    gitContextRef.current = gitContext
+    void client.worktrees.select(gitContext).catch(() => {}).then(reloadGit)
+  }, [gitContext, reloadGit])
 
   // --- publish presence when what the user is looking at, or works on, changes -----------
   // A live terminal tab opened for a task means working on it; otherwise presence follows
@@ -945,6 +959,19 @@ export function WorkspaceProvider({
         const actorKind = entities.agents[action.memberId] ? 'agent' : 'user'
         mutate([makeOp(author(), 'task.assign', action.taskId, { actorId: action.memberId, actorKind })])
         setUi((prev) => ({ ...prev, prompt: null, view: 'tasks', taskId: action.taskId, focus: { type: 'task', id: action.taskId } }))
+        return
+      }
+      // Starting a task takes it: I am assigned and it leaves the backlog, for the whole team to
+      // see. Unlike `assign` it stays where it is.
+      case 'claim-task': {
+        const task = index.tasksById.get(action.taskId)
+        if (!task || !currentUserId) return
+        const ops: AnyOp[] = []
+        if (!task.participantIds.includes(currentUserId)) {
+          ops.push(makeOp(author(), 'task.assign', action.taskId, { actorId: currentUserId, actorKind: 'user' }))
+        }
+        if (task.status === 'backlog') ops.push(makeOp(author(), 'task.update', action.taskId, { status: 'in_progress' }))
+        if (ops.length > 0) mutate(ops)
         return
       }
       case 'set-status':
