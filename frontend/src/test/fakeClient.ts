@@ -343,8 +343,8 @@ export class FakeClient implements WorkspaceClient {
     link: vi.fn(async (path: string, taskId: string) => {
       this.worktrees.stored = this.worktrees.stored.map((w) => (w.path === path ? { ...w, taskId } : w))
     }),
-    changes: vi.fn(async (_path: string): Promise<WorktreeChanges> => ({ uncommitted: 0, unpushed: 0 })),
-    remove: vi.fn(async (path: string, _force: boolean) => {
+    changes: vi.fn(async (_path: string): Promise<WorktreeChanges> => ({ uncommitted: 0, unpushed: 0, ignored: 0 })),
+    remove: vi.fn(async (path: string, _force: boolean, _seen: number) => {
       this.worktrees.stored = this.worktrees.stored.filter((w) => w.path !== path)
     }),
     select: vi.fn(async (_path: string) => {}),

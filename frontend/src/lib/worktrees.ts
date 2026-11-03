@@ -67,6 +67,14 @@ export function branchFromName(name: string): string {
   )
 }
 
+/** `branch`, or with -2, -3… when that name is taken here or on origin. */
+export function freeBranch(branch: string, taken: string[]): string {
+  const names = new Set(taken.map((t) => t.replace(/^origin\//, '')))
+  let free = branch
+  for (let i = 2; names.has(free); i++) free = `${branch}-${i}`
+  return free
+}
+
 export type TeamWorktree = {
   member: Member
   name: string

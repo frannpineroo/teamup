@@ -52,8 +52,13 @@ func (b *Bridge) clone(ctx context.Context) (workspaceID, root string, svc *gits
 	if !ok {
 		return "", "", nil, errNotLinked
 	}
-	if svc, err = gitsvc.Open(ctx, root, gitsvc.Options{}); err != nil {
+	if _, err := os.Stat(root); err != nil {
 		return "", "", nil, errNotLinked
+	}
+	// A clone that exists and cannot be read is not "no clone": treating it so would open an
+	// agent in it, with no worktree.
+	if svc, err = gitsvc.Open(ctx, root, gitsvc.Options{}); err != nil {
+		return "", "", nil, &Error{Code: "worktree_failed", Message: "could not read the repository"}
 	}
 	return workspaceID, svc.Root(), svc, nil
 }
@@ -296,14 +301,30 @@ func (b *Bridge) WorktreeChanges(path string) (gitsvc.WorktreeChanges, error) {
 	return changes, nil
 }
 
-// WorktreeRemove deletes the worktree's folder and keeps its branch. Without force git refuses
-// a worktree with changes.
-func (b *Bridge) WorktreeRemove(path string, force bool) error {
+// WorktreeRemove ends the worktree's terminals and waits for them, so nothing is left writing,
+// then deletes its folder and keeps its branch. Without force git refuses a worktree with
+// changes. With force, seen is how many uncommitted changes the user was shown: if there are
+// more now, nothing is deleted and the answer is worktree_changed.
+func (b *Bridge) WorktreeRemove(path string, force bool, seen int) error {
 	ctx, cancel := context.WithTimeout(context.Background(), gitWriteTimeout)
 	defer cancel()
 	id, svc, _, err := b.linkedWorktree(ctx, path)
 	if err != nil {
 		return err
+	}
+	b.Terminals.CloseWorktree(path)
+	if force {
+		inside, err := gitsvc.Open(ctx, path, gitsvc.Options{})
+		if err != nil {
+			return gitError(err)
+		}
+		changes, err := inside.Changes(ctx)
+		if err != nil {
+			return worktreeError(err)
+		}
+		if changes.Uncommitted > seen {
+			return &Error{Code: "worktree_changed", Message: "there are new changes in this worktree"}
+		}
 	}
 	if err := svc.RemoveWorktree(ctx, path, force); err != nil {
 		return worktreeError(err)

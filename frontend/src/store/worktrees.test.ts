@@ -1,0 +1,37 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { installFakeClient, type FakeClient } from '../test/fakeClient'
+
+vi.mock('../client', async () => (await import('../test/fakeClient')).clientMockFactory())
+
+const primary = { path: '/repo', name: 'main', branch: 'main', head: 's', main: true }
+
+let client: FakeClient
+beforeEach(async () => {
+  client = installFakeClient()
+  ;(await import('./worktrees')).resetWorktreesStore()
+  ;(await import('./terminal')).resetTerminalStore()
+})
+
+describe('worktrees store', () => {
+  it('a failed read keeps what it knew: it does not mean there is no clone', async () => {
+    const { worktrees } = await import('./worktrees')
+    client.worktrees.stored = [primary]
+    await worktrees.reload()
+    client.worktrees.list.mockRejectedValueOnce(new Error('timed out'))
+    await worktrees.reload()
+    expect(worktrees.getState()).toEqual([primary])
+  })
+
+  it('currentWorktree is the active tab\'s, or nothing when it is gone', async () => {
+    const { worktrees, currentWorktree } = await import('./worktrees')
+    const { terminal } = await import('./terminal')
+    client.worktrees.stored = [primary, { ...primary, path: '/w/a', main: false }]
+    await worktrees.reload()
+    expect(currentWorktree()).toBeUndefined()
+    await terminal.openTab('', 80, 24, undefined, undefined, '/w/a')
+    expect(currentWorktree()).toBe('/w/a')
+    client.worktrees.stored = [primary]
+    await worktrees.reload()
+    expect(currentWorktree()).toBeUndefined()
+  })
+})

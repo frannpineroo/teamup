@@ -722,6 +722,24 @@ describe('role changes while the project is open', () => {
   })
 })
 
+describe('git reads that overlap', () => {
+  it('an older answer does not overwrite a newer one', async () => {
+    const client = await freshClient()
+    const booted = await bootWorkspace({}, undefined, { client })
+    await act(async () => {})
+    const folders: ((f: { path: string; state: 'linked'; branch: string }) => void)[] = []
+    client.git.folder.mockImplementation(() => new Promise((r) => folders.push(r)))
+    const statuses: ((s: { staged: string[]; unstaged: string[]; untracked: string[]; changes: { path: string; kind: string }[] }) => void)[] = []
+    client.git.status.mockImplementation(() => new Promise((r) => statuses.push(r as never)) as never)
+    act(() => booted.store.reloadGit())
+    act(() => booted.store.reloadGit())
+    await act(async () => folders[1]({ path: '/new', state: 'linked', branch: 'new' }))
+    await act(async () => folders[0]({ path: '/old', state: 'linked', branch: 'old' }))
+    expect((booted.store.gitFolder as { folder?: { branch: string } }).folder?.branch).toBe('new')
+    expect(statuses).toHaveLength(1)
+  })
+})
+
 describe('presence worktrees', () => {
   afterEach(() => {
     vi.restoreAllMocks()

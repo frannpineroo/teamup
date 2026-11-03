@@ -144,10 +144,22 @@ func (s *Service) Close(id string) {
 // CloseAll ends every session and waits until each shell has exited and its foreground
 // program has been given its grace period (or killed), so quitting leaves no orphans.
 func (s *Service) CloseAll() {
+	s.closeWhere(func(*session) bool { return true })
+}
+
+// CloseWorktree does the same for the sessions of one worktree, so nothing is left writing in
+// its folder.
+func (s *Service) CloseWorktree(path string) {
+	s.closeWhere(func(sess *session) bool { return sess.info.Worktree == path })
+}
+
+func (s *Service) closeWhere(match func(*session) bool) {
 	s.mu.Lock()
 	all := make([]*session, 0, len(s.sessions))
 	for _, sess := range s.sessions {
-		all = append(all, sess)
+		if match(sess) {
+			all = append(all, sess)
+		}
 	}
 	s.mu.Unlock()
 	var wg sync.WaitGroup

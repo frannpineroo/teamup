@@ -18,11 +18,12 @@ type Worktree struct {
 	Main   bool
 }
 
-// WorktreeChanges is what removing a worktree would lose: files not committed, and commits
-// on no remote branch.
+// WorktreeChanges is what someone should know before removing a worktree: files not committed,
+// commits only its branch has, and ignored files like .env, which git removes without asking.
 type WorktreeChanges struct {
 	Uncommitted int `json:"uncommitted"`
 	Unpushed    int `json:"unpushed"`
+	Ignored     int `json:"ignored"`
 }
 
 // Worktrees lists the clone's worktrees, the main one first. A folder deleted by hand is left
@@ -123,15 +124,27 @@ func (s *Service) HasRemoteBranch(ctx context.Context, name string) bool {
 // Changes counts what this worktree has that nothing else does. Call it on a Service opened at
 // the worktree.
 func (s *Service) Changes(ctx context.Context) (WorktreeChanges, error) {
-	out, stderr, err := s.run(ctx, localTimeout, "status", "--porcelain")
+	out, stderr, err := s.run(ctx, localTimeout, "status", "--porcelain", "--ignored")
 	if err != nil {
 		return WorktreeChanges{}, gitFailure("status", out, stderr, err, nil)
 	}
 	var changes WorktreeChanges
-	if trimmed := strings.TrimSpace(out); trimmed != "" {
-		changes.Uncommitted = len(strings.Split(trimmed, "\n"))
+	for _, line := range strings.Split(out, "\n") {
+		switch {
+		case line == "":
+		case strings.HasPrefix(line, "!! "):
+			changes.Ignored++
+		default:
+			changes.Uncommitted++
+		}
 	}
-	out, stderr, err = s.run(ctx, localTimeout, "rev-list", "--count", "HEAD", "--not", "--remotes")
+	// Commits no other branch has and no remote has: with no origin, not all of history.
+	args := []string{"rev-list", "--count", "HEAD", "--not", "--remotes"}
+	if branch, _, err := s.run(ctx, localTimeout, "symbolic-ref", "--quiet", "HEAD"); err == nil {
+		// For --branches, git wants the pattern without refs/heads/.
+		args = append(args, "--exclude="+strings.TrimPrefix(strings.TrimSpace(branch), "refs/heads/"))
+	}
+	out, stderr, err = s.run(ctx, localTimeout, append(args, "--branches")...)
 	if err != nil {
 		return WorktreeChanges{}, gitFailure("rev-list", out, stderr, err, nil)
 	}

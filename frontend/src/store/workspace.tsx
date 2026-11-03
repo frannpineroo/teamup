@@ -461,24 +461,27 @@ export function WorkspaceProvider({
       })
   }, [markMissing])
 
-  const reloadGitStatus = useCallback(
-    (): Promise<GitChange[]> =>
-      client.git
-        .status()
-        .then((s) => s.changes ?? [])
-        .catch(() => [])
-        .then((changes) => {
-          if (!cancelledRef.current) setGitChanges(changes)
-          return changes
-        }),
-    [],
-  )
+  // Reads overlap, and the git context may change between them: only the latest counts.
+  const statusGenRef = useRef(0)
+  const reloadGitStatus = useCallback((): Promise<GitChange[]> => {
+    const gen = ++statusGenRef.current
+    return client.git
+      .status()
+      .then((s) => s.changes ?? [])
+      .catch(() => [])
+      .then((changes) => {
+        if (!cancelledRef.current && gen === statusGenRef.current) setGitChanges(changes)
+        return changes
+      })
+  }, [])
 
+  const folderGenRef = useRef(0)
   const reloadGit = useCallback(() => {
+    const gen = ++folderGenRef.current
     client.git
       .folder()
       .then((folder) => {
-        if (cancelledRef.current) return
+        if (cancelledRef.current || gen !== folderGenRef.current) return
         setGitFolder({ status: 'ready', folder })
         if (folder.state !== 'linked') return
         reloadGitTree()
@@ -488,7 +491,7 @@ export function WorkspaceProvider({
         })
       })
       .catch((err) => {
-        if (cancelledRef.current) return
+        if (cancelledRef.current || gen !== folderGenRef.current) return
         setGitFolder({
           status: 'error',
           message: err instanceof Error && err.message ? err.message : 'Could not read the linked folder',
@@ -608,12 +611,30 @@ export function WorkspaceProvider({
   }, [boot.status, reloadGit])
 
   // --- the git context is the worktree of the active tab --------------------------------
+  // One select at a time, ending on the latest: Wails runs calls concurrently, and a slower
+  // earlier one would leave Git on another tab's worktree. A folder that cannot be selected
+  // falls back to the clone. Nothing read from the previous worktree stays.
   const gitContext = useTerminal(activeWorktree)
   const gitContextRef = useRef('')
+  const selectingRef = useRef(false)
   useEffect(() => {
     if (gitContext === gitContextRef.current) return
     gitContextRef.current = gitContext
-    void client.worktrees.select(gitContext).catch(() => {}).then(reloadGit)
+    if (selectingRef.current) return
+    selectingRef.current = true
+    void (async () => {
+      let applied: string | null = null
+      while (applied !== gitContextRef.current) {
+        applied = gitContextRef.current
+        await client.worktrees.select(applied).catch(() => client.worktrees.select('').catch(() => {}))
+      }
+      selectingRef.current = false
+      if (cancelledRef.current) return
+      inflightFiles.current.clear()
+      fileGenRef.current.clear()
+      setGitFiles({})
+      reloadGit()
+    })()
   }, [gitContext, reloadGit])
 
   // --- publish presence when what the user is looking at, or works on, changes -----------
@@ -807,6 +828,7 @@ export function WorkspaceProvider({
     setGitFolder({ status: 'ready', folder })
     setGitFiles({})
     setGitTreeState({ status: 'loading' })
+    void worktrees.reload()
     if (folder.state !== 'linked') return
     reloadGitTree()
     void reloadGitStatus()

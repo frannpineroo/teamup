@@ -266,7 +266,7 @@ export type AssignmentPort = {
 /** A worktree of the open project's clone on this device. `branch` is empty on a detached HEAD. */
 export type Worktree = { path: string; name: string; branch: string; head: string; taskId?: string; main: boolean }
 export type WorktreeInput = { name: string; branch: string; base?: string; taskId?: string }
-export type WorktreeChanges = { uncommitted: number; unpushed: number }
+export type WorktreeChanges = { uncommitted: number; unpushed: number; ignored: number }
 
 export type WorktreePort = {
   /** The clone's worktrees, the main one first; none without a clone. */
@@ -275,7 +275,9 @@ export type WorktreePort = {
   rename(path: string, name: string): Promise<void>
   link(path: string, taskId: string): Promise<void>
   changes(path: string): Promise<WorktreeChanges>
-  remove(path: string, force: boolean): Promise<void>
+  /** Ends its terminals first. With `force`, `seen` is how many uncommitted changes the user was
+   * shown; more than that fails with `worktree_changed` and deletes nothing. */
+  remove(path: string, force: boolean, seen: number): Promise<void>
   /** Makes it the git context; '' is the clone itself. */
   select(path: string): Promise<void>
 }

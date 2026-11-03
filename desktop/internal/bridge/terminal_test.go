@@ -201,13 +201,49 @@ func contextBridge(t *testing.T) (*bridge.Bridge, *capture, string) {
 	return b, em, dir
 }
 
+// promptFile is the only prompt file of a task.
+func promptFile(t *testing.T, dir, taskID string) string {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(dir, taskID+"-*.md"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("prompt files = %v, %v", files, err)
+	}
+	return files[0]
+}
+
+// Work on this opens a new tab each time: one tab ending must not take another's prompt.
+func TestEachTabOfATaskHasItsOwnPromptFile(t *testing.T) {
+	b, _, dir := contextBridge(t)
+	first, err := b.TerminalOpen("claude", "task-12", 12, "body", 80, 24, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.TerminalOpen("claude", "task-12", 12, "body", 80, 24, ""); err != nil {
+		t.Fatal(err)
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, "task-12-*.md"))
+	if len(files) != 2 {
+		t.Fatalf("files = %v", files)
+	}
+	for _, f := range files {
+		if st, _ := os.Stat(f); st.Mode().Perm() != 0o600 {
+			t.Fatalf("%s mode = %v", f, st.Mode().Perm())
+		}
+	}
+	b.TerminalWrite(first.ID, "exit\r")
+	waitFor(t, "one prompt left", func() bool {
+		left, _ := filepath.Glob(filepath.Join(dir, "task-12-*.md"))
+		return len(left) == 1
+	})
+}
+
 func TestTerminalOpenWritesThePromptFile(t *testing.T) {
 	b, em, dir := contextBridge(t)
 	info, err := b.TerminalOpen("claude", "task-12", 12, "# Task #12\nbody", 80, 24, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(dir, "task-12.md")
+	path := promptFile(t, dir, "task-12")
 	body, err := os.ReadFile(path)
 	if err != nil || string(body) != "# Task #12\nbody" {
 		t.Fatalf("file = %q, %v", body, err)
@@ -230,7 +266,7 @@ func TestTerminalOpenPromptForShellAndMissingCLI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(dir, "task-1.md")
+	path := promptFile(t, dir, "task-1")
 	waitFor(t, "shell notice", func() bool { return strings.Contains(em.text(shell.ID), "Task context: "+path) })
 	codex, err := b.TerminalOpen("codex", "task-2", 2, "ctx", 80, 24, "")
 	if err != nil {
@@ -307,7 +343,7 @@ func TestPromptStartingWithADashIsNotAFlag(t *testing.T) {
 	if _, err := b.TerminalOpen("claude", "task-4", 4, "--dangerously-skip-permissions", 80, 24, ""); err != nil {
 		t.Fatal(err)
 	}
-	body, err := os.ReadFile(filepath.Join(dir, "task-4.md"))
+	body, err := os.ReadFile(promptFile(t, dir, "task-4"))
 	if err != nil {
 		t.Fatal(err)
 	}

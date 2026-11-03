@@ -13,7 +13,7 @@ import { LinkWorktreeDialog, NewWorktreeDialog, RenameWorktreeDialog, useRemoveW
 type Dialogs = { kind: 'new' } | { kind: 'rename' | 'link'; worktree: Worktree } | null
 
 /** Rename, link and remove, on <body> so the sidebar's scrolling cannot clip it. */
-function WorktreeMenu({ worktree, onRename, onLink, onRemove }: { worktree: Worktree; onRename(): void; onLink(): void; onRemove(): void }) {
+function WorktreeMenu({ worktree, onRename, onLink, onRemove }: { worktree: Worktree; onRename(): void; onLink?: () => void; onRemove(): void }) {
   const button = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const [position, setPosition] = useState({ top: 0, left: 0 })
@@ -51,9 +51,11 @@ function WorktreeMenu({ worktree, onRename, onLink, onRemove }: { worktree: Work
             <button type="button" role="menuitem" onClick={onRename}>
               Rename
             </button>
-            <button type="button" role="menuitem" onClick={onLink}>
-              Link to task
-            </button>
+            {onLink && (
+              <button type="button" role="menuitem" onClick={onLink}>
+                Link to task
+              </button>
+            )}
             <button type="button" role="menuitem" onClick={onRemove}>
               Remove
             </button>
@@ -118,7 +120,7 @@ export function WorktreeList() {
                 <WorktreeMenu
                   worktree={w}
                   onRename={() => setDialog({ kind: 'rename', worktree: w })}
-                  onLink={() => setDialog({ kind: 'link', worktree: w })}
+                  onLink={w.taskId ? undefined : () => setDialog({ kind: 'link', worktree: w })}
                   onRemove={() => remove.request(w)}
                 />
               )}

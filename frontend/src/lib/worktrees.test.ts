@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Worktree } from '../client/types'
 import type { TerminalTab } from '../store/terminal'
 import type { Member } from '../types'
-import { branchFromName, isWorking, othersOnTask, presenceWorktrees, teamWorktrees, worksOn, worktreeDetail, worktreeDone } from './worktrees'
+import { branchFromName, freeBranch, isWorking, othersOnTask, presenceWorktrees, teamWorktrees, worksOn, worktreeDetail, worktreeDone } from './worktrees'
 import type { Task } from '../types'
 
 const worktree = (path: string, overrides: Partial<Worktree> = {}): Worktree => ({
@@ -146,5 +146,13 @@ describe('branchFromName', () => {
     expect(branchFromName('Revisión #3')).toBe('revision-3')
     expect(branchFromName('feat/x')).toBe('feat/x')
     expect(branchFromName('..!!')).toBe('worktree')
+  })
+})
+
+describe('freeBranch', () => {
+  it('adds -2, -3… over what is taken, here or on origin', () => {
+    expect(freeBranch('login', [])).toBe('login')
+    expect(freeBranch('login', ['login'])).toBe('login-2')
+    expect(freeBranch('login', ['login', 'origin/login-2'])).toBe('login-3')
   })
 })

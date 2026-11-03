@@ -262,6 +262,27 @@ describe('Work on this in a worktree', () => {
     expect(screen.queryByText('could not create directory')).toBeNull()
   })
 
+  it('when the worktrees cannot be read it opens nothing and claims nothing', async () => {
+    const { client } = await linkedDetail()
+    client.worktrees.list.mockRejectedValueOnce(new Error('git timed out'))
+    client.mutated = []
+    await pick()
+    expect(await screen.findByText('git timed out')).toBeTruthy()
+    expect(client.terminal.open).not.toHaveBeenCalled()
+    expect(client.mutated.flat()).toEqual([])
+  })
+
+  it('a branch in a worktree linked to another task is an error, not a shared folder', async () => {
+    const client = await freshClient()
+    client.worktrees.stored = [primary, { path: '/w/a', name: 'Pagos', branch: 'shared', head: 's', main: false, taskId: 'task-13' }]
+    await openDetail({ tasks: [task('task-12', { seq: 12, title: 'Login', branch: 'shared' }), task('task-13', { seq: 13, title: 'Pagos' })] }, client)
+    client.mutated = []
+    await pick()
+    expect(await screen.findByText('shared is already in Pagos, the worktree of #13.')).toBeTruthy()
+    expect(client.terminal.open).not.toHaveBeenCalled()
+    expect(client.mutated.flat()).toEqual([])
+  })
+
   it('Cancel clears the error without opening', async () => {
     const { client } = await linkedDetail()
     client.worktrees.create.mockRejectedValueOnce(new Error('nope'))
@@ -317,6 +338,57 @@ describe('the git context', () => {
     await vi.waitFor(() => expect(client.git.status.mock.calls.length).toBeGreaterThan(reads))
     act(() => terminal.select('term-1'))
     await vi.waitFor(() => expect(client.worktrees.select).toHaveBeenLastCalledWith('/w/a'))
+  })
+
+  it('selects one at a time and ends on the last, skipping the ones in between', async () => {
+    const { client } = await linkedDetail()
+    const { terminal } = await import('../store/terminal')
+    await act(async () => {
+      await terminal.openTab('', 80, 24, undefined, undefined, '/w/a')
+      await terminal.openTab('', 80, 24, undefined, undefined, '/w/b')
+      await terminal.openTab('', 80, 24, undefined, undefined, '/w/c')
+    })
+    await vi.waitFor(() => expect(client.worktrees.select).toHaveBeenLastCalledWith('/w/c'))
+    client.worktrees.select.mockClear()
+    const finish: (() => void)[] = []
+    client.worktrees.select.mockImplementation(() => new Promise<void>((r) => finish.push(r)))
+    act(() => terminal.select('term-1'))
+    await vi.waitFor(() => expect(client.worktrees.select).toHaveBeenCalledTimes(1))
+    act(() => terminal.select('term-2'))
+    act(() => terminal.select('term-3'))
+    await act(async () => finish[0]())
+    await vi.waitFor(() => expect(client.worktrees.select).toHaveBeenCalledTimes(2))
+    expect(client.worktrees.select.mock.calls.map((c) => c[0])).toEqual(['/w/a', '/w/c'])
+    await act(async () => finish[1]())
+  })
+
+  it('a worktree that cannot be selected falls back to the clone', async () => {
+    const { client } = await linkedDetail()
+    const { terminal } = await import('../store/terminal')
+    client.worktrees.select.mockRejectedValueOnce(new Error('gone'))
+    await act(() => terminal.openTab('', 80, 24, undefined, undefined, '/w/gone'))
+    await vi.waitFor(() => expect(client.worktrees.select).toHaveBeenLastCalledWith(''))
+  })
+
+  it('a file read under one worktree is read again under another', async () => {
+    const { client, store } = await linkedDetail()
+    const { terminal } = await import('../store/terminal')
+    await act(() => store.openFile('README.md'))
+    await vi.waitFor(() => expect(client.git.file).toHaveBeenCalledTimes(1))
+    await act(() => store.closeFile())
+    await act(() => terminal.openTab('', 80, 24, undefined, undefined, '/w/a'))
+    await vi.waitFor(() => expect(client.worktrees.select).toHaveBeenLastCalledWith('/w/a'))
+    client.git.file.mockClear()
+    await act(() => store.openFile('README.md'))
+    await vi.waitFor(() => expect(client.git.file).toHaveBeenCalledWith('README.md'))
+  })
+
+  it('linking a folder reads the worktrees again', async () => {
+    const { client, store } = await openDetail()
+    client.worktrees.stored = [primary]
+    client.worktrees.list.mockClear()
+    await act(() => store.linkFolder('/repo'))
+    expect(client.worktrees.list).toHaveBeenCalled()
   })
 })
 

@@ -1,3 +1,4 @@
+import { currentWorktree } from '../../store/worktrees'
 import { useEffect, useMemo, useState, type KeyboardEvent } from 'react'
 import { client } from '../../client'
 import { useDebounced } from '../../lib/useDebounced'
@@ -38,7 +39,7 @@ export function Palette() {
               label: 'Open terminal',
               run: () => {
                 dispatch({ type: 'set-palette', open: false })
-                void terminal.openTab('')
+                void terminal.openTab('', 80, 24, undefined, undefined, currentWorktree())
               },
             },
           ]

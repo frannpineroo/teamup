@@ -37,13 +37,15 @@ worktree, quién trabaja en qué.
   el prompt de contexto **en el directorio del worktree**. Ya no hace checkout en el principal.
   - Si mi worktree de esa tarea ya existe, Work on this abre **una pestaña nueva del agente con el
     prompt** en ese worktree (como hoy, pero en su directorio). **[decisión mía]**
-  - Si la rama de la tarea está checkouteada en otro worktree mío, el principal o uno suelto, ese
-    cuenta como el worktree de esa tarea y la pestaña se abre ahí (git no deja checkoutear una rama
-    dos veces). Un suelto queda ligado. No se mueve el principal de rama. **[decisión mía]**
+  - Si la rama de la tarea está checkouteada en el principal o en un suelto, ese cuenta como el
+    worktree de esa tarea y la pestaña se abre ahí (git no deja checkoutear una rama dos veces). Un
+    suelto queda ligado. Si está en un worktree ligado a otra tarea, es un error: el agente de una
+    tarea no entra al directorio de otra. No se mueve el principal de rama. **[decisión mía]**
   - Si no se puede crear el worktree, se muestra el error con Retry y Cancel, sin "abrir igual":
     abriría el agente en otro directorio.
   - Una rama nueva parte de `origin/<rama por defecto>`, después de un `git fetch`; si el fetch
-    falla (sin red), de la rama por defecto local. Nunca de lo que tenga checkouteado el
+    falla (sin red), de lo último conocido de `origin/<rama por defecto>`, o de la rama por defecto
+  local si no hay `origin`. Nunca de lo que tenga checkouteado el
     principal. **[decisión mía]**
 - **Reclamar la tarea** al crear un worktree de tarea, al ligar un suelto a una tarea y en cada
   Work on this (es idempotente): si el usuario no está asignado, `task.assign`
@@ -60,9 +62,10 @@ worktree, quién trabaja en qué.
   pull queda en manos del usuario. Así pushes y PR de los dos quedan ligados
   a la tarea sin cambiar el servidor.
 - **Renombrar:** cambia solo el nombre que se muestra, no la rama. **[decisión mía]**
-- **Ligar a tarea** (worktree suelto): queda asociado a la tarea; no cambia la rama.
-- **Eliminar:** si hay cambios sin commitear, commits sin pushear o terminales abiertas, avisa y
-  pide confirmación.
+- **Ligar a tarea** (solo un worktree suelto): queda asociado a la tarea; no cambia la rama.
+- **Eliminar:** si hay cambios sin commitear, commits sin pushear, archivos ignorados (`.env`, que
+  git borra sin preguntar) o terminales abiertas, avisa y pide confirmación. Termina sus terminales
+  y espera antes de borrar; si aparecieron más cambios que los mostrados, no borra.
   Borra el directorio del worktree (`git worktree remove`), no la rama. **[decisión mía]**
 - **Aviso al terminar la tarea:** cuando la tarea de un worktree mío pasa a `completed` o su PR
   se mergea, el worktree muestra "Tarea terminada · ¿eliminar worktree?". **Nunca se borra

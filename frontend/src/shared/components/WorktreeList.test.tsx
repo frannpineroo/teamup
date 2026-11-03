@@ -84,7 +84,7 @@ describe('WorktreeList', () => {
   it('a done task offers to remove and never removes on its own', async () => {
     const { client } = await boot([primary, login], { tasks: [task('task-42', { seq: 42, title: 'Login', status: 'completed' })] })
     fireEvent.click(group('Login').getByRole('button', { name: 'Task done · Remove worktree?' }))
-    await waitFor(() => expect(client.worktrees.remove).toHaveBeenCalledWith('/w/login', false))
+    await waitFor(() => expect(client.worktrees.remove).toHaveBeenCalledWith('/w/login', false, 0))
   })
 
   it('a merged PR offers it too; a task in progress does not', async () => {
@@ -103,22 +103,66 @@ describe('removing a worktree', () => {
   it('clean and with no tabs it goes without force and without asking', async () => {
     const { client } = await boot()
     await actions('Docker', 'Remove')
-    await waitFor(() => expect(client.worktrees.remove).toHaveBeenCalledWith('/w/loose', false))
+    await waitFor(() => expect(client.worktrees.remove).toHaveBeenCalledWith('/w/loose', false, 0))
     expect(screen.queryByRole('dialog')).toBeNull()
     await waitFor(() => expect(screen.queryByRole('group', { name: 'Docker' })).toBeNull())
   })
 
   it('with changes it shows the numbers and forces only after confirming', async () => {
     const { client, terminal } = await boot()
-    client.worktrees.changes.mockResolvedValue({ uncommitted: 3, unpushed: 2 })
+    client.worktrees.changes.mockResolvedValue({ uncommitted: 3, unpushed: 2, ignored: 0 })
     await act(() => terminal.openTab('', 80, 24, undefined, 'tab', '/w/loose'))
     await actions('Docker', 'Remove')
     expect(await screen.findByText('3 uncommitted changes · 2 unpushed commits · 1 terminal will close')).toBeTruthy()
     expect(client.worktrees.remove).not.toHaveBeenCalled()
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove' }))
-    await waitFor(() => expect(client.worktrees.remove).toHaveBeenCalledWith('/w/loose', true))
+    await waitFor(() => expect(client.worktrees.remove).toHaveBeenCalledWith('/w/loose', true, 3))
+    await waitFor(() => expect(terminal.getState().tabs).toEqual([]))
     expect(client.terminal.close).toHaveBeenCalledWith('term-1')
-    expect(terminal.getState().tabs).toEqual([])
+  })
+
+  it('unpushed commits alone do not force: they stay on the branch', async () => {
+    const { client } = await boot()
+    client.worktrees.changes.mockResolvedValue({ uncommitted: 0, unpushed: 2, ignored: 0 })
+    await actions('Docker', 'Remove')
+    await screen.findByText('2 unpushed commits')
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(client.worktrees.remove).toHaveBeenCalledWith('/w/loose', false, 0))
+  })
+
+  it('ignored files like .env ask first, though git would remove them without force', async () => {
+    const { client } = await boot()
+    client.worktrees.changes.mockResolvedValue({ uncommitted: 0, unpushed: 0, ignored: 1 })
+    await actions('Docker', 'Remove')
+    expect(await screen.findByText('1 ignored file (.env and the like)')).toBeTruthy()
+    expect(client.worktrees.remove).not.toHaveBeenCalled()
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(client.worktrees.remove).toHaveBeenCalledWith('/w/loose', false, 0))
+  })
+
+  it('tabs stay when git refuses, and Remove anyway forces after that', async () => {
+    const { client, terminal } = await boot()
+    await act(() => terminal.openTab('', 80, 24, undefined, 'tab', '/w/loose'))
+    client.worktrees.remove.mockRejectedValueOnce(Object.assign(new Error('contains submodules'), { code: 'worktree_failed' }))
+    await actions('Docker', 'Remove')
+    await screen.findByText('1 terminal will close')
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove' }))
+    expect(await screen.findByText('contains submodules')).toBeTruthy()
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove anyway' }))
+    await waitFor(() => expect(client.worktrees.remove).toHaveBeenLastCalledWith('/w/loose', true, 0))
+  })
+
+  it('changes that appeared meanwhile are counted again and shown', async () => {
+    const { client } = await boot()
+    client.worktrees.changes.mockResolvedValueOnce({ uncommitted: 1, unpushed: 0, ignored: 0 })
+    client.worktrees.changes.mockResolvedValueOnce({ uncommitted: 4, unpushed: 0, ignored: 0 })
+    client.worktrees.remove.mockRejectedValueOnce(Object.assign(new Error('there are new changes'), { code: 'worktree_changed' }))
+    await actions('Docker', 'Remove')
+    await screen.findByText('1 uncommitted change')
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove' }))
+    expect(await screen.findByText('4 uncommitted changes')).toBeTruthy()
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(client.worktrees.remove).toHaveBeenLastCalledWith('/w/loose', true, 4))
   })
 
   it('open tabs alone ask, and go without force', async () => {
@@ -127,12 +171,12 @@ describe('removing a worktree', () => {
     await actions('Docker', 'Remove')
     expect(await screen.findByText('1 terminal will close')).toBeTruthy()
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove' }))
-    await waitFor(() => expect(client.worktrees.remove).toHaveBeenCalledWith('/w/loose', false))
+    await waitFor(() => expect(client.worktrees.remove).toHaveBeenCalledWith('/w/loose', false, 0))
   })
 
   it('Cancel does nothing', async () => {
     const { client, terminal } = await boot()
-    client.worktrees.changes.mockResolvedValue({ uncommitted: 1, unpushed: 0 })
+    client.worktrees.changes.mockResolvedValue({ uncommitted: 1, unpushed: 0, ignored: 0 })
     await act(() => terminal.openTab('', 80, 24, undefined, 'tab', '/w/loose'))
     await actions('Docker', 'Remove')
     await screen.findByText('1 uncommitted change · 1 terminal will close')
@@ -143,7 +187,7 @@ describe('removing a worktree', () => {
 
   it('a failure stays on screen', async () => {
     const { client } = await boot()
-    client.worktrees.remove.mockRejectedValueOnce(new Error('it is locked'))
+    client.worktrees.remove.mockRejectedValueOnce(Object.assign(new Error('it is locked'), { code: 'worktree_failed' }))
     await actions('Docker', 'Remove')
     expect(await screen.findByText('it is locked')).toBeTruthy()
   })
@@ -157,6 +201,13 @@ describe('rename and link', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(client.worktrees.rename).toHaveBeenCalledWith('/w/login', 'Otro'))
     expect(await screen.findByRole('group', { name: 'Otro' })).toBeTruthy()
+  })
+
+  it('only a loose worktree offers Link to task', async () => {
+    await boot()
+    fireEvent.click(group('Login').getByRole('button', { name: 'Actions for Login' }))
+    expect(await screen.findByRole('menuitem', { name: 'Rename' })).toBeTruthy()
+    expect(screen.queryByRole('menuitem', { name: 'Link to task' })).toBeNull()
   })
 
   it('linking ties it to the task and claims it', async () => {
@@ -187,6 +238,23 @@ describe('New worktree', () => {
     await waitFor(() => expect(client.worktrees.create).toHaveBeenCalledWith({ name: 'Probar Docker', branch: 'probar-docker', base: 'develop' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(client.terminal.open).not.toHaveBeenCalled()
+  })
+
+  it('a loose name whose branch is taken gets a free one, like its folder', async () => {
+    const { client, section } = await boot()
+    client.git.allBranches.mockResolvedValue([{ name: 'login', remote: false }, { name: 'origin/login-2', remote: true }] as never)
+    const dialog = await open(section)
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Name' }), { target: { value: 'Login!' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(client.worktrees.create).toHaveBeenCalledWith({ name: 'Login!', branch: 'login-3' }))
+  })
+
+  it('a loose worktree named main does not try to use the primary branch', async () => {
+    const { client, section } = await boot()
+    const dialog = await open(section)
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Name' }), { target: { value: 'main' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(client.worktrees.create).toHaveBeenCalledWith({ name: 'main', branch: 'main-2' }))
   })
 
   it('needs a name', async () => {

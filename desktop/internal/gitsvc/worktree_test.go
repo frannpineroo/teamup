@@ -218,6 +218,33 @@ func TestChangesCountsBoth(t *testing.T) {
 	}
 }
 
+func TestChangesCountsOnlyWhatTheBranchAdds(t *testing.T) {
+	_, wt := repoWithWorktree(t) // no origin: all of main's history is on no remote
+	inside, ctx := open(t, wt), context.Background()
+	if got, err := inside.Changes(ctx); err != nil || got.Unpushed != 0 {
+		t.Fatalf("fresh worktree = %+v, %v", got, err)
+	}
+	commitIn(t, wt, "c.txt", "c\n", "on feat")
+	if got, err := inside.Changes(ctx); err != nil || got.Unpushed != 1 {
+		t.Fatalf("after a commit = %+v, %v", got, err)
+	}
+}
+
+func TestChangesCountsIgnoredFiles(t *testing.T) {
+	repo, wt := repoWithWorktree(t)
+	_ = repo
+	commitIn(t, wt, ".gitignore", ".env\nnode_modules/\n", "ignore")
+	write(t, wt, ".env", "SECRET=1\n")
+	if err := os.MkdirAll(filepath.Join(wt, "node_modules", "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(wt, "node_modules", "x"), "i.js", "1\n")
+	got, err := open(t, wt).Changes(context.Background())
+	if err != nil || got.Ignored != 2 || got.Uncommitted != 0 {
+		t.Fatalf("changes = %+v, %v", got, err)
+	}
+}
+
 func TestTreeRefreshesAfterAddInWorktree(t *testing.T) {
 	_, wt := repoWithWorktree(t)
 	ctx := context.Background()

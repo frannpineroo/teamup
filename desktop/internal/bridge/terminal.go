@@ -141,11 +141,17 @@ func (b *Bridge) writeContext(taskID, prompt string) (string, error) {
 	if strings.HasPrefix(prompt, "-") {
 		prompt = " " + prompt
 	}
-	path := filepath.Join(dir, taskID+".md")
-	if err := os.WriteFile(path, []byte(prompt), 0o600); err != nil {
+	// One file per tab: each is deleted when its tab ends, and a task can have several tabs.
+	file, err := os.CreateTemp(dir, taskID+"-*.md") // mode 0600
+	if err != nil {
 		return "", err
 	}
-	return path, os.Chmod(path, 0o600) // WriteFile keeps an existing file's mode
+	defer file.Close()
+	if _, err := file.WriteString(prompt); err != nil {
+		_ = os.Remove(file.Name())
+		return "", err
+	}
+	return file.Name(), nil
 }
 
 // SweepContext deletes the task prompts left in dir by a quit or a crash. main calls it

@@ -685,7 +685,7 @@ publishes presence `working` with that `currentTaskId` and `activity`
 `Working on #<seq> with <CLI>` (`Working on #<seq>` for a shell). When a tab ends, the
 desktop reads the clone's reflog for new pushes (see `git.push`).
 
-With a `prompt`, the desktop writes it to `<UserConfigDir>/teamup/context/<taskId>.md`
+With a `prompt`, the desktop writes it to `<UserConfigDir>/teamup/context/<taskId>-<random>.md`, one per tab,
 (folder `0700`, file `0600`, deleted when the tab ends; `taskId` must match
 `[A-Za-z0-9_-]+`) and starts an installed CLI with `"$(cat '<path>')"` as its initial
 prompt (`-i` for Gemini CLI, `--prompt` for opencode, a positional argument otherwise). For a

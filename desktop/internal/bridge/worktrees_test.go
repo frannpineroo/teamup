@@ -230,7 +230,7 @@ func TestWorktreeMainCannotBeRenamedLinkedOrRemoved(t *testing.T) {
 	root, _ := filepath.EvalSymlinks(mine)
 	assertCode(t, b.WorktreeRename(root, "x"), "bad_request")
 	assertCode(t, b.WorktreeLink(root, "task-1"), "bad_request")
-	assertCode(t, b.WorktreeRemove(root, true), "bad_request")
+	assertCode(t, b.WorktreeRemove(root, true, 0), "bad_request")
 }
 
 func TestWorktreeRemoveDirtyNeedsForce(t *testing.T) {
@@ -244,11 +244,11 @@ func TestWorktreeRemoveDirtyNeedsForce(t *testing.T) {
 	if err != nil || changes.Uncommitted != 1 || changes.Unpushed != 1 {
 		t.Fatalf("changes = %+v, %v", changes, err)
 	}
-	assertCode(t, b.WorktreeRemove(w.Path, false), "worktree_failed")
+	assertCode(t, b.WorktreeRemove(w.Path, false, 0), "worktree_failed")
 	if list, _ := b.WorktreeList(); len(list) != 2 {
 		t.Fatalf("list = %+v", list)
 	}
-	if err := b.WorktreeRemove(w.Path, true); err != nil {
+	if err := b.WorktreeRemove(w.Path, true, 1); err != nil {
 		t.Fatal(err)
 	}
 	if list, _ := b.WorktreeList(); len(list) != 1 {
@@ -257,7 +257,7 @@ func TestWorktreeRemoveDirtyNeedsForce(t *testing.T) {
 	if got := sh(t, mine, "branch", "--list", "d"); got == "" {
 		t.Fatal("removing the worktree deleted its branch")
 	}
-	assertCode(t, b.WorktreeRemove(w.Path, true), "bad_request")
+	assertCode(t, b.WorktreeRemove(w.Path, true, 0), "bad_request")
 	_, err = b.WorktreeChanges("/nope")
 	assertCode(t, err, "bad_request")
 }
@@ -373,7 +373,7 @@ func TestSelectedWorktreeRemovedFallsBackToMain(t *testing.T) {
 	if err := b.WorktreeSelect(w.Path); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.WorktreeRemove(w.Path, false); err != nil {
+	if err := b.WorktreeRemove(w.Path, false, 0); err != nil {
 		t.Fatal(err)
 	}
 	root, _ := filepath.EvalSymlinks(mine)
@@ -419,4 +419,82 @@ func TestScanPushesSeesPushFromWorktree(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitPushes(t, srv.AcceptedIDs, 1)
+}
+
+func TestWorktreeRemoveRefusesChangesNobodySaw(t *testing.T) {
+	b, _, _ := linkedClone(t)
+	w := createWorktree(t, b, "n", "n", "", "")
+	if err := os.WriteFile(filepath.Join(w.Path, "seen.txt"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	changes, err := b.WorktreeChanges(w.Path)
+	if err != nil || changes.Uncommitted != 1 {
+		t.Fatalf("changes = %+v, %v", changes, err)
+	}
+	// The agent writes one more while the dialog is up.
+	if err := os.WriteFile(filepath.Join(w.Path, "unseen.txt"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	assertCode(t, b.WorktreeRemove(w.Path, true, changes.Uncommitted), "worktree_changed")
+	if _, err := os.Stat(filepath.Join(w.Path, "unseen.txt")); err != nil {
+		t.Fatal("the unseen file was deleted")
+	}
+	if err := b.WorktreeRemove(w.Path, true, 2); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestWorktreeRemoveEndsItsTerminalsFirst(t *testing.T) {
+	b, em, root := worktreeTerminals(t)
+	w := createWorktree(t, b, "n", "n", "", "")
+	inside, err := b.TerminalOpen("", "", 0, "", 80, 24, w.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := b.TerminalOpen("", "", 0, "", 80, 24, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.TerminalWrite(inside.ID, "sleep 30\r")
+	waitFor(t, "the program to start", func() bool { return strings.Contains(em.text(inside.ID), "sleep 30") })
+	if err := b.WorktreeRemove(w.Path, false, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(w.Path); !os.IsNotExist(err) {
+		t.Fatalf("folder: %v", err)
+	}
+	for _, tab := range b.TerminalList() {
+		if tab.ID == inside.ID && tab.Active {
+			t.Fatalf("still running: %+v", tab)
+		}
+		if tab.ID == other.ID && tab.Worktree != root {
+			t.Fatalf("other tab: %+v", tab)
+		}
+	}
+	found := false
+	for _, tab := range b.TerminalList() {
+		found = found || tab.ID == other.ID
+	}
+	if !found {
+		t.Fatal("closed the terminal of another worktree")
+	}
+}
+
+func TestWorktreeListOnARepositoryThatCannotOpenIsAnError(t *testing.T) {
+	b, mine, _ := linkedClone(t)
+	sh(t, mine, "config", "core.repositoryformatversion", "1")
+	sh(t, mine, "config", "extensions.somethingnew", "true")
+	_, err := b.WorktreeList()
+	assertCode(t, err, "worktree_failed")
+}
+
+func TestWorktreeListWithTheFolderGoneIsEmpty(t *testing.T) {
+	b, mine, _ := linkedClone(t)
+	if err := os.RemoveAll(mine); err != nil {
+		t.Fatal(err)
+	}
+	list, err := b.WorktreeList()
+	if err != nil || len(list) != 0 {
+		t.Fatalf("list = %+v, %v", list, err)
+	}
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { client } from '../../client'
 import type { AgentCli, GitBranchRef, Worktree } from '../../client/types'
-import { branchFromName } from '../../lib/worktrees'
+import { branchFromName, freeBranch } from '../../lib/worktrees'
 import { terminal } from '../../store/terminal'
 import { useWorkOnTask } from '../../store/workOnTask'
 import { worktrees } from '../../store/worktrees'
@@ -51,7 +51,10 @@ export function NewWorktreeDialog({ onClose }: { onClose: () => void }) {
       return
     }
     try {
-      await worktrees.create({ name: name.trim(), branch: branchFromName(name), ...(base ? { base } : {}) })
+      // A loose worktree gets a branch of its own, never one already in use.
+      const known = await client.git.allBranches().catch(() => [])
+      const taken = [...known.map((b) => b.name), ...worktrees.getState().map((w) => w.branch)]
+      await worktrees.create({ name: name.trim(), branch: freeBranch(branchFromName(name), taken), ...(base ? { base } : {}) })
       onClose()
     } catch (err) {
       setError(message(err))
@@ -185,36 +188,50 @@ export function LinkWorktreeDialog({ worktree, onClose }: { worktree: Worktree; 
 
 const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
-/** Removing a worktree with nothing to lose just happens. Otherwise it says what would go, and
- * force is used only over changes the user has seen. The branch always stays. */
-export function useRemoveWorktree() {
-  const [confirm, setConfirm] = useState<{ worktree: Worktree; lines: string; force: boolean; error: string | null } | null>(null)
+type RemoveConfirm = { worktree: Worktree; lines: string; force: boolean; seen: number; error: string | null; label: string }
 
-  const remove = async (worktree: Worktree, force: boolean) => {
-    const open = terminal.getState().tabs.filter((t) => t.worktree === worktree.path)
-    await Promise.all(open.map((t) => terminal.closeTab(t.id)))
-    await worktrees.remove(worktree.path, force)
+/** Removing a worktree with nothing to lose just happens. Otherwise it says what would go. Force
+ * covers only changes the user was shown, or a refusal from git they chose to override; Go ends
+ * the terminals first and checks the count again. The branch always stays. */
+export function useRemoveWorktree() {
+  const [confirm, setConfirm] = useState<RemoveConfirm | null>(null)
+
+  const describe = async (worktree: Worktree): Promise<RemoveConfirm> => {
+    const changes = await client.worktrees.changes(worktree.path)
+    const tabs = terminal.getState().tabs.filter((t) => t.worktree === worktree.path).length
+    const lines = [
+      changes.uncommitted > 0 && counted(changes.uncommitted, 'uncommitted change', 'uncommitted changes'),
+      changes.unpushed > 0 && counted(changes.unpushed, 'unpushed commit', 'unpushed commits'),
+      changes.ignored > 0 && `${counted(changes.ignored, 'ignored file', 'ignored files')} (.env and the like)`,
+      tabs > 0 && `${counted(tabs, 'terminal', 'terminals')} will close`,
+    ]
+      .filter(Boolean)
+      .join(' · ')
+    return { worktree, lines, force: changes.uncommitted > 0, seen: changes.uncommitted, error: null, label: 'Remove' }
+  }
+
+  const remove = async (plan: RemoveConfirm) => {
+    try {
+      await worktrees.remove(plan.worktree.path, plan.force, plan.seen)
+      const open = terminal.getState().tabs.filter((t) => t.worktree === plan.worktree.path)
+      await Promise.all(open.map((t) => terminal.closeTab(t.id)))
+      setConfirm(null)
+    } catch (err) {
+      const code = (err as { code?: string }).code
+      if (code === 'worktree_changed') setConfirm(await describe(plan.worktree))
+      else if (code === 'worktree_failed') setConfirm({ ...plan, force: true, error: message(err), label: 'Remove anyway' })
+      else setConfirm({ ...plan, error: message(err) })
+    }
   }
 
   const request = (worktree: Worktree) => {
     void (async () => {
-      let lines = ''
-      let force = false
       try {
-        const changes = await client.worktrees.changes(worktree.path)
-        const tabs = terminal.getState().tabs.filter((t) => t.worktree === worktree.path).length
-        force = changes.uncommitted > 0 || changes.unpushed > 0
-        lines = [
-          changes.uncommitted > 0 && counted(changes.uncommitted, 'uncommitted change', 'uncommitted changes'),
-          changes.unpushed > 0 && counted(changes.unpushed, 'unpushed commit', 'unpushed commits'),
-          tabs > 0 && `${counted(tabs, 'terminal', 'terminals')} will close`,
-        ]
-          .filter(Boolean)
-          .join(' · ')
-        if (!lines) await remove(worktree, false)
-        else setConfirm({ worktree, lines, force, error: null })
+        const plan = await describe(worktree)
+        if (plan.lines) setConfirm(plan)
+        else await remove(plan)
       } catch (err) {
-        setConfirm({ worktree, lines, force, error: message(err) })
+        setConfirm({ worktree, lines: '', force: false, seen: 0, error: message(err), label: 'Remove' })
       }
     })()
   }
@@ -229,17 +246,8 @@ export function useRemoveWorktree() {
           <Button type="button" onClick={() => setConfirm(null)}>
             Cancel
           </Button>
-          <Button
-            type="button"
-            variant="danger"
-            onClick={() => {
-              void remove(confirm.worktree, confirm.force).then(
-                () => setConfirm(null),
-                (err: unknown) => setConfirm({ ...confirm, error: message(err) }),
-              )
-            }}
-          >
-            Remove
+          <Button type="button" variant="danger" onClick={() => void remove(confirm)}>
+            {confirm.label}
           </Button>
         </div>
       </div>

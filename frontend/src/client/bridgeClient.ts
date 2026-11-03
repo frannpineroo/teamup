@@ -134,7 +134,7 @@ type BridgeApi = {
   WorktreeRename(path: string, name: string): Promise<void>
   WorktreeLink(path: string, taskId: string): Promise<void>
   WorktreeChanges(path: string): Promise<WorktreeChanges>
-  WorktreeRemove(path: string, force: boolean): Promise<void>
+  WorktreeRemove(path: string, force: boolean, seen: number): Promise<void>
   WorktreeSelect(path: string): Promise<void>
 }
 
@@ -464,7 +464,7 @@ export class BridgeClient implements WorkspaceClient {
     rename: (path, name) => viaBridge(this.api.WorktreeRename(path, name)),
     link: (path, taskId) => viaBridge(this.api.WorktreeLink(path, taskId)),
     changes: (path) => viaBridge(this.api.WorktreeChanges(path)),
-    remove: (path, force) => viaBridge(this.api.WorktreeRemove(path, force)),
+    remove: (path, force, seen) => viaBridge(this.api.WorktreeRemove(path, force, seen)),
     select: (path) => viaBridge(this.api.WorktreeSelect(path)),
   }
 

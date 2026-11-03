@@ -67,8 +67,7 @@ export function useWorkOnTask(task: Task | null) {
       setError(null)
       setWarning(null)
       try {
-        await worktrees.reload()
-        const list = worktrees.getState()
+        const list = await worktrees.read()
         if (list.length === 0) {
           dispatch({ type: 'claim-task', taskId: task.id })
           await open(cli, null)
@@ -79,6 +78,12 @@ export function useWorkOnTask(task: Task | null) {
           if (!task.branch) dispatch({ type: 'update-task', taskId: task.id, patch: { branch: target } })
         }
         const mine = mineForTask(list, task.id, target)
+        if (mine?.taskId && mine.taskId !== task.id) {
+          const owner = index.tasksById.get(mine.taskId)
+          const whose = owner ? `#${owner.seq}` : 'another task'
+          setError({ message: `${target} is already in ${mine.name}, the worktree of ${whose}.`, cli, options })
+          return false
+        }
         if (mine) {
           if (mine.branch === target) saveBranch()
           if (!mine.main && !mine.taskId) await worktrees.link(mine.path, task.id)
@@ -109,7 +114,7 @@ export function useWorkOnTask(task: Task | null) {
         setBusy(false)
       }
     },
-    [task, open, dispatch, workspace.members, currentUserId],
+    [task, open, dispatch, index, workspace.members, currentUserId],
   )
 
   return {
