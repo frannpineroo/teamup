@@ -17,7 +17,7 @@ export type TerminalState = {
   activeId: string | null
   /** Bumped whenever a terminal should come into view; the shell then shows Desk. */
   reveal: number
-  error: { message: string; cli: string; task?: TerminalTask; name?: string } | null
+  error: { message: string; cli: string; task?: TerminalTask; name?: string; worktree?: string } | null
   /** Tabs whose agent is waiting and that the user has not looked at since. */
   waiting: string[]
   /** A terminal is on screen, not another view or Home's Start. */
@@ -65,6 +65,12 @@ export function liveTaskTabs(s: TerminalState): string {
     .join('\n')
 }
 
+/** The worktree of the active tab, the git context; '' without one. A string, so selecting it
+ * re-renders only when it changes, never on terminal output. */
+export function activeWorktree(s: TerminalState): string {
+  return s.tabs.find((t) => t.id === s.activeId)?.worktree ?? ''
+}
+
 /** Open tabs; a tab leaves the list as soon as its program ends. */
 export function liveTabCount(s: TerminalState): number {
   return s.tabs.length
@@ -88,19 +94,22 @@ function after(id: string): string | null {
 export const terminal = {
   getState: () => state,
 
-  async openTab(cli: string, cols = 80, rows = 24, task?: TerminalTask, name?: string) {
+  /** `worktree` is the folder to open in; omitted, the clone itself. */
+  async openTab(cli: string, cols = 80, rows = 24, task?: TerminalTask, name?: string, worktree?: string) {
     try {
-      const info = await client.terminal.open(cli, cols, rows, task)
+      const info = await (worktree
+        ? client.terminal.open(cli, cols, rows, task, worktree)
+        : client.terminal.open(cli, cols, rows, task))
       const tab = { ...info, name: name?.trim() || info.title }
       set({ tabs: [...state.tabs, tab], activeId: tab.id, error: null, reveal: state.reveal + 1 })
     } catch (err) {
-      set({ error: { message: messageOf(err), cli, task, name }, reveal: state.reveal + 1 })
+      set({ error: { message: messageOf(err), cli, task, name, worktree }, reveal: state.reveal + 1 })
     }
   },
 
   async retry() {
     const err = state.error
-    if (err) await terminal.openTab(err.cli, 80, 24, err.task, err.name)
+    if (err) await terminal.openTab(err.cli, 80, 24, err.task, err.name, err.worktree)
   },
 
   /** Brings up the tab of a task, if there is one. */

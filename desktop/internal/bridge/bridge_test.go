@@ -110,7 +110,7 @@ func TestMethodSetMatchesBridgeApi(t *testing.T) {
 		"SeeAssignment", "Session", "SignIn", "SignOut", "SignedOutReason", "Snapshot",
 		"TerminalClose", "TerminalList", "TerminalOpen", "TerminalResize", "TerminalSupported", "TerminalWrite",
 		"Typing", "UnseenAssignments", "UpdateMember", "UpdateWorkspace", "WorkspaceFolder",
-		"WorktreeChanges", "WorktreeCreate", "WorktreeLink", "WorktreeList", "WorktreeRemove", "WorktreeRename"}
+		"WorktreeChanges", "WorktreeCreate", "WorktreeLink", "WorktreeList", "WorktreeRemove", "WorktreeRename", "WorktreeSelect"}
 	var got []string
 	ty := reflect.TypeOf(&bridge.Bridge{})
 	for i := 0; i < ty.NumMethod(); i++ {

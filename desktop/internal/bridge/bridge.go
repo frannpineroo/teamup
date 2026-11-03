@@ -68,6 +68,8 @@ type Bridge struct {
 	active string // workspace the frontend last loaded a snapshot for
 	git    *gitsvc.Service
 	gitFor string // path git was opened from
+	// selected is the worktree that is the git context; empty is the clone.
+	selected string
 }
 
 func New(a *auth.Client, st localstore.Store, serverURL string, emit syncsvc.Emitter) *Bridge {

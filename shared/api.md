@@ -669,6 +669,11 @@ installed unless the person runs it. Output arrives as the Wails events `termina
 `{ id, data }` (base64) and `terminal:exit` `{ id, code }`. Bridge error codes:
 `terminal_failed`, `terminal_unsupported`.
 
+A tab carries `worktree`, the folder of the worktree it runs in (absent without a clone; also
+in `list()`). `open` takes it as an optional last argument: omitted is the clone itself, and a
+folder that is not one of the clone's worktrees is refused with `bad_request`. The worktree of
+the active tab is the git context: every `git` call reads it.
+
 A tab opened with a task carries its `taskId` (also in `list()`) and is titled
 `#<seq> · <CLI>` (`#<seq>` for a plain shell). While such a tab is alive, the desktop
 publishes presence `working` with that `currentTaskId` and `activity`

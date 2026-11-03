@@ -85,6 +85,37 @@ describe('BridgeClient.assignments', () => {
   })
 })
 
+describe('BridgeClient.worktrees', () => {
+  it('maps the port to the bridge', async () => {
+    const api = {
+      WorktreeList: vi.fn(async () => []),
+      WorktreeCreate: vi.fn(async () => ({ path: '/w' })),
+      WorktreeRename: vi.fn(async () => {}),
+      WorktreeLink: vi.fn(async () => {}),
+      WorktreeChanges: vi.fn(async () => ({ uncommitted: 1, unpushed: 2 })),
+      WorktreeRemove: vi.fn(async () => {}),
+      WorktreeSelect: vi.fn(async () => {}),
+      TerminalOpen: vi.fn(async () => ({ id: 't', cli: '', title: 'Shell', active: false, worktree: '/w' })),
+    }
+    Object.assign(window, { teamup: api, wails: { Events: { On: () => () => {} } } })
+    const client = new BridgeClient()
+    expect(await client.worktrees.list()).toEqual([])
+    await client.worktrees.create({ name: 'n', branch: 'b', taskId: 't' })
+    expect(api.WorktreeCreate).toHaveBeenCalledWith('{"name":"n","branch":"b","taskId":"t"}')
+    await client.worktrees.rename('/w', 'x')
+    expect(api.WorktreeRename).toHaveBeenCalledWith('/w', 'x')
+    await client.worktrees.link('/w', 't')
+    expect(api.WorktreeLink).toHaveBeenCalledWith('/w', 't')
+    expect(await client.worktrees.changes('/w')).toEqual({ uncommitted: 1, unpushed: 2 })
+    await client.worktrees.remove('/w', true)
+    expect(api.WorktreeRemove).toHaveBeenCalledWith('/w', true)
+    await client.worktrees.select('/w')
+    expect(api.WorktreeSelect).toHaveBeenCalledWith('/w')
+    await client.terminal.open('', 80, 24, undefined, '/w')
+    expect(api.TerminalOpen).toHaveBeenCalledWith('', '', 0, '', 80, 24, '/w')
+  })
+})
+
 describe('BridgeClient.terminal', () => {
   it('decodes terminal:data by id and passes open through', async () => {
     const listeners: Record<string, (e: { data: unknown }) => void> = {}
@@ -100,11 +131,11 @@ describe('BridgeClient.terminal', () => {
     // Output before open resolves is held for the view.
     listeners['terminal:data']({ data: { id: 't1', data: btoa('prompt$ ') } })
     const info = await client.terminal.open('claude', 80, 24)
-    expect(api.TerminalOpen).toHaveBeenCalledWith('claude', '', 0, '', 80, 24)
+    expect(api.TerminalOpen).toHaveBeenCalledWith('claude', '', 0, '', 80, 24, '')
     await client.terminal.open('claude', 80, 24, { id: 'task-12', seq: 12 })
-    expect(api.TerminalOpen).toHaveBeenLastCalledWith('claude', 'task-12', 12, '', 80, 24)
+    expect(api.TerminalOpen).toHaveBeenLastCalledWith('claude', 'task-12', 12, '', 80, 24, '')
     await client.terminal.open('claude', 80, 24, { id: 'task-12', seq: 12, prompt: 'P' })
-    expect(api.TerminalOpen).toHaveBeenLastCalledWith('claude', 'task-12', 12, 'P', 80, 24)
+    expect(api.TerminalOpen).toHaveBeenLastCalledWith('claude', 'task-12', 12, 'P', 80, 24, '')
     const got: string[] = []
     client.terminal.onData(info.id, (b) => got.push(new TextDecoder().decode(b)))
     listeners['terminal:data']({ data: { id: 't2', data: btoa('other') } })

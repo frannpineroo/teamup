@@ -1,3 +1,5 @@
+//go:build !windows
+
 package bridge_test
 
 import (
@@ -9,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/frannpineroo/teamup/desktop/internal/bridge"
+	"github.com/frannpineroo/teamup/desktop/internal/termsvc"
 )
 
 func createWorktree(t *testing.T, b *bridge.Bridge, name, branch, base, taskID string) bridge.WorktreeDTO {
@@ -263,4 +266,157 @@ func asError(err error, target **bridge.Error) bool {
 	e, ok := err.(*bridge.Error)
 	*target = e
 	return ok
+}
+
+// worktreeTerminals is a linked clone whose terminals run a plain interactive sh.
+func worktreeTerminals(t *testing.T) (*bridge.Bridge, *capture, string) {
+	t.Helper()
+	b, mine, _ := linkedClone(t)
+	em := &capture{data: map[string][]byte{}}
+	tsh := filepath.Join(t.TempDir(), "testsh")
+	if err := os.WriteFile(tsh, []byte("#!/bin/sh\nPATH=/usr/bin:/bin; export PATH\nexec /bin/sh -i\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	b.Terminals = termsvc.New(em, termsvc.Options{Shell: tsh})
+	t.Cleanup(b.Terminals.CloseAll)
+	root, _ := filepath.EvalSymlinks(mine)
+	return b, em, root
+}
+
+func TestTerminalOpenInAWorktree(t *testing.T) {
+	b, em, root := worktreeTerminals(t)
+	w := createWorktree(t, b, "n", "n", "", "")
+	info, err := b.TerminalOpen("", "", 0, "", 80, 24, w.Path)
+	if err != nil || info.Worktree != w.Path {
+		t.Fatalf("info = %+v, %v", info, err)
+	}
+	b.TerminalWrite(info.ID, "pwd\r")
+	waitFor(t, "pwd", func() bool { return strings.Contains(em.text(info.ID), w.Path) })
+	main, err := b.TerminalOpen("", "", 0, "", 80, 24, "")
+	if err != nil || main.Worktree != root {
+		t.Fatalf("main = %+v, %v", main, err)
+	}
+	found := 0
+	for _, tab := range b.TerminalList() {
+		if tab.ID == info.ID && tab.Worktree == w.Path || tab.ID == main.ID && tab.Worktree == root {
+			found++
+		}
+	}
+	if found != 2 {
+		t.Fatalf("list = %+v", b.TerminalList())
+	}
+}
+
+func TestTerminalOpenWithoutACloneHasNoWorktree(t *testing.T) {
+	b, _ := terminalBridge(t)
+	info, err := b.TerminalOpen("", "", 0, "", 80, 24, "")
+	if err != nil || info.Worktree != "" {
+		t.Fatalf("info = %+v, %v", info, err)
+	}
+}
+
+func TestTerminalOpenRefusesAFolderOutsideTheList(t *testing.T) {
+	b, _, _ := worktreeTerminals(t)
+	_, err := b.TerminalOpen("", "", 0, "", 80, 24, t.TempDir())
+	assertCode(t, err, "bad_request")
+}
+
+func TestTerminalOpenInARemovedWorktree(t *testing.T) {
+	b, _, _ := worktreeTerminals(t)
+	w := createWorktree(t, b, "n", "n", "", "")
+	if err := os.RemoveAll(w.Path); err != nil {
+		t.Fatal(err)
+	}
+	_, err := b.TerminalOpen("", "", 0, "", 80, 24, w.Path)
+	assertCode(t, err, "bad_request")
+}
+
+func TestWorktreeSelectMovesGitToThatWorktree(t *testing.T) {
+	b, mine, _ := linkedClone(t)
+	w := createWorktree(t, b, "n", "n", "", "")
+	if err := os.WriteFile(filepath.Join(w.Path, "only-here.txt"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.WorktreeSelect(w.Path); err != nil {
+		t.Fatal(err)
+	}
+	f, err := b.WorkspaceFolder()
+	if err != nil || f.Branch != "n" || f.Path != w.Path {
+		t.Fatalf("folder = %+v, %v", f, err)
+	}
+	status, err := b.GitStatus()
+	if err != nil || !strings.Contains(string(status), "only-here.txt") {
+		t.Fatalf("status = %s, %v", status, err)
+	}
+	sh(t, mine, "branch", "other")
+	if _, err := b.GitCheckout("other"); err != nil {
+		t.Fatal(err)
+	}
+	if got := sh(t, mine, "branch", "--show-current"); got != "main" {
+		t.Fatalf("the primary moved to %q", got)
+	}
+	if got := sh(t, w.Path, "branch", "--show-current"); got != "other" {
+		t.Fatalf("the worktree is on %q", got)
+	}
+	if err := b.WorktreeSelect(""); err != nil {
+		t.Fatal(err)
+	}
+	if f, _ := b.WorkspaceFolder(); f.Branch != "main" {
+		t.Fatalf("back on the primary = %+v", f)
+	}
+	assertCode(t, b.WorktreeSelect(t.TempDir()), "bad_request")
+}
+
+func TestSelectedWorktreeRemovedFallsBackToMain(t *testing.T) {
+	b, mine, _ := linkedClone(t)
+	w := createWorktree(t, b, "n", "n", "", "")
+	if err := b.WorktreeSelect(w.Path); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.WorktreeRemove(w.Path, false); err != nil {
+		t.Fatal(err)
+	}
+	root, _ := filepath.EvalSymlinks(mine)
+	if f, err := b.WorkspaceFolder(); err != nil || f.State != "linked" || f.Path != root || f.Branch != "main" {
+		t.Fatalf("folder = %+v, %v", f, err)
+	}
+}
+
+func TestSelectedWorktreeDoesNotReplaceTheLink(t *testing.T) {
+	b, mine, _ := linkedClone(t)
+	w := createWorktree(t, b, "n", "n", "", "")
+	if err := b.WorktreeSelect(w.Path); err != nil {
+		t.Fatal(err)
+	}
+	root, _ := filepath.EvalSymlinks(mine)
+	list, err := b.WorktreeList()
+	if err != nil || len(list) != 2 || list[0].Path != root {
+		t.Fatalf("list = %+v, %v", list, err)
+	}
+	info, err := b.RecentWorkspaces()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range info {
+		if strings.Contains(r.LocalPath, ".worktrees") {
+			t.Fatalf("recent points at the worktree: %+v", r)
+		}
+	}
+}
+
+func TestScanPushesSeesPushFromWorktree(t *testing.T) {
+	b, srv, _ := linkedCloneWithServer(t)
+	_ = b.Resume("ws", 0)
+	if _, err := b.GitStatus(); err != nil { // baseline
+		t.Fatal(err)
+	}
+	w := createWorktree(t, b, "n", "n", "", "")
+	commitAndPush(t, w.Path, "from-worktree.txt", "-u", "origin", "n")
+	if err := b.WorktreeSelect(w.Path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.GitStatus(); err != nil {
+		t.Fatal(err)
+	}
+	waitPushes(t, srv.AcceptedIDs, 1)
 }

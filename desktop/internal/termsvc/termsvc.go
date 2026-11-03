@@ -23,6 +23,8 @@ type Info struct {
 	Title  string `json:"title"`
 	Active bool   `json:"active"`
 	TaskID string `json:"taskId,omitempty"` // the task the tab was opened for, if any
+	// Worktree is the folder of the worktree the tab runs in; empty without a clone.
+	Worktree string `json:"worktree,omitempty"`
 }
 
 type Data struct {
@@ -38,6 +40,7 @@ type Exit struct {
 type OpenOptions struct {
 	CLI, Title string
 	TaskID     string
+	Worktree   string
 	Dir        string
 	Input      string // typed into the shell as soon as it starts
 	Notice     string // shown before the prompt
@@ -98,7 +101,7 @@ func (s *Service) Open(o OpenOptions) (Info, error) {
 	if err != nil {
 		return Info{}, err
 	}
-	sess := &session{info: Info{ID: id, CLI: o.CLI, Title: o.Title, TaskID: o.TaskID}, proc: p, onExit: o.OnExit}
+	sess := &session{info: Info{ID: id, CLI: o.CLI, Title: o.Title, TaskID: o.TaskID, Worktree: o.Worktree}, proc: p, onExit: o.OnExit}
 	sess.turn.armed = o.Armed
 	s.mu.Lock()
 	s.sessions[id] = sess

@@ -101,4 +101,14 @@ describe('leaving a project', () => {
     expect(mod.terminal.getState().activeId).toBeNull()
     expect(client.terminal.close).toHaveBeenCalledTimes(2)
   })
+
+  it('activeWorktree is the active tab\'s, and empty with none', async () => {
+    expect(mod.activeWorktree(mod.terminal.getState())).toBe('')
+    await mod.terminal.openTab('', 80, 24, undefined, undefined, '/w/a')
+    await mod.terminal.openTab('')
+    expect(mod.activeWorktree(mod.terminal.getState())).toBe('')
+    mod.terminal.select('term-1')
+    expect(mod.activeWorktree(mod.terminal.getState())).toBe('/w/a')
+  })
 })
+

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -218,6 +219,32 @@ func (b *Bridge) linkedWorktree(ctx context.Context, path string) (string, *gits
 func (b *Bridge) saveWorktree(ctx context.Context, id string, w WorktreeDTO) error {
 	row := localstore.LocalWorktree{WorkspaceID: id, Path: w.Path, Name: w.Name, TaskID: w.TaskID, CreatedAt: time.Now()}
 	return toError(b.store.SaveLocalWorktree(ctx, row))
+}
+
+func (b *Bridge) isWorktree(ctx context.Context, path string) bool {
+	id, _, svc, err := b.clone(ctx)
+	if err != nil {
+		return false
+	}
+	list, err := b.worktrees(ctx, id, svc)
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(list, func(w WorktreeDTO) bool { return w.Path == path })
+}
+
+// WorktreeSelect makes path the git context: every Git* call and WorkspaceFolder read that
+// worktree until another is selected. Empty is the clone itself.
+func (b *Bridge) WorktreeSelect(path string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	if path != "" && !b.isWorktree(ctx, path) {
+		return errNoWorktree
+	}
+	b.gitMu.Lock()
+	defer b.gitMu.Unlock()
+	b.selected = path
+	return nil
 }
 
 // WorktreeRename changes the name shown, never the branch.

@@ -47,6 +47,9 @@ import {
   type AssignmentPort,
   type NotificationPort,
   type NotificationTarget,
+  type Worktree,
+  type WorktreeChanges,
+  type WorktreePort,
   type TerminalInfo,
   type TerminalPort,
   type WorkspaceClient,
@@ -117,7 +120,7 @@ type BridgeApi = {
   DeleteWorkspace(workspaceId: string): Promise<void>
   TerminalSupported(): Promise<boolean>
   AgentCLIs(refresh: boolean): Promise<AgentClis>
-  TerminalOpen(cli: string, taskId: string, taskSeq: number, prompt: string, cols: number, rows: number): Promise<TerminalInfo>
+  TerminalOpen(cli: string, taskId: string, taskSeq: number, prompt: string, cols: number, rows: number, worktree: string): Promise<TerminalInfo>
   TerminalWrite(id: string, data: string): Promise<void>
   TerminalResize(id: string, cols: number, rows: number): Promise<void>
   TerminalClose(id: string): Promise<void>
@@ -126,6 +129,13 @@ type BridgeApi = {
   UnseenAssignments(): Promise<Assignment[]>
   SeeAssignment(workspaceId: string, taskId: string): Promise<void>
   CheckAssignments(): Promise<void>
+  WorktreeList(): Promise<Worktree[]>
+  WorktreeCreate(inputJson: string): Promise<Worktree>
+  WorktreeRename(path: string, name: string): Promise<void>
+  WorktreeLink(path: string, taskId: string): Promise<void>
+  WorktreeChanges(path: string): Promise<WorktreeChanges>
+  WorktreeRemove(path: string, force: boolean): Promise<void>
+  WorktreeSelect(path: string): Promise<void>
 }
 
 type WailsRuntime = {
@@ -406,9 +416,9 @@ export class BridgeClient implements WorkspaceClient {
   readonly terminal: TerminalPort = {
     supported: () => viaBridge(this.api.TerminalSupported()),
     clis: (refresh = false) => viaBridge(this.api.AgentCLIs(refresh)),
-    open: (cli, cols, rows, task) => {
+    open: (cli, cols, rows, task, worktree) => {
       this.listenTerminal()
-      return viaBridge(this.api.TerminalOpen(cli, task?.id ?? '', task?.seq ?? 0, task?.prompt ?? '', cols, rows))
+      return viaBridge(this.api.TerminalOpen(cli, task?.id ?? '', task?.seq ?? 0, task?.prompt ?? '', cols, rows, worktree ?? ''))
     },
     write: (id, data) => void this.api.TerminalWrite(id, data).catch(() => {}),
     resize: (id, cols, rows) => void this.api.TerminalResize(id, cols, rows).catch(() => {}),
@@ -446,6 +456,16 @@ export class BridgeClient implements WorkspaceClient {
       this.notificationOpeners.add(cb)
       return () => this.notificationOpeners.delete(cb)
     },
+  }
+
+  readonly worktrees: WorktreePort = {
+    list: () => viaBridge(this.api.WorktreeList()),
+    create: (input) => viaBridge(this.api.WorktreeCreate(JSON.stringify(input))),
+    rename: (path, name) => viaBridge(this.api.WorktreeRename(path, name)),
+    link: (path, taskId) => viaBridge(this.api.WorktreeLink(path, taskId)),
+    changes: (path) => viaBridge(this.api.WorktreeChanges(path)),
+    remove: (path, force) => viaBridge(this.api.WorktreeRemove(path, force)),
+    select: (path) => viaBridge(this.api.WorktreeSelect(path)),
   }
 
   private readonly assignmentListeners = new Set<(assignment: Assignment) => void>()

@@ -205,7 +205,7 @@ export type GitPort = {
 /** An agent CLI from the desktop's catalog, and whether this machine has it. */
 export type AgentCli = { id: string; name: string; installed: boolean; installCommand: string }
 export type AgentClis = { clis: AgentCli[]; failed: boolean }
-export type TerminalInfo = { id: string; cli: string; title: string; active: boolean; taskId?: string }
+export type TerminalInfo = { id: string; cli: string; title: string; active: boolean; taskId?: string; worktree?: string }
 /** The task a terminal tab is opened for: its owner shows as working on it while it lives. */
 export type TerminalTask = { id: string; seq: number; prompt?: string }
 
@@ -216,7 +216,8 @@ export type TerminalTask = { id: string; seq: number; prompt?: string }
 export type TerminalPort = {
   supported(): Promise<boolean>
   clis(refresh?: boolean): Promise<AgentClis>
-  open(cli: string, cols: number, rows: number, task?: TerminalTask): Promise<TerminalInfo>
+  /** `worktree` is the folder of one of the clone's worktrees; omitted, the clone itself. */
+  open(cli: string, cols: number, rows: number, task?: TerminalTask, worktree?: string): Promise<TerminalInfo>
   write(id: string, data: string): void
   resize(id: string, cols: number, rows: number): void
   close(id: string): Promise<void>
@@ -259,6 +260,23 @@ export type AssignmentPort = {
   /** Reads every project now instead of at the next minute. */
   check(): void
   onNew(cb: (assignment: Assignment) => void): () => void
+}
+
+/** A worktree of the open project's clone on this device. `branch` is empty on a detached HEAD. */
+export type Worktree = { path: string; name: string; branch: string; head: string; taskId?: string; main: boolean }
+export type WorktreeInput = { name: string; branch: string; base?: string; taskId?: string }
+export type WorktreeChanges = { uncommitted: number; unpushed: number }
+
+export type WorktreePort = {
+  /** The clone's worktrees, the main one first; none without a clone. */
+  list(): Promise<Worktree[]>
+  create(input: WorktreeInput): Promise<Worktree>
+  rename(path: string, name: string): Promise<void>
+  link(path: string, taskId: string): Promise<void>
+  changes(path: string): Promise<WorktreeChanges>
+  remove(path: string, force: boolean): Promise<void>
+  /** Makes it the git context; '' is the clone itself. */
+  select(path: string): Promise<void>
 }
 
 export type OrgMember = { user: User; role: OrgRole }
@@ -359,6 +377,7 @@ export type WorkspaceClient = {
   terminal: TerminalPort
   notifications: NotificationPort
   assignments: AssignmentPort
+  worktrees: WorktreePort
   // Org administration (REST, not ops). After createAgent the client refetches the snapshot.
   listMembers(orgId: string): Promise<OrgMember[]>
   listAgents(orgId: string): Promise<Agent[]>
