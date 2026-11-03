@@ -49,6 +49,10 @@ var migrations = [][]string{
 		`create table assignment_cursor (workspace_id text primary key, seq integer not null)`,
 		`create table unseen_assignments (workspace_id text not null, task_id text not null, task_title text not null, actor_id text not null, actor_name text not null, op_seq integer not null, at text not null, primary key (workspace_id, task_id))`,
 	},
+	{
+		// shared/entities.md device_worktrees: what git does not keep about a worktree.
+		`create table device_worktrees (workspace_id text not null, path text not null, name text not null, task_id text, created_at text not null, primary key (workspace_id, path))`,
+	},
 }
 
 type SQLite struct {
@@ -394,7 +398,7 @@ func (s *SQLite) ClaimOwner(ctx context.Context, userID string) (bool, error) {
 	}
 	reset := err == nil && current != userID
 	if reset {
-		for _, table := range []string{"snapshots", "ops", "outbox", "assignment_cursor", "unseen_assignments"} {
+		for _, table := range []string{"snapshots", "ops", "outbox", "assignment_cursor", "unseen_assignments", "device_worktrees"} {
 			if _, err := tx.ExecContext(ctx, `delete from `+table); err != nil {
 				return false, err
 			}
@@ -571,6 +575,41 @@ func (s *SQLite) UnseenAssignments(ctx context.Context) ([]Assignment, error) {
 
 func (s *SQLite) SeeAssignment(ctx context.Context, workspaceID, taskID string) error {
 	_, err := s.db.ExecContext(ctx, `delete from unseen_assignments where workspace_id = ? and task_id = ?`, workspaceID, taskID)
+	return err
+}
+
+func (s *SQLite) LocalWorktrees(ctx context.Context, workspaceID string) ([]LocalWorktree, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`select path, name, coalesce(task_id, ''), created_at from device_worktrees where workspace_id = ? order by created_at, path`, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []LocalWorktree
+	for rows.Next() {
+		w := LocalWorktree{WorkspaceID: workspaceID}
+		var at string
+		if err := rows.Scan(&w.Path, &w.Name, &w.TaskID, &at); err != nil {
+			return nil, err
+		}
+		if w.CreatedAt, err = time.Parse(time.RFC3339, at); err != nil {
+			return nil, err
+		}
+		out = append(out, w)
+	}
+	return out, rows.Err()
+}
+
+func (s *SQLite) SaveLocalWorktree(ctx context.Context, w LocalWorktree) error {
+	_, err := s.db.ExecContext(ctx,
+		`insert into device_worktrees (workspace_id, path, name, task_id, created_at) values (?, ?, ?, nullif(?, ''), ?)
+		 on conflict (workspace_id, path) do update set name = excluded.name, task_id = excluded.task_id`,
+		w.WorkspaceID, w.Path, w.Name, w.TaskID, w.CreatedAt.UTC().Format(time.RFC3339))
+	return err
+}
+
+func (s *SQLite) DeleteLocalWorktree(ctx context.Context, workspaceID, path string) error {
+	_, err := s.db.ExecContext(ctx, `delete from device_worktrees where workspace_id = ? and path = ?`, workspaceID, path)
 	return err
 }
 

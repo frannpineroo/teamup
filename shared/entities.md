@@ -252,6 +252,23 @@ Tasks someone else assigned to the user that they have not opened on this device
 Primary key `(workspace_id, task_id)`. Lives in the **local SQLite only**, per device. Signing
 in with another account deletes both tables' rows.
 
+### `device_worktrees`
+
+What git does not keep about each worktree of a workspace's clone on this device. `git worktree
+list` of the clone is the source of truth: a row with no folder is dropped when the list is
+read, and a worktree with no row shows up as loose, named after its folder.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `workspace_id` | text not null | |
+| `path` | text not null | the worktree's folder |
+| `name` | text not null | the name shown; renaming never touches the branch |
+| `task_id` | text null | the task it is for; null for a loose worktree |
+| `created_at` | text not null | RFC 3339 |
+
+Primary key `(workspace_id, path)`. Lives in the **local SQLite only**. The clone itself has no
+row. Signing in with another account deletes the rows.
+
 ### `integrations`
 
 | Column | Type | Notes |

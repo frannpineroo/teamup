@@ -384,3 +384,52 @@ func TestAnotherAccountStartsWithNoAssignments(t *testing.T) {
 		t.Fatalf("the other account's marks survived: %+v", got)
 	}
 }
+
+func TestLocalWorktrees(t *testing.T) {
+	st := open(t, filepath.Join(t.TempDir(), "teamup.db"))
+	at := time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC)
+	if got, err := st.LocalWorktrees(ctx, "ws"); err != nil || len(got) != 0 {
+		t.Fatalf("empty = %+v, %v", got, err)
+	}
+	second := localstore.LocalWorktree{WorkspaceID: "ws", Path: "/w/b", Name: "b", CreatedAt: at.Add(time.Hour)}
+	first := localstore.LocalWorktree{WorkspaceID: "ws", Path: "/w/a", Name: "a", TaskID: "task-1", CreatedAt: at}
+	other := localstore.LocalWorktree{WorkspaceID: "ws2", Path: "/w/c", Name: "c", CreatedAt: at}
+	for _, w := range []localstore.LocalWorktree{second, first, other} {
+		if err := st.SaveLocalWorktree(ctx, w); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := st.LocalWorktrees(ctx, "ws")
+	if err != nil || len(got) != 2 || got[0] != first || got[1] != second {
+		t.Fatalf("list = %+v, %v", got, err)
+	}
+	first.Name, first.TaskID = "renamed", ""
+	if err := st.SaveLocalWorktree(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := st.LocalWorktrees(ctx, "ws"); got[0] != first {
+		t.Fatalf("after the upsert: %+v", got[0])
+	}
+	if err := st.DeleteLocalWorktree(ctx, "ws", "/w/a"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := st.LocalWorktrees(ctx, "ws"); len(got) != 1 || got[0] != second {
+		t.Fatalf("after the delete: %+v", got)
+	}
+}
+
+func TestAnotherAccountStartsWithNoWorktrees(t *testing.T) {
+	st := open(t, filepath.Join(t.TempDir(), "teamup.db"))
+	if _, err := st.ClaimOwner(ctx, "user-1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveLocalWorktree(ctx, localstore.LocalWorktree{WorkspaceID: "ws", Path: "/w/a", Name: "a", CreatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.ClaimOwner(ctx, "user-2"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := st.LocalWorktrees(ctx, "ws"); len(got) != 0 {
+		t.Fatalf("the other account's rows survived: %+v", got)
+	}
+}
