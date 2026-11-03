@@ -474,6 +474,52 @@ button:focus-visible {
   visibility: visible;
 }
 
+.team-worktrees-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.team-worktrees {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.team-worktree {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: var(--row);
+  padding: 0 10px;
+  font-size: 14px;
+  text-align: left;
+  border-radius: var(--radius);
+}
+
+button.team-worktree:hover {
+  background: var(--hover);
+}
+
+.team-worktree-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.team-worktree-branch {
+  max-width: 30%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .worktree-group {
   min-width: 0;
 }

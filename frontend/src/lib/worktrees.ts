@@ -77,6 +77,12 @@ export type TeamWorktree = {
   sameTask: boolean
 }
 
+export const WORKTREE_STATUS: Record<TeamWorktree['status'], string> = {
+  working: 'Agent working',
+  idle: 'Idle',
+  loose: 'Loose',
+}
+
 export function teamWorktrees(members: Member[]): TeamWorktree[] {
   const people = new Map<string, Set<string>>()
   for (const m of members) {
