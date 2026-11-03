@@ -13,8 +13,9 @@ import type { Task } from '../types'
 
 const messageOf = (err: unknown) => (err instanceof Error && err.message ? err.message : 'Could not create the worktree')
 
-/** `name` and `base` come from New worktree; Work on this uses the task's own. */
-export type WorkOptions = { name?: string; base?: string }
+/** These come from New worktree; Work on this uses the task's own. A branch the task already
+ * has always wins. */
+export type WorkOptions = { name?: string; base?: string; branch?: string }
 
 export function useWorkOnTask(task: Task | null) {
   const { dispatch, index, workspace, currentUserId } = useWorkspace()
@@ -73,7 +74,7 @@ export function useWorkOnTask(task: Task | null) {
           await open(cli, null)
           return true
         }
-        const target = task.branch ?? branchFor(task.seq, task.title)
+        const target = task.branch ?? (options.branch || branchFor(task.seq, task.title))
         const saveBranch = () => {
           if (!task.branch) dispatch({ type: 'update-task', taskId: task.id, patch: { branch: target } })
         }

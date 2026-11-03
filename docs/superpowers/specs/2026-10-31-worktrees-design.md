@@ -29,8 +29,10 @@ worktree, quién trabaja en qué.
 
 ### Acciones
 
-- **Crear desde el sidebar u Overview** (botón "＋"): pide nombre y rama de partida; opcionalmente
-  una tarea. Con tarea, se comporta como "Work on this" (abajo).
+- **Crear desde el sidebar u Overview** (botón "＋"): pide nombre, rama nueva (sugerida desde el
+  nombre o la tarea, y editable), rama de partida, tarea opcional y agente, y abre ese agente en el
+  worktree. Con tarea, se comporta como "Work on this" (abajo); si la tarea ya tiene rama, se usa
+  esa.
 - **Work on this** en una tarea: si no existe un worktree mío para esa tarea,
   crea el worktree en la rama de la tarea (`task.branch`, o crea `task-N-<slug>` con
   `branchFor` y la guarda con `task.update {branch}`, como hoy) y abre la terminal del agente con

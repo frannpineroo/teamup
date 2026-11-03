@@ -23,6 +23,10 @@ async function boot(list: Worktree[] = [primary, login, loose], overrides: Param
 }
 
 const group = (name: string) => within(screen.getByRole('group', { name }))
+const choose = async (label: string, option: string | RegExp) => {
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: label }))
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: option }))
+}
 const actions = async (name: string, item: string) => {
   fireEvent.click(group(name).getByRole('button', { name: `Actions for ${name}` }))
   fireEvent.click(await screen.findByRole('menuitem', { name: item }))
@@ -197,7 +201,7 @@ describe('rename and link', () => {
   it('renaming changes the name, not the branch', async () => {
     const { client } = await boot()
     await actions('Login', 'Rename')
-    fireEvent.change(await screen.findByRole('textbox', { name: 'Name' }), { target: { value: 'Otro' } })
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Worktree name' }), { target: { value: 'Otro' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(client.worktrees.rename).toHaveBeenCalledWith('/w/login', 'Otro'))
     expect(await screen.findByRole('group', { name: 'Otro' })).toBeTruthy()
@@ -214,7 +218,8 @@ describe('rename and link', () => {
     const { client } = await boot()
     client.mutated = []
     await actions('Docker', 'Link to task')
-    fireEvent.change(await screen.findByRole('combobox', { name: 'Task' }), { target: { value: 'task-42' } })
+    await screen.findByRole('dialog')
+    await choose('Task', /#42 Login con Google/)
     fireEvent.click(screen.getByRole('button', { name: 'Link' }))
     await waitFor(() => expect(client.worktrees.link).toHaveBeenCalledWith('/w/loose', 'task-42'))
     expect(client.mutated.flat().map((o) => o.op)).toContain('task.assign')
@@ -227,24 +232,75 @@ describe('New worktree', () => {
     return within(await screen.findByRole('dialog'))
   }
 
-  it('with no task it creates a loose one from the chosen branch', async () => {
+  const nameIt = (dialog: ReturnType<typeof within>, value: string) =>
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Worktree name' }), { target: { value } })
+  const branchField = (dialog: ReturnType<typeof within>) => dialog.getByRole('textbox', { name: 'Branch' }) as HTMLInputElement
+
+  it('uses the shared controls, not native selects', async () => {
+    const { section } = await boot()
+    await open(section)
+    const box = screen.getByRole('dialog')
+    expect(box.querySelector('select')).toBeNull()
+    expect(box.querySelector('form')?.classList.contains('create-task')).toBe(true)
+    for (const name of ['Start from', 'Task', 'Agent']) expect(within(box).getByRole('button', { name })).toBeTruthy()
+  })
+
+  it('suggests the branch from the name, and a free one', async () => {
+    const { client, section } = await boot()
+    client.git.allBranches.mockResolvedValue([{ name: 'probar-docker', remote: false }] as never)
+    const dialog = await open(section)
+    nameIt(dialog, 'Probar Docker')
+    await waitFor(() => expect(branchField(dialog).value).toBe('probar-docker-2'))
+  })
+
+  it('lets you write the branch, which then stops following the name', async () => {
+    const { client, section } = await boot()
+    const dialog = await open(section)
+    nameIt(dialog, 'Probar Docker')
+    fireEvent.change(branchField(dialog), { target: { value: 'feat/docker' } })
+    nameIt(dialog, 'Otro nombre')
+    expect(branchField(dialog).value).toBe('feat/docker')
+    fireEvent.click(dialog.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(client.worktrees.create).toHaveBeenCalledWith({ name: 'Otro nombre', branch: 'feat/docker' }))
+  })
+
+  it('with no task it creates a loose one from the chosen branch, and opens the agent in it', async () => {
     const { client, section } = await boot()
     client.git.allBranches.mockResolvedValue([{ name: 'develop', remote: false }, { name: 'origin/main', remote: true }] as never)
     const dialog = await open(section)
-    fireEvent.change(dialog.getByRole('textbox', { name: 'Name' }), { target: { value: 'Probar Docker' } })
-    await dialog.findByRole('option', { name: 'develop' })
-    fireEvent.change(dialog.getByRole('combobox', { name: 'Start from' }), { target: { value: 'develop' } })
+    nameIt(dialog, 'Probar Docker')
+    await waitFor(() => expect(client.git.allBranches).toHaveBeenCalled())
+    await act(async () => {})
+    await choose('Start from', 'develop')
+    await choose('Agent', 'Claude Code')
     fireEvent.click(dialog.getByRole('button', { name: 'Create' }))
     await waitFor(() => expect(client.worktrees.create).toHaveBeenCalledWith({ name: 'Probar Docker', branch: 'probar-docker', base: 'develop' }))
+    await waitFor(() => expect(client.terminal.open).toHaveBeenCalledWith('claude', 80, 24, undefined, '/repo.worktrees/Probar Docker'))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(client.terminal.open).not.toHaveBeenCalled()
+  })
+
+  it('Shell opens a plain terminal in it', async () => {
+    const { client, section } = await boot()
+    const dialog = await open(section)
+    nameIt(dialog, 'x')
+    await act(async () => {})
+    await choose('Agent', 'Shell')
+    fireEvent.click(dialog.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(client.terminal.open).toHaveBeenCalledWith('', 80, 24, undefined, '/repo.worktrees/x'))
+  })
+
+  it('the agent defaults to the first one installed', async () => {
+    const { section } = await boot()
+    const dialog = await open(section)
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'Agent' }).textContent).toContain('Claude Code'))
   })
 
   it('a loose name whose branch is taken gets a free one, like its folder', async () => {
     const { client, section } = await boot()
     client.git.allBranches.mockResolvedValue([{ name: 'login', remote: false }, { name: 'origin/login-2', remote: true }] as never)
     const dialog = await open(section)
-    fireEvent.change(dialog.getByRole('textbox', { name: 'Name' }), { target: { value: 'Login!' } })
+    nameIt(dialog, 'Login!')
+    await waitFor(() => expect(branchField(dialog).value).toBe('login-3'))
     fireEvent.click(dialog.getByRole('button', { name: 'Create' }))
     await waitFor(() => expect(client.worktrees.create).toHaveBeenCalledWith({ name: 'Login!', branch: 'login-3' }))
   })
@@ -252,25 +308,27 @@ describe('New worktree', () => {
   it('a loose worktree named main does not try to use the primary branch', async () => {
     const { client, section } = await boot()
     const dialog = await open(section)
-    fireEvent.change(dialog.getByRole('textbox', { name: 'Name' }), { target: { value: 'main' } })
+    nameIt(dialog, 'main')
     fireEvent.click(dialog.getByRole('button', { name: 'Create' }))
     await waitFor(() => expect(client.worktrees.create).toHaveBeenCalledWith({ name: 'main', branch: 'main-2' }))
   })
 
-  it('needs a name', async () => {
+  it('needs a name, a branch or a task', async () => {
     const { section } = await boot()
     const dialog = await open(section)
     expect((dialog.getByRole('button', { name: 'Create' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(branchField(dialog), { target: { value: 'feat/x' } })
+    expect((dialog.getByRole('button', { name: 'Create' }) as HTMLButtonElement).disabled).toBe(false)
   })
 
-  it('with a task it behaves like Work on this', async () => {
+  it('with a task it behaves like Work on this, suggesting its branch', async () => {
     const { client, section } = await boot([primary], { tasks: [task('task-7', { seq: 7, title: 'Pagos' })] })
     client.mutated = []
     const dialog = await open(section)
-    fireEvent.change(dialog.getByRole('textbox', { name: 'Name' }), { target: { value: 'pagos' } })
-    fireEvent.change(dialog.getByRole('combobox', { name: 'Task' }), { target: { value: 'task-7' } })
-    await dialog.findByRole('option', { name: 'Claude Code' })
-    fireEvent.change(dialog.getByRole('combobox', { name: 'Open with' }), { target: { value: 'claude' } })
+    nameIt(dialog, 'pagos')
+    await choose('Task', /#7 Pagos/)
+    expect(branchField(dialog).value).toBe('task-7-pagos')
+    await choose('Agent', 'Claude Code')
     fireEvent.click(dialog.getByRole('button', { name: 'Create' }))
     await waitFor(() => expect(client.terminal.open).toHaveBeenCalled())
     expect(client.worktrees.create).toHaveBeenCalledWith({ name: 'pagos', branch: 'task-7-pagos', taskId: 'task-7' })
@@ -282,13 +340,41 @@ describe('New worktree', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
+  it('with a task you can write another branch, and it is saved on the task', async () => {
+    const { client, section } = await boot([primary], { tasks: [task('task-7', { seq: 7, title: 'Pagos' })] })
+    client.mutated = []
+    const dialog = await open(section)
+    await choose('Task', /#7 Pagos/)
+    fireEvent.change(branchField(dialog), { target: { value: 'feat/pagos' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(client.worktrees.create).toHaveBeenCalledWith({ name: 'feat/pagos', branch: 'feat/pagos', taskId: 'task-7' }))
+    await waitFor(() => expect(client.mutated.flat()).toContainEqual(expect.objectContaining({ op: 'task.update', payload: { branch: 'feat/pagos' } })))
+  })
+
+  it('a task that already has a branch keeps it: that branch is what ties the work together', async () => {
+    const { section } = await boot([primary], { tasks: [task('task-7', { seq: 7, title: 'Pagos', branch: 'feat/shared' })] })
+    const dialog = await open(section)
+    await choose('Task', /#7 Pagos/)
+    expect(branchField(dialog).value).toBe('feat/shared')
+    expect(branchField(dialog).readOnly).toBe(true)
+  })
+
+  it('completed tasks are not offered', async () => {
+    const { section } = await boot([primary], { tasks: [task('task-7', { seq: 7, title: 'Pagos', status: 'completed' }), task('task-8', { seq: 8, title: 'Abierta' })] })
+    await open(section)
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Task' }))
+    expect(await screen.findByRole('menuitemradio', { name: /#8 Abierta/ })).toBeTruthy()
+    expect(screen.queryByRole('menuitemradio', { name: /#7 Pagos/ })).toBeNull()
+  })
+
   it('a failure stays in the dialog', async () => {
     const { client, section } = await boot()
     client.worktrees.create.mockRejectedValueOnce(new Error('no permission'))
     const dialog = await open(section)
-    fireEvent.change(dialog.getByRole('textbox', { name: 'Name' }), { target: { value: 'x' } })
+    nameIt(dialog, 'x')
     fireEvent.click(dialog.getByRole('button', { name: 'Create' }))
     expect(await dialog.findByText('no permission')).toBeTruthy()
+    expect(client.terminal.open).not.toHaveBeenCalled()
   })
 })
 
