@@ -6,11 +6,13 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/go-git/go-billy/v5"
 	"github.com/go-git/go-billy/v5/osfs"
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/config"
 	"github.com/go-git/go-git/v5/plumbing/cache"
 	"github.com/go-git/go-git/v5/storage/filesystem"
+	"github.com/go-git/go-git/v5/storage/filesystem/dotgit"
 )
 
 // openRepo opens the clone that contains path. go-git refuses repositories with
@@ -19,7 +21,8 @@ import (
 // tells git to also read config.worktree; go-git never reads it, so such a clone is opened
 // with the extension hidden. Any other extension still refuses to open.
 func openRepo(path string) (*git.Repository, error) {
-	repo, err := git.PlainOpenWithOptions(path, &git.PlainOpenOptions{DetectDotGit: true})
+	// Without EnableDotGitCommonDir a linked worktree opens with no error and no refs.
+	repo, err := git.PlainOpenWithOptions(path, &git.PlainOpenOptions{DetectDotGit: true, EnableDotGitCommonDir: true})
 	if !errors.Is(err, git.ErrUnsupportedExtensionRepositoryFormatVersion) && !errors.Is(err, git.ErrUnknownExtension) {
 		return repo, err
 	}
@@ -27,20 +30,42 @@ func openRepo(path string) (*git.Repository, error) {
 	if !ok {
 		return nil, err
 	}
-	st := &worktreeConfigStorage{filesystem.NewStorage(osfs.New(filepath.Join(root, git.GitDirName)), cache.NewObjectLRUDefault())}
+	dotgitFS, ok := dotGitFilesystem(root)
+	if !ok {
+		return nil, err
+	}
+	st := &worktreeConfigStorage{filesystem.NewStorage(dotgitFS, cache.NewObjectLRUDefault())}
 	return git.Open(st, osfs.New(root))
 }
 
-// findDotGitDir walks up from path to the first folder holding a .git directory. A .git
-// file (a linked worktree) is left to go-git's own error.
+// dotGitFilesystem is root's git folder: .git, or for a linked worktree its private folder
+// on top of the clone's common one.
+func dotGitFilesystem(root string) (billy.Filesystem, bool) {
+	private, linked := linkedGitDir(root)
+	if !linked {
+		return osfs.New(filepath.Join(root, git.GitDirName)), true
+	}
+	body, err := os.ReadFile(filepath.Join(private, "commondir"))
+	if err != nil {
+		return nil, false
+	}
+	common := strings.TrimSpace(string(body))
+	if !filepath.IsAbs(common) {
+		common = filepath.Join(private, common)
+	}
+	return dotgit.NewRepositoryFilesystem(osfs.New(private), osfs.New(common)), true
+}
+
+// findDotGitDir walks up from path to the first folder holding a .git directory, or a .git
+// file (a linked worktree).
 func findDotGitDir(path string) (string, bool) {
 	dir, err := filepath.Abs(path)
 	if err != nil {
 		return "", false
 	}
 	for {
-		if fi, err := os.Stat(filepath.Join(dir, git.GitDirName)); err == nil {
-			return dir, fi.IsDir()
+		if _, err := os.Stat(filepath.Join(dir, git.GitDirName)); err == nil {
+			return dir, true
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {

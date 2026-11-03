@@ -463,3 +463,8 @@ func TestRecentBranchesNewestFirst(t *testing.T) {
 		t.Fatalf("limit 2 = %+v, %v", two, err)
 	}
 }
+
+func runGit(dir string, args ...string) (string, error) {
+	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
+	return strings.TrimSpace(string(out)), err
+}
