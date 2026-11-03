@@ -91,6 +91,7 @@ export function WorktreeList() {
         const own = tabs.filter((t) => t.worktree === w.path)
         const task = w.taskId ? index.tasksById.get(w.taskId) : undefined
         const pr = task?.pr ? index.prsById.get(task.pr.id) : undefined
+        const detail = worktreeDetail(w, task, w.name)
         return (
           <div key={w.path} role="group" aria-label={w.name} className="worktree-group">
             <div className="side-row">
@@ -104,7 +105,7 @@ export function WorktreeList() {
                   {w.main && <span className="mute worktree-tag">primary</span>}
                   {own.some(isAgentTab) && <i className="dot live" role="img" aria-label="Agent working" />}
                 </span>
-                <span className="mute worktree-detail">{worktreeDetail(w, task)}</span>
+                {detail && <span className="mute worktree-detail">{detail}</span>}
               </button>
               <Button
                 type="button"
@@ -131,7 +132,7 @@ export function WorktreeList() {
               </button>
             )}
             {own.map((tab) => (
-              <button key={tab.id} type="button" className={tab.id === activeId ? 'row on' : 'row'} onClick={() => terminal.select(tab.id)}>
+              <button key={tab.id} type="button" className={tab.id === activeId ? 'row worktree-tab on' : 'row worktree-tab'} onClick={() => terminal.select(tab.id)}>
                 {icons.terminal}
                 <span className="side-row-label">{tab.name}</span>
               </button>

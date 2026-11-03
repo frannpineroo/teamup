@@ -49,10 +49,12 @@ export function worktreeDone(task: Task | undefined, prState: PrState | undefine
   return task?.status === 'completed' || prState === 'merged'
 }
 
-/** The second line of a worktree: its task and branch, or the sha on a detached HEAD. */
-export function worktreeDetail(worktree: { branch: string; head: string }, task?: { seq: number; title: string }): string {
+/** The second line of a worktree: its task and branch, or the sha on a detached HEAD. Empty
+ * when `name` already says it, as on the primary. */
+export function worktreeDetail(worktree: { branch: string; head: string }, task?: { seq: number; title: string }, name?: string): string {
   const where = worktree.branch || worktree.head.slice(0, 7)
-  return task ? `#${task.seq} ${task.title} · ${where}` : where
+  if (task) return `#${task.seq} ${task.title} · ${where}`
+  return where === name ? '' : where
 }
 
 /** A branch name for a loose worktree, from the name the user gave it. */

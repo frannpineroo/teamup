@@ -53,6 +53,11 @@ describe('WorktreeList', () => {
     expect(group('Docker').getByText('abcdef1')).toBeTruthy()
   })
 
+  it('the primary does not repeat its branch', async () => {
+    await boot()
+    expect(group('main').getAllByText('main')).toHaveLength(1)
+  })
+
   it('groups the tabs under their worktree, and shows a dot with an agent alive', async () => {
     const { terminal } = await boot()
     await act(() => terminal.openTab('', 80, 24, undefined, 'shell tab', '/w/loose'))

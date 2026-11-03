@@ -140,6 +140,14 @@ describe('worktreeDetail', () => {
   })
 })
 
+describe('worktreeDetail repeats nothing', () => {
+  it('is empty when the name already says it', () => {
+    expect(worktreeDetail({ branch: 'task-1', head: 'abcdef123' }, undefined, 'task-1')).toBe('')
+    expect(worktreeDetail({ branch: 'task-1', head: 'abcdef123' }, undefined, 'Pagos')).toBe('task-1')
+    expect(worktreeDetail({ branch: 'task-1', head: 'abcdef123' }, { seq: 1, title: 'T' }, 'task-1')).toBe('#1 T · task-1')
+  })
+})
+
 describe('branchFromName', () => {
   it('makes a name git accepts', () => {
     expect(branchFromName('Probar Docker')).toBe('probar-docker')
