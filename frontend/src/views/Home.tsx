@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useShortcuts } from '../lib/shortcuts'
 import { useTerminal } from '../store/terminal'
 import { Alerts } from '../shared/components/Alerts'
 import { TitleBar } from '../shared/components/TitleBar'
@@ -11,6 +12,7 @@ import { Desk } from './Desk'
  * last one shows Start again. A fixed Start tab (or Ctrl+`) shows Start without closing
  * them, and picking or opening a terminal shows it again. */
 export function Home() {
+  useShortcuts(() => {})
   const count = useTerminal((s) => s.tabs.length)
   const reveal = useTerminal((s) => s.reveal)
   const [settings, setSettings] = useState(false)

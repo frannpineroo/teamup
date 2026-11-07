@@ -24,6 +24,7 @@ export function TitleBar({ sidebarOpen, onToggleSidebar, panelOpen, onTogglePane
           iconOnly
           icon={icons.sidebarLeft}
           aria-label="Toggle sidebar"
+          title="Toggle sidebar ⌘E"
           aria-pressed={sidebarOpen}
           onClick={onToggleSidebar}
           style={noDrag}
@@ -36,6 +37,7 @@ export function TitleBar({ sidebarOpen, onToggleSidebar, panelOpen, onTogglePane
           iconOnly
           icon={icons.sidebarRight}
           aria-label="Toggle panel"
+          title="Toggle panel ⌘⇧D"
           aria-pressed={panelOpen}
           onClick={onTogglePanel}
           style={noDrag}

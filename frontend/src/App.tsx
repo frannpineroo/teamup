@@ -3,6 +3,7 @@ import { fitPanes, loadPaneWidth, savePaneWidth } from './lib/paneSizes'
 import { ResizeHandle } from './shared/components/ResizeHandle'
 import { loadPanelOpen, savePanelOpen } from './lib/panelPref'
 import { loadSidebarOpen, saveSidebarOpen } from './lib/sidebarPref'
+import { useShortcuts } from './lib/shortcuts'
 import { ConnectionNotice } from './shared/components/ConnectionNotice'
 import { Alerts } from './shared/components/Alerts'
 import { Notifications } from './shared/components/Notifications'
@@ -64,6 +65,10 @@ export default function App() {
     setPanelOpen(!panelRef.current)
     savePanelOpen(!panelRef.current)
   }, [])
+  useShortcuts((shortcut) => {
+    if (shortcut.id === 'toggle-sidebar') toggleSidebar()
+    if (shortcut.id === 'toggle-panel') togglePanel()
+  })
   const reveal = useTerminal((s) => s.reveal)
   const viewRef = useRef(view)
   viewRef.current = view

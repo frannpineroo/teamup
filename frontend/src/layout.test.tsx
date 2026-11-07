@@ -27,6 +27,27 @@ async function renderApp() {
 
 const rail = () => within(screen.getByRole('navigation', { name: 'Views' }))
 
+it('Home consumes app shortcuts without opening project panes or search', async () => {
+  const client = await freshClient()
+  const { Home } = await import('./views/Home')
+  const { TestSession } = await import('./test/testSession')
+  render(<TestSession><Home /></TestSession>)
+  await screen.findByRole('button', { name: 'New shell' })
+  for (const init of [
+    { code: 'KeyE' },
+    { code: 'KeyD', shiftKey: true },
+    { code: 'KeyP' },
+    { code: 'KeyW' },
+  ]) {
+    const event = new KeyboardEvent('keydown', { metaKey: true, cancelable: true, ...init })
+    act(() => { window.dispatchEvent(event) })
+    expect(event.defaultPrevented).toBe(true)
+  }
+  expect(document.querySelector('aside.sidebar, aside.right-panel, [role=dialog]')).toBeNull()
+  expect(client.terminal.open).not.toHaveBeenCalled()
+  expect(client.terminal.close).not.toHaveBeenCalled()
+})
+
 describe('shell (R1)', () => {
   beforeEach(() => localStorage.clear())
   afterEach(() => {
@@ -106,6 +127,31 @@ describe('shell (R1)', () => {
     expect(document.querySelector('.sidebar')).toBeNull()
     fireEvent.click(rail().getByRole('button', { name: 'Desk' }))
     expect(document.querySelector('.sidebar')).not.toBeNull()
+  })
+
+  it('⌘E toggles the sidebar, also from a text field', async () => {
+    await renderApp()
+    fireEvent.click(rail().getByRole('button', { name: 'Tasks' }))
+    const search = screen.getByRole('textbox', { name: 'Search' })
+    search.focus()
+    expect(document.querySelector('aside.sidebar')).not.toBeNull()
+    fireEvent.keyDown(search, { metaKey: true, code: 'KeyE' })
+    expect(document.querySelector('aside.sidebar')).toBeNull()
+    fireEvent.keyDown(search, { metaKey: true, code: 'KeyE' })
+    expect(document.querySelector('aside.sidebar')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Toggle sidebar' }).title).toBe('Toggle sidebar ⌘E')
+  })
+
+  it('⌘⇧D toggles the right panel, including with a dialog open', async () => {
+    await renderApp()
+    expect(document.querySelector('aside.right-panel')).toBeNull()
+    fireEvent.keyDown(window, { metaKey: true, shiftKey: true, code: 'KeyD' })
+    expect(document.querySelector('aside.right-panel')).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /^Search/ }))
+    expect(await screen.findByRole('dialog')).toBeTruthy()
+    fireEvent.keyDown(screen.getByRole('dialog'), { metaKey: true, shiftKey: true, code: 'KeyD' })
+    expect(document.querySelector('aside.right-panel')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Toggle panel' }).title).toBe('Toggle panel ⌘⇧D')
   })
 
   it('still renders with defaults when storage throws', async () => {
