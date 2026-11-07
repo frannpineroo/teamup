@@ -4,7 +4,7 @@ import { DeskEmpty } from '../shared/components/DeskEmpty'
 import { Start } from '../shared/components/Start'
 import { TerminalTabs, type StartTab } from '../shared/components/TerminalTabs'
 import { TerminalView } from '../shared/components/TerminalView'
-import { terminal, useTerminal } from '../store/terminal'
+import { groupLayouts, terminal, useTerminal } from '../store/terminal'
 import { Button } from '../shared/components/Button'
 
 /** Desk: where the user works. Full-size terminals, or Start when none is open. Stays
@@ -12,6 +12,8 @@ import { Button } from '../shared/components/Button'
  * adds Home's fixed Start tab; while it is on, Start shows under the tabs. */
 export function Desk({ visible, start, empty = 'start' }: { visible: boolean; start?: StartTab; empty?: 'start' | 'project' }) {
   const tabs = useTerminal((s) => s.tabs)
+  const group = useTerminal((s) => s.selected)
+  const hasTabs = useTerminal((s) => groupLayouts(s, s.selected).length > 0)
   const activeId = useTerminal((s) => s.activeId)
   const error = useTerminal((s) => s.error)
   const close = useCloseTerminal()
@@ -39,19 +41,13 @@ export function Desk({ visible, start, empty = 'start' }: { visible: boolean; st
           />
         </div>
       )}
-      {tabs.length === 0 ? (
-        empty === 'project' ? <DeskEmpty /> : <Start />
-      ) : (
-        <>
-          <TerminalTabs onClose={close.requestSession} start={start} />
-          {start?.on && <Start />}
-          <div className="terminal-body" hidden={start?.on}>
-            {tabs.map((tab) => (
-              <TerminalView key={tab.id} tab={tab} visible={visible && !start?.on && tab.id === activeId} />
-            ))}
-          </div>
-        </>
-      )}
+      {hasTabs && <TerminalTabs group={group} onClose={close.requestSession} start={start} />}
+      {hasTabs ? (start?.on && <Start />) : (empty === 'project' ? <DeskEmpty /> : <Start />)}
+      <div className="terminal-body" hidden={!hasTabs || start?.on}>
+        {tabs.map((tab) => (
+          <TerminalView key={tab.id} tab={tab} visible={visible && !start?.on && tab.id === activeId} />
+        ))}
+      </div>
       {close.dialog}
     </section>
   )

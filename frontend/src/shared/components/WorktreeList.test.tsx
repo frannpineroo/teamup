@@ -58,17 +58,17 @@ describe('WorktreeList', () => {
     expect(group('main').getAllByText('main')).toHaveLength(1)
   })
 
-  it('groups the tabs under their worktree, and shows a dot with an agent alive', async () => {
+  it('no terminals are listed under a worktree, and an agent alive keeps its dot', async () => {
     const { terminal } = await boot()
     await act(() => terminal.openTab('', 80, 24, undefined, 'shell tab', '/w/loose'))
-    expect(group('Docker').getByRole('button', { name: 'shell tab' })).toBeTruthy()
+    expect(group('Docker').queryByRole('button', { name: 'shell tab' })).toBeNull()
     expect(group('Docker').queryByLabelText('Agent working')).toBeNull()
     await act(() => terminal.openTab('claude', 80, 24, undefined, 'agent tab', '/w/login'))
-    expect(group('Login').getByRole('button', { name: 'agent tab' })).toBeTruthy()
+    expect(group('Login').queryByRole('button', { name: 'agent tab' })).toBeNull()
     expect(group('Login').getByLabelText('Agent working')).toBeTruthy()
   })
 
-  it('clicking a worktree opens its first terminal', async () => {
+  it('clicking a worktree selects its remembered terminal', async () => {
     const { terminal } = await boot()
     await act(async () => {
       await terminal.openTab('', 80, 24, undefined, 'first', '/w/login')
@@ -78,10 +78,35 @@ describe('WorktreeList', () => {
     expect(terminal.getState().activeId).toBe('term-1')
   })
 
-  it('clicking a worktree with no terminal opens a shell in it', async () => {
-    const { client } = await boot()
+  it('click selects the worktree and opens nothing', async () => {
+    const { client, terminal } = await boot()
+    const reveal = terminal.getState().reveal
     fireEvent.click(group('Login').getByRole('button', { name: /^Login/ }))
-    await waitFor(() => expect(client.terminal.open).toHaveBeenCalledWith('', 80, 24, undefined, '/w/login'))
+    expect(terminal.getState().selected).toBe('/w/login')
+    expect(terminal.getState().reveal).toBe(reveal + 1)
+    expect(client.terminal.open).not.toHaveBeenCalled()
+    expect(group('Login').getByRole('button', { name: /^Login/ }).closest('.side-row')?.classList.contains('on')).toBe(true)
+  })
+
+  it('the row shows waiting when any of its terminals waits', async () => {
+    const { terminal } = await boot()
+    await act(() => terminal.openTab('claude', 80, 24, undefined, 'waiting agent', '/w/login'))
+    act(() => { terminal.selectWorktree('/repo'); terminal.markWaiting('term-1') })
+    expect(screen.getByRole('group', { name: 'Login' }).querySelector('.tab-waiting')).toBeTruthy()
+    expect(screen.getByRole('group', { name: 'main' }).querySelector('.tab-waiting')).toBeNull()
+  })
+
+  it('Other terminals appears only with orphan tabs and selects them', async () => {
+    const { terminal } = await boot()
+    expect(screen.queryByRole('button', { name: 'Other terminals' })).toBeNull()
+    await act(() => terminal.openTab('', 80, 24, undefined, 'orphan', '/gone'))
+    act(() => terminal.selectWorktree('/repo'))
+    fireEvent.click(screen.getByRole('button', { name: 'Other terminals' }))
+    expect(terminal.getState().selected).toBe('other')
+    expect(terminal.getState().activeId).toBe('term-1')
+    expect(screen.queryByRole('button', { name: 'orphan' })).toBeNull()
+    act(() => terminal.exited('term-1'))
+    expect(screen.queryByRole('button', { name: 'Other terminals' })).toBeNull()
   })
 
   it('the + of a worktree opens a shell in it', async () => {
@@ -384,7 +409,7 @@ describe('New worktree', () => {
 })
 
 describe('without a clone', () => {
-  it('tabs stay in a plain Terminals section', async () => {
+  it('tabs are not repeated in the sidebar', async () => {
     const client = await freshClient()
     await bootWorkspace({}, async () => {
       const { Sidebar } = await import('./Sidebar')
@@ -392,7 +417,7 @@ describe('without a clone', () => {
     }, { client })
     const { terminal } = await import('../../store/terminal')
     await act(() => terminal.openTab(''))
-    expect(screen.getByRole('region', { name: 'Terminals' })).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Terminals' })).toBeNull()
     expect(screen.queryByRole('region', { name: 'Worktrees' })).toBeNull()
   })
 })

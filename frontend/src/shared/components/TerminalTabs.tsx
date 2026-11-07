@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { terminal, useTerminal, type TerminalTab } from '../../store/terminal'
+import { groupLayouts, terminal, useTerminal, type TerminalTab } from '../../store/terminal'
 import { CliTag } from './CliTag'
 import { NewTerminalButton } from './NewTerminalButton'
 import { TerminalName } from './TerminalName'
@@ -7,10 +7,10 @@ import { TerminalName } from './TerminalName'
 export type StartTab = { on: boolean; onSelect(): void }
 
 /** The tab bar above the terminal (Desk and Home). Home passes `start` for a fixed Start tab. */
-export function TerminalTabs({ onClose, start }: { onClose(tab: TerminalTab): void; start?: StartTab }) {
-  const tabs = useTerminal((s) => s.tabs)
-  const activeId = useTerminal((s) => s.activeId)
-  const waiting = useTerminal((s) => s.waiting)
+export function TerminalTabs({ group, onClose, start }: { group: string; onClose(tab: TerminalTab): void; start?: StartTab }) {
+  const state = useTerminal((s) => s)
+  const tabs = groupLayouts(state, group).map((layout) => state.tabs.find((tab) => tab.id === layout.focus)!)
+  const { activeId, waiting } = state
   const [editing, setEditing] = useState<string | null>(null)
   return (
     <div className="tabs-bar">

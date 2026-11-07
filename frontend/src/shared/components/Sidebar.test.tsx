@@ -57,10 +57,10 @@ describe('Sidebar (R1)', () => {
 describe('Sidebar by view', () => {
   beforeEach(() => localStorage.clear())
 
-  it('Desk has a Terminals section and nothing of the other views', async () => {
+  it('Desk without a clone lists no terminals and nothing of the other views', async () => {
     const { terminal } = await bootSidebar()
     await act(() => terminal.openTab(''))
-    expect(screen.getByRole('region', { name: 'Terminals' })).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Terminals' })).toBeNull()
     expect(screen.queryByRole('navigation', { name: 'Conversations' })).toBeNull()
   })
 

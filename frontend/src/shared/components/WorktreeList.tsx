@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Worktree } from '../../client/types'
 import { isAgentTab, worktreeDetail, worktreeDone } from '../../lib/worktrees'
-import { terminal, useTerminal } from '../../store/terminal'
+import { groupLayouts, groupWaiting, OTHER_TERMINALS, terminal, useTerminal } from '../../store/terminal'
 import { useWorktrees } from '../../store/worktrees'
 import { useDomain } from '../../store/workspace'
 import { Button } from './Button'
@@ -66,18 +66,22 @@ function WorktreeMenu({ worktree, onRename, onLink, onRemove }: { worktree: Work
   )
 }
 
-/** The Desk sidebar's worktrees, each with its terminals. The primary goes first. */
+/** The Desk sidebar selects a worktree; its terminals live in the tab bar. */
 export function WorktreeList() {
   const { index } = useDomain()
   const list = useWorktrees()
-  const tabs = useTerminal((s) => s.tabs)
-  const activeId = useTerminal((s) => s.activeId)
+  const state = useTerminal((s) => s)
+  const tabs = state.tabs
   const [dialog, setDialog] = useState<Dialogs>(null)
   const remove = useRemoveWorktree()
   const close = () => setDialog(null)
 
   const openShell = (w: Worktree) => void terminal.openTab('', 80, 24, undefined, undefined, w.path)
-  const elsewhere = tabs.filter((t) => !list.some((w) => w.path === t.worktree))
+  const elsewhere = groupLayouts(state, OTHER_TERMINALS)
+  const select = (group: string) => {
+    terminal.selectWorktree(group)
+    terminal.revealDesk()
+  }
 
   return (
     <SideSection
@@ -94,15 +98,16 @@ export function WorktreeList() {
         const detail = worktreeDetail(w, task, w.name)
         return (
           <div key={w.path} role="group" aria-label={w.name} className="worktree-group">
-            <div className="side-row">
+            <div className={state.selected === w.path ? 'side-row on' : 'side-row'}>
               <button
                 type="button"
                 className="side-row-main worktree-main"
-                onClick={() => (own[0] ? terminal.select(own[0].id) : openShell(w))}
+                onClick={() => select(w.path)}
               >
                 <span className="worktree-name">
                   <b>{w.name}</b>
                   {w.main && <span className="mute worktree-tag">primary</span>}
+                  {groupWaiting(w.path)(state) && <i className="tab-waiting" aria-hidden />}
                   {own.some(isAgentTab) && <i className="dot live" role="img" aria-label="Agent working" />}
                 </span>
                 {detail && <span className="mute worktree-detail">{detail}</span>}
@@ -131,21 +136,16 @@ export function WorktreeList() {
                 Task done · Remove worktree?
               </button>
             )}
-            {own.map((tab) => (
-              <button key={tab.id} type="button" className={tab.id === activeId ? 'row worktree-tab on' : 'row worktree-tab'} onClick={() => terminal.select(tab.id)}>
-                {icons.terminal}
-                <span className="side-row-label">{tab.name}</span>
-              </button>
-            ))}
           </div>
         )
       })}
-      {elsewhere.map((tab) => (
-        <button key={tab.id} type="button" className="row" onClick={() => terminal.select(tab.id)}>
+      {elsewhere.length > 0 && (
+        <button type="button" className={state.selected === OTHER_TERMINALS ? 'row on' : 'row'} onClick={() => select(OTHER_TERMINALS)}>
           {icons.terminal}
-          <span className="side-row-label">{tab.name}</span>
+          <span className="side-row-label">Other terminals</span>
+          {groupWaiting(OTHER_TERMINALS)(state) && <i className="tab-waiting" aria-hidden />}
         </button>
-      ))}
+      )}
       {dialog?.kind === 'new' && <NewWorktreeDialog onClose={close} />}
       {dialog?.kind === 'rename' && <RenameWorktreeDialog worktree={dialog.worktree} onClose={close} />}
       {dialog?.kind === 'link' && <LinkWorktreeDialog worktree={dialog.worktree} onClose={close} />}

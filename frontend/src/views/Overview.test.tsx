@@ -75,16 +75,19 @@ describe('Team worktrees', () => {
     expect(within(section().getByRole('listitem')).queryByRole('button')).toBeNull()
   })
 
-  it('my row opens the terminal of that worktree', async () => {
+  it('my row without tabs selects the worktree, reveals Desk and opens no shell', async () => {
     const { client } = await boot((c) => {
       c.worktrees.stored = [{ path: '/w/m', name: 'mine', branch: 'b', head: 's', main: false, taskId: 'task-42' }]
     })
     await vi.waitFor(() => expect(client.worktrees.list).toHaveBeenCalled())
     act(() => client.handlers?.onPresence([presence('user-1', [{ name: 'mine', branch: 'b', taskId: 'task-42', working: false }])]))
     const { terminal } = await import('../store/terminal')
+    const reveal = terminal.getState().reveal
     fireEvent.click(await section().findByRole('button', { name: /Login/ }))
-    await vi.waitFor(() => expect(client.terminal.open).toHaveBeenCalledWith('', 80, 24, undefined, '/w/m'))
-    expect(terminal.getState().tabs).toHaveLength(1)
+    expect(terminal.getState().selected).toBe('/w/m')
+    expect(terminal.getState().reveal).toBe(reveal + 1)
+    expect(client.terminal.open).not.toHaveBeenCalled()
+    expect(terminal.getState().tabs).toHaveLength(0)
   })
 
   it('New worktree opens the dialog', async () => {

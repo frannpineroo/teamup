@@ -1,5 +1,6 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { bootWorkspace, freshClient } from '../test/boot'
 import { session } from '../test/builders'
 import { installFakeClient, type FakeClient } from '../test/fakeClient'
 import type { SessionApi } from '../store/session'
@@ -44,6 +45,70 @@ async function renderDesk(visible = true) {
 }
 
 describe('Desk', () => {
+  it('a worktree with no tabs shows the empty Desk and opens there', async () => {
+    const client = await freshClient()
+    client.worktrees.stored = [
+      { path: '/repo', name: 'main', branch: 'main', head: 's', main: true },
+      { path: '/empty', name: 'empty', branch: 'empty', head: 's', main: false },
+    ]
+    await bootWorkspace({}, async () => {
+      const { Desk } = await import('./Desk')
+      return <Desk visible empty="project" />
+    }, { client })
+    const { terminal } = await import('../store/terminal')
+    await waitFor(() => expect(terminal.getState().known).toContain('/empty'))
+    await act(() => terminal.openTab('', 80, 24, undefined, 'main terminal', '/repo'))
+    act(() => terminal.selectWorktree('/empty'))
+    expect(screen.queryByRole('tab', { name: /main terminal/ })).toBeNull()
+    fireEvent.click(await screen.findByRole('button', { name: 'Shell' }))
+    await waitFor(() => expect(client.terminal.open).toHaveBeenLastCalledWith('', 80, 24, undefined, '/empty'))
+    expect(terminal.getState().selected).toBe('/empty')
+  })
+
+  it("shows only the selected worktree's tabs", async () => {
+    const { terminal } = await renderDesk()
+    act(() => terminal.setWorktrees([{ path: '/a', main: true }, { path: '/b', main: false }]))
+    await act(async () => {
+      await terminal.openTab('', 80, 24, undefined, 'A terminal', '/a')
+      await terminal.openTab('', 80, 24, undefined, 'B terminal', '/b')
+    })
+    expect(screen.queryByRole('tab', { name: /A terminal/ })).toBeNull()
+    expect(screen.getByRole('tab', { name: /B terminal/ })).toBeTruthy()
+    act(() => terminal.selectWorktree('/a'))
+    expect(screen.getByRole('tab', { name: /A terminal/ })).toBeTruthy()
+    expect(screen.queryByRole('tab', { name: /B terminal/ })).toBeNull()
+  })
+
+  it('keeps every terminal mounted across worktrees', async () => {
+    const { terminal } = await renderDesk()
+    act(() => terminal.setWorktrees([{ path: '/a', main: true }, { path: '/b', main: false }]))
+    await act(() => terminal.openTab('', 80, 24, undefined, 'A terminal', '/a'))
+    const node = screen.getByTestId('terminal-term-1')
+    await act(() => terminal.openTab('', 80, 24, undefined, 'B terminal', '/b'))
+    expect(screen.getByTestId('terminal-term-1')).toBe(node)
+    expect(node.hidden).toBe(true)
+    act(() => terminal.selectWorktree('/a'))
+    expect(screen.getByTestId('terminal-term-1')).toBe(node)
+    expect(node.hidden).toBe(false)
+    expect(screen.getByTestId('terminal-term-2').hidden).toBe(true)
+  })
+
+  it("selecting a worktree with no tabs keeps A's terminals mounted", async () => {
+    const { terminal } = await renderDesk()
+    act(() => terminal.setWorktrees([{ path: '/a', main: true }, { path: '/b', main: false }]))
+    await act(() => terminal.openTab('', 80, 24, undefined, 'A terminal', '/a'))
+    const node = screen.getByTestId('terminal-term-1')
+    const body = node.parentElement
+    act(() => terminal.selectWorktree('/b'))
+    expect(screen.getByTestId('terminal-term-1')).toBe(node)
+    expect(node.parentElement).toBe(body)
+    expect(body?.hidden).toBe(true)
+    expect(screen.queryByRole('tab', { name: /A terminal/ })).toBeNull()
+    expect(await screen.findByRole('button', { name: 'New shell' })).toBeTruthy()
+    act(() => terminal.selectWorktree('/a'))
+    expect(screen.getByTestId('terminal-term-1')).toBe(node)
+  })
+
   it('marks a waiting tab, and only that one, in its name', async () => {
     const { terminal } = await renderDesk()
     await act(async () => {

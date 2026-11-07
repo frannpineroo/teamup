@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ConnectionStatus } from './client/types'
-import { freshClient } from './test/boot'
+import { bootWorkspace, freshClient } from './test/boot'
 
 vi.mock('./client', async () => (await import('./test/fakeClient')).clientMockFactory())
 // xterm needs a real canvas; the shell only cares which terminal is shown.
@@ -24,6 +24,25 @@ async function renderApp() {
   await waitFor(() => expect(screen.getByRole('navigation', { name: 'Views' })).toBeTruthy())
   return client
 }
+
+it('clicking a worktree while a file is open shows its Desk', async () => {
+  const client = await freshClient()
+  client.worktrees.stored = [
+    { path: '/repo', name: 'main', branch: 'main', head: 's', main: true },
+    { path: '/empty', name: 'empty', branch: 'empty', head: 's', main: false },
+  ]
+  const ctx = await bootWorkspace({}, async () => {
+    const { default: App } = await import('./App')
+    return <App />
+  }, { client })
+  await screen.findByRole('group', { name: 'empty' })
+  act(() => ctx.store.openFile('src/example.ts'))
+  expect(ctx.store.filePath).toBe('src/example.ts')
+  fireEvent.click(within(screen.getByRole('group', { name: 'empty' })).getByRole('button', { name: /^empty/ }))
+  await waitFor(() => expect(ctx.store.filePath).toBeNull())
+  expect(screen.getByRole('region', { name: 'Desk' }).hidden).toBe(false)
+  expect(client.terminal.open).not.toHaveBeenCalled()
+})
 
 const rail = () => within(screen.getByRole('navigation', { name: 'Views' }))
 

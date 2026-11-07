@@ -36,7 +36,10 @@ export function TeamWorktrees() {
     if (!worktree) return
     const tab = terminal.getState().tabs.find((t) => t.worktree === worktree.path)
     if (tab) terminal.select(tab.id)
-    else void terminal.openTab('', 80, 24, undefined, undefined, worktree.path)
+    else {
+      terminal.selectWorktree(worktree.path)
+      terminal.revealDesk()
+    }
   }
 
   return (

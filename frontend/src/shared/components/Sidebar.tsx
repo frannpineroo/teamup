@@ -2,7 +2,6 @@ import { useWorktrees } from '../../store/worktrees'
 import { WorktreeList } from './WorktreeList'
 import { isWorking } from '../../lib/worktrees'
 import { useDomain } from '../../store/workspace'
-import { useTerminal, terminal } from '../../store/terminal'
 import { SideSection } from './SideSection'
 import { displayName } from '../../lib/names'
 import { ProjectSwitcher } from './ProjectSwitcher'
@@ -19,7 +18,6 @@ import { Button } from './Button'
  * has no sidebar; App does not mount it there. */
 export function Sidebar() {
   const { view, dispatch, workspace, openMember } = useDomain()
-  const tabs = useTerminal((state) => state.tabs)
   const hasClone = useWorktrees().length > 0
   const working = workspace.members.filter(isWorking)
   return (
@@ -40,14 +38,6 @@ export function Sidebar() {
       {view === 'terminal' && (
         <>
           {hasClone && <WorktreeList />}
-          {!hasClone && tabs.length > 0 && <SideSection id="desk-terminals" title="Terminals">
-            {tabs.map((tab) => (
-              <button key={tab.id} className="row" onClick={() => terminal.select(tab.id)}>
-                {icons.terminal}
-                <span className="side-row-label">{tab.name}</span>
-              </button>
-            ))}
-          </SideSection>}
           {working.length > 0 && <SideSection id="desk-working" title="Working now">
             {working.map((member) => (
               <button key={member.id} className="row" onClick={() => openMember(member.id)}>
