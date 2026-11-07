@@ -41,6 +41,9 @@ type Bridge struct {
 	// PickFolder opens the system folder dialog; main wires it to Wails. It is a field,
 	// not a method, so it is not bound on window.teamup.
 	PickFolder func() (string, error)
+	// AppInstalled and OpenWith use Launch Services; tests replace them without opening apps.
+	AppInstalled func(app string) bool
+	OpenWith     func(app string, paths ...string) error
 	// HomeDir is shown as ~ in Recent; empty means os.UserHomeDir.
 	HomeDir string
 
@@ -74,7 +77,8 @@ type Bridge struct {
 
 func New(a *auth.Client, st localstore.Store, serverURL string, emit syncsvc.Emitter) *Bridge {
 	return &Bridge{auth: a, store: st, serverURL: serverURL, emit: emit, workspaces: map[string]*syncsvc.Workspace{},
-		Terminals: termsvc.New(emit, termsvc.Options{Agents: AgentNames()}), CLIs: &agentcli.Detector{}}
+		Terminals: termsvc.New(emit, termsvc.Options{Agents: AgentNames()}), CLIs: &agentcli.Detector{},
+		AppInstalled: appInstalled, OpenWith: openWith}
 }
 
 // AgentNames maps each agent CLI's binary to its display name. A function, not a method, so

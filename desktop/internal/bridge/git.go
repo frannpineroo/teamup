@@ -253,6 +253,18 @@ func marshal[T any](v T, err error) (json.RawMessage, error) {
 	return json.Marshal(v)
 }
 
+type FileListDTO struct {
+	Files     []string `json:"files"`
+	Truncated bool     `json:"truncated"`
+}
+
+func (b *Bridge) GitListFiles() (FileListDTO, error) {
+	return read(b, func(ctx context.Context, s *gitsvc.Service) (FileListDTO, error) {
+		files, truncated, err := s.ListFiles(ctx)
+		return FileListDTO{Files: files, Truncated: truncated}, err
+	})
+}
+
 func (b *Bridge) GitTree(ref string) (json.RawMessage, error) {
 	return read(b, func(ctx context.Context, s *gitsvc.Service) (json.RawMessage, error) {
 		return marshal(s.Tree(ctx, ref))

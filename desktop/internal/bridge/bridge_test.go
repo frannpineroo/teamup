@@ -102,9 +102,9 @@ func assertCode(t *testing.T, err error, code string) {
 func TestMethodSetMatchesBridgeApi(t *testing.T) {
 	want := []string{"AcceptInvitation", "AcceptInvitationByID", "AgentCLIs", "AuthMethods", "CancelSignIn", "CheckAssignments",
 		"CloneTo", "CloneWorkspace", "CloseWorkspace", "CreateAgent",
-		"CreateInvitation", "CreateWorkspace", "DeclineInvitation", "DeleteWorkspace", "EmailSend", "EmailVerify",
+		"CreateInvitation", "CreateWorkspace", "DeclineInvitation", "DeleteWorkspace", "EditorList", "EditorOpen", "EmailSend", "EmailVerify",
 		"GitAllBranches", "GitBranches", "GitCheckout", "GitCommit", "GitCompare", "GitCreateBranch", "GitDefaultBase", "GitDiff", "GitFetch",
-		"GitFile", "GitHead", "GitIsMerged", "GitPull", "GitPush", "GitRecentBranches", "GitSchema", "GitStatus", "GitSync", "GitTree",
+		"GitFile", "GitHead", "GitIsMerged", "GitListFiles", "GitPull", "GitPush", "GitRecentBranches", "GitSchema", "GitStatus", "GitSync", "GitTree",
 		"InspectFolder", "LinkWorkspace", "ListAgents", "ListInvitations", "ListMembers", "ListMyInvitations", "ListWorkspaceMembers",
 		"Mutate", "Notify", "OpenWorkspace", "PickWorkspaceFolder", "PublishPresence", "RecentWorkspaces", "RemoveMember", "Resume", "RevokeInvitation",
 		"SeeAssignment", "Session", "SignIn", "SignOut", "SignedOutReason", "Snapshot",

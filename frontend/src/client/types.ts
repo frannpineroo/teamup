@@ -163,6 +163,7 @@ export type DbSchemaRead = { stamp: string; unchanged: boolean; current?: DbSche
  * and writes with the system git; the browser client rejects every call.
  */
 export type GitPort = {
+  listFiles(): Promise<{ files: string[]; truncated: boolean }>
   tree(ref?: string): Promise<GitFileNode>
   file(path: string, ref?: string): Promise<GitFile>
   /** Omitting both refs diffs the working tree against HEAD, which is what review shows. */
@@ -357,6 +358,13 @@ export type ProjectPort = {
   close(): Promise<void>
 }
 
+export type Editor = { id: 'vscode' | 'cursor'; name: string; installed: boolean }
+
+export type EditorPort = {
+  list(): Promise<Editor[]>
+  open(editor: string, path: string): Promise<void>
+}
+
 export type WorkspaceClient = {
   readonly kind: 'http' | 'bridge'
   session(): Promise<Session | null>
@@ -406,6 +414,7 @@ export type WorkspaceClient = {
   /** The caller's own id is leaving the project. */
   removeMember(workspaceId: string, userId: string): Promise<void>
   projects: ProjectPort
+  editors: EditorPort
 }
 
 export class ApiError extends Error {

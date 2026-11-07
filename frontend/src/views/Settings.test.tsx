@@ -207,7 +207,7 @@ describe('Settings (R1)', () => {
   it('opens in Account with the app and project sections', async () => {
     await bootSettings('owner', null)
     const nav = await screen.findByRole('navigation', { name: 'Settings sections' })
-    expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Account', 'Appearance', 'General', 'Labels', 'Members', 'Invitations', 'Danger zone'])
+    expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Account', 'Appearance', 'Editor', 'General', 'Labels', 'Members', 'Invitations', 'Danger zone'])
     expect(within(nav).getByRole('button', { name: 'Account' }).getAttribute('aria-current')).toBe('page')
     expect(screen.getByRole('heading', { name: 'Account' })).toBeTruthy()
   })
@@ -256,5 +256,55 @@ describe('Appearance', () => {
     expect(localStorage.getItem('teamup.theme')).toBe('light')
     localStorage.removeItem('teamup.theme')
     delete document.documentElement.dataset.theme
+  })
+})
+
+
+describe('Editor', () => {
+  it('the Editor section saves the choice and disables a missing editor', async () => {
+    localStorage.removeItem('teamup.editor')
+    try {
+      const { client } = await bootSettings('owner', null)
+      client.editors = { list: vi.fn(async () => [
+        { id: 'vscode' as const, name: 'Visual Studio Code', installed: true },
+        { id: 'cursor' as const, name: 'Cursor', installed: true },
+      ]), open: vi.fn(async () => {}) }
+      const nav = screen.getByRole('navigation', { name: 'Settings sections' })
+      fireEvent.click(within(nav).getByRole('button', { name: 'Editor' }))
+      expect((await screen.findByRole('radio', { name: 'Visual Studio Code' }) as HTMLInputElement).checked).toBe(true)
+      fireEvent.click(screen.getByRole('radio', { name: 'Cursor' }))
+      expect(localStorage.getItem('teamup.editor')).toBe('cursor')
+      fireEvent.click(within(nav).getByRole('button', { name: 'Account' }))
+      client.editors.list.mockResolvedValueOnce([
+        { id: 'vscode', name: 'Visual Studio Code', installed: false },
+        { id: 'cursor', name: 'Cursor', installed: true },
+      ])
+      fireEvent.click(within(nav).getByRole('button', { name: 'Editor' }))
+      const missing = await screen.findByRole('radio', { name: 'Visual Studio Code Not installed' }) as HTMLInputElement
+      expect(missing.disabled).toBe(true)
+      expect((screen.getByRole('radio', { name: 'Cursor' }) as HTMLInputElement).checked).toBe(true)
+    } finally {
+      localStorage.removeItem('teamup.editor')
+    }
+  })
+
+  it('saves another installed editor and restores it when the section reopens', async () => {
+    localStorage.removeItem('teamup.editor')
+    try {
+      const { client } = await bootSettings('owner', null)
+      client.editors = { list: vi.fn(async () => [
+        { id: 'vscode' as const, name: 'Visual Studio Code', installed: true },
+        { id: 'cursor' as const, name: 'Cursor', installed: true },
+      ]), open: vi.fn(async () => {}) }
+      const nav = screen.getByRole('navigation', { name: 'Settings sections' })
+      fireEvent.click(within(nav).getByRole('button', { name: 'Editor' }))
+      fireEvent.click(await screen.findByRole('radio', { name: 'Cursor' }))
+      expect(localStorage.getItem('teamup.editor')).toBe('cursor')
+      fireEvent.click(within(nav).getByRole('button', { name: 'Account' }))
+      fireEvent.click(within(nav).getByRole('button', { name: 'Editor' }))
+      expect((await screen.findByRole('radio', { name: 'Cursor' }) as HTMLInputElement).checked).toBe(true)
+    } finally {
+      localStorage.removeItem('teamup.editor')
+    }
   })
 })
