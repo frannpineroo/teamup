@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { client } from '../../client'
 import { paneIds } from '../../lib/panes'
-import { terminal, type TerminalTab } from '../../store/terminal'
+import { groupLayouts, terminal, type TerminalTab } from '../../store/terminal'
 import { Dialog } from './Dialog'
 import { Button } from './Button'
 
@@ -15,10 +15,10 @@ export function useCloseTerminal() {
     if (request.layoutId) await terminal.closeLayout(request.layoutId)
     else await Promise.all(request.ids.map((id) => terminal.closeSession(id)))
   }
-  const request = (pending: CloseRequest) => {
+  const request = (pending: CloseRequest, confirmOnFailure = false) => {
     void (async () => {
-      const live = await client.terminal.list().catch(() => [])
-      const running = terminal.getState().tabs.filter((tab) => pending.ids.includes(tab.id) && live.some((t) => t.id === tab.id && t.active))
+      const live = await client.terminal.list().catch(() => confirmOnFailure ? null : [])
+      const running = terminal.getState().tabs.filter((tab) => pending.ids.includes(tab.id) && (live === null || live.some((t) => t.id === tab.id && t.active)))
       if (running.length) setConfirm({ ...pending, running })
       else await close(pending)
     })()
@@ -28,6 +28,7 @@ export function useCloseTerminal() {
     const layout = terminal.getState().layouts.find((l) => l.id === layoutId)
     if (layout) request({ ids: paneIds(layout.root), layoutId })
   }
+  const requestGroup = (group: string) => request({ ids: groupLayouts(terminal.getState(), group).flatMap((l) => paneIds(l.root)) }, true)
   const dialog = confirm ? (
     <Dialog label="Close terminal" onClose={() => setConfirm(null)}>
       <div className="modal-body">
@@ -45,5 +46,5 @@ export function useCloseTerminal() {
       </div>
     </Dialog>
   ) : null
-  return { requestSession, requestLayout, dialog }
+  return { requestSession, requestLayout, requestGroup, dialog }
 }

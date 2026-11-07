@@ -25,6 +25,7 @@ export type TerminalState = {
   activeBy: Record<string, string>
   activeId: string | null
   /** Bumped whenever a terminal should come into view; the shell then shows Desk. */
+  newTab: number
   reveal: number
   error: { message: string; cli: string; task?: TaskInput; name?: string; worktree?: string } | null
   /** Tabs whose agent is waiting and that the user has not looked at since. */
@@ -33,7 +34,7 @@ export type TerminalState = {
   deskVisible: boolean
 }
 
-const initial = (): TerminalState => ({ tabs: [], layouts: [], known: [], selected: '', activeBy: {}, activeId: null, reveal: 0, error: null, waiting: [], deskVisible: false })
+const initial = (): TerminalState => ({ tabs: [], layouts: [], known: [], selected: '', activeBy: {}, activeId: null, reveal: 0, newTab: 0, error: null, waiting: [], deskVisible: false })
 
 let state: TerminalState = initial()
 const listeners = new Set<() => void>()
@@ -237,6 +238,28 @@ export const terminal = {
     if (group !== '' && !state.known.includes(group) && !(group === OTHER_TERMINALS && groupLayouts(state, group).length)) return
     if (group === '' && state.known.length) return
     set({ selected: group })
+  },
+
+  goToTab(n: number) {
+    const layout = groupLayouts(state, state.selected)[n - 1]
+    if (layout) terminal.selectTab(layout.id)
+  },
+
+  stepTab(delta: 1 | -1) {
+    const layouts = groupLayouts(state, state.selected)
+    if (!layouts.length) return
+    const index = layouts.findIndex((l) => l.id === state.activeBy[state.selected])
+    terminal.selectTab(layouts[(index + delta + layouts.length) % layouts.length].id)
+  },
+
+  async closeGroup(group: string) {
+    const ids = groupLayouts(state, group).map((l) => l.id)
+    await Promise.all(ids.map((id) => terminal.closeLayout(id)))
+  },
+
+  requestNewTab() {
+    set({ newTab: state.newTab + 1 })
+    terminal.revealDesk()
   },
 
   revealDesk() {

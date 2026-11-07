@@ -17,7 +17,7 @@ afterEach(() => vi.restoreAllMocks())
 
 describe('terminal store', () => {
   it('starts with no tabs', () => {
-    expect(mod.terminal.getState()).toEqual({ tabs: [], layouts: [], known: [], selected: '', activeBy: {}, activeId: null, reveal: 0, error: null, waiting: [], deskVisible: false })
+    expect(mod.terminal.getState()).toEqual({ tabs: [], layouts: [], known: [], selected: '', activeBy: {}, activeId: null, reveal: 0, newTab: 0, error: null, waiting: [], deskVisible: false })
   })
 
   it('opens a tab, makes it active and reveals it', async () => {
@@ -302,4 +302,18 @@ describe('split panes', () => {
     expect(mod.terminal.getState().error).toMatchObject({ message: 'no shell', cli: '', worktree: '/w/a' })
     expect(mod.visiblePanes(mod.terminal.getState())).toEqual(['term-1'])
   })
+})
+
+it('group navigation and closing never touch interleaved tabs from another worktree', async () => {
+  const t = mod.terminal
+  t.setWorktrees([{ path: '/a', main: true }, { path: '/b', main: false }])
+  for (const path of ['/a', '/b', '/a']) await t.openTab('', 80, 24, undefined, undefined, path)
+  t.goToTab(1); expect(t.getState().activeId).toBe('term-1')
+  t.goToTab(3); expect(t.getState().activeId).toBe('term-1')
+  t.stepTab(-1); expect(t.getState().activeId).toBe('term-3')
+  await t.closeGroup('/a')
+  expect(t.getState().tabs.map(tab => tab.id)).toEqual(['term-2'])
+  const reveal = t.getState().reveal
+  t.requestNewTab()
+  expect(t.getState()).toMatchObject({ newTab: 1, reveal: reveal + 1 })
 })

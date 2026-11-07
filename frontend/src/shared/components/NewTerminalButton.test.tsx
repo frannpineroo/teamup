@@ -25,3 +25,16 @@ describe('NewTerminalButton', () => {
     await waitFor(() => expect(client.terminal.open).toHaveBeenLastCalledWith('claude', 80, 24, undefined, '/w/b'))
   })
 })
+
+it('defers a new-tab request until Desk is visible and only opens the selected group menu', async () => {
+  const { terminal } = await import('../../store/terminal')
+  const { NewTerminalButton } = await import('./NewTerminalButton')
+  act(() => terminal.setWorktrees([{ path: '/a', main: true }, { path: '/b', main: false }]))
+  render(<><NewTerminalButton group="/a" /><NewTerminalButton group="/b" /></>)
+  act(() => terminal.requestNewTab())
+  expect(screen.queryByRole('menu')).toBeNull()
+  act(() => terminal.setDeskVisible(true))
+  expect(screen.getAllByRole('menu')).toHaveLength(1)
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Shell' }))
+  await waitFor(() => expect(terminal.getState().tabs[0]?.worktree).toBe('/a'))
+})

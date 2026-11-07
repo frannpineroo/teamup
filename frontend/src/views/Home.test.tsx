@@ -189,6 +189,17 @@ describe('Home', () => {
     expect(await screen.findByRole('button', { name: 'New shell' })).toBeTruthy()
   })
 
+  it('⌘W with Start in front does nothing; ⌘E does nothing on Home', async () => {
+    const { terminal } = await import('../store/terminal')
+    await renderHome()
+    await act(() => terminal.openTab(''))
+    fireEvent.click(screen.getByRole('tab', { name: 'Start' }))
+    fireEvent.keyDown(window, { metaKey: true, code: 'KeyW' })
+    fireEvent.keyDown(window, { metaKey: true, code: 'KeyE' })
+    expect(terminal.getState().tabs).toHaveLength(1)
+    expect(screen.getByRole('tab', { name: 'Start' }).getAttribute('aria-selected')).toBe('true')
+  })
+
   it('Ctrl+` switches between Start and the open terminals without closing them', async () => {
     const { terminal } = await import('../store/terminal')
     await renderHome()
