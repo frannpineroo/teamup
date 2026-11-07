@@ -289,6 +289,19 @@ hacer, de lo que la fase pensaba al principio:
 - Bandeja de "lo que te toca".
 - `@todos`.
 
+## Terminales y pestañas · Pendiente de prueba manual (2026-11-07)
+
+Las tareas se cerraron con las suites en verde (965 tests de frontend, Go con `-race`, lint y
+build), pero sin capturas ni prueba en la app real. Quedan para probar en la copia instalada:
+
+- Shift+Enter en Claude Code y en Codex (salto sin enviar; con IME no rompe la composición).
+- ⌘W nunca cierra la ventana, tampoco fuera del Desk; ningún atajo hace sonar el beep.
+- ⌘T desde Tasks trae el Desk y abre el menú anclado al "+".
+- Cambiar de worktree no corta lo que corre en el otro; arrastrar pestañas conserva el scrollback.
+- Arrastre de pestañas y bordes de paneles dentro del WebView de Wails.
+- ⌘P abre un archivo en VS Code y en Cursor.
+- Capturas en claro y oscuro, 1280×800 y 1024×700.
+
 ## 4. Limpieza local (resuelta 2026-09-14)
 
 Se hizo la limpieza que este archivo pedía antes de hacer checkout de la rama:
