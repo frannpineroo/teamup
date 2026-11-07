@@ -124,7 +124,9 @@ hay ninguno, la opción de archivos lo dice y lleva a Settings. **[decisión mí
 
 ## Restricciones
 
-- Solo desktop + frontend. Sin cambios en el server ni en `shared/api.md` / `shared/entities.md`.
+- Solo desktop + frontend. Sin cambios en el server ni en `shared/entities.md`. `shared/api.md` sí
+  cambia (solo documentación de los puertos del desktop): el contexto de git pasa a ser el worktree
+  seleccionado, y se agregan `git.listFiles` y el puerto `editors`, en la misma rama.
 - Componentes solo en `frontend/src/shared/components`. UI mínima, estilo R5 (macOS), sin selects
   nativos (`MenuButton`).
 - Las terminales son xterm.js; el `Desk` se mantiene montado para no perder sesiones ni scrollback
