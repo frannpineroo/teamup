@@ -42,7 +42,7 @@ const event = (type: string, init: KeyboardEventInit = {}) => new KeyboardEvent(
 
 it('writes LF once for Shift+Enter across keydown, keypress and keyup and clears waiting', () => {
   terminal.markWaiting(tab.id)
-  render(<TerminalView tab={tab} visible />)
+  render(<TerminalView tab={tab} visible focused />)
   const down = event('keydown')
   for (const e of [down, event('keypress'), event('keyup')]) expect(xterm.handle!(e)).toBe(false)
   expect(down.defaultPrevented).toBe(true)
@@ -51,7 +51,7 @@ it('writes LF once for Shift+Enter across keydown, keypress and keyup and clears
 })
 
 it('leaves normal Enter and composition to xterm and blocks app shortcuts', () => {
-  render(<TerminalView tab={tab} visible />)
+  render(<TerminalView tab={tab} visible focused />)
   expect(xterm.handle!(event('keydown', { shiftKey: false }))).toBe(true)
   expect(xterm.handle!(event('keydown', { isComposing: true }))).toBe(true)
   expect(xterm.handle!(event('keydown', { key: 'd', code: 'KeyD', metaKey: true, shiftKey: false }))).toBe(false)

@@ -13,7 +13,7 @@ const css = (name: string) => getComputedStyle(document.documentElement).getProp
 
 /** One xterm per tab. It stays mounted while hidden so the scrollback survives tab
  * switches. Output goes from the client straight into xterm, never through React state. */
-export function TerminalView({ tab, visible }: { tab: TerminalTab; visible: boolean }) {
+export function TerminalView({ tab, visible, focused }: { tab: TerminalTab; visible: boolean; focused: boolean }) {
   const host = useRef<HTMLDivElement>(null)
   const fitRef = useRef<FitAddon | null>(null)
   const termRef = useRef<Terminal | null>(null)
@@ -78,8 +78,8 @@ export function TerminalView({ tab, visible }: { tab: TerminalTab; visible: bool
   useEffect(() => {
     if (!visible) return
     fitRef.current?.fit()
-    termRef.current?.focus()
-  }, [visible])
+    if (focused) termRef.current?.focus()
+  }, [visible, focused])
 
   return <div ref={host} className="terminal-view" hidden={!visible} data-testid={`terminal-${tab.id}`} />
 }

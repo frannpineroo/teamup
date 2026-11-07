@@ -225,3 +225,81 @@ it('moveTab reorders within the worktree only', async () => {
   expect(after.tabs).toBe(before.tabs)
   expect(after.activeId).toBe(before.activeId)
 })
+
+describe('split panes', () => {
+  it("split opens a shell in the active tab's worktree", async () => {
+    mod.terminal.setWorktrees(list)
+    await open('/w/a')
+    await open('/w/b')
+    mod.terminal.selectWorktree('/w/a')
+    await mod.terminal.split('row', undefined, 100, 30)
+    expect(client.terminal.open).toHaveBeenLastCalledWith('', 100, 30, undefined, '/w/a')
+    expect(mod.visiblePanes(mod.terminal.getState())).toEqual(['term-1', 'term-3'])
+    expect(mod.groupLayouts(mod.terminal.getState(), '/w/b')[0].root).toEqual({ kind: 'pane', id: 'term-2' })
+  })
+
+  it('split with a target splits that pane, not the focused one', async () => {
+    await open('/w/a')
+    await mod.terminal.split('row')
+    await mod.terminal.split('column', 'term-1')
+    expect(mod.activeLayout(mod.terminal.getState())?.root).toMatchObject({
+      kind: 'split', dir: 'row', a: { kind: 'split', dir: 'column', a: { id: 'term-1' }, b: { id: 'term-3' } }, b: { id: 'term-2' },
+    })
+    expect(mod.terminal.getState().activeId).toBe('term-3')
+  })
+
+  it('split with no tab opens a shell tab in the selected worktree', async () => {
+    mod.terminal.setWorktrees(list)
+    mod.terminal.selectWorktree('/w/b')
+    await mod.terminal.split('row')
+    expect(client.terminal.open).toHaveBeenLastCalledWith('', 80, 24, undefined, '/w/b')
+    expect(mod.visiblePanes(mod.terminal.getState())).toEqual(['term-1'])
+  })
+
+  it('closing the last pane closes the tab', async () => {
+    await open('/w/a')
+    await mod.terminal.split('row')
+    await mod.terminal.closeSession('term-2')
+    expect(mod.visiblePanes(mod.terminal.getState())).toEqual(['term-1'])
+    expect(mod.terminal.getState().activeId).toBe('term-1')
+    await mod.terminal.closeSession('term-1')
+    expect(mod.terminal.getState()).toMatchObject({ tabs: [], layouts: [], activeId: null })
+  })
+
+  it('a pane that exits in the background leaves its sibling', async () => {
+    mod.terminal.setWorktrees(list)
+    await open('/w/a')
+    await mod.terminal.split('row')
+    await open('/w/b')
+    const reveal = mod.terminal.getState().reveal
+    mod.terminal.exited('term-1')
+    expect(mod.groupLayouts(mod.terminal.getState(), '/w/a')[0]).toMatchObject({ root: { kind: 'pane', id: 'term-2' }, focus: 'term-2' })
+    expect(mod.terminal.getState()).toMatchObject({ selected: '/w/b', activeId: 'term-3', reveal })
+    mod.terminal.exited('term-2')
+    expect(mod.groupLayouts(mod.terminal.getState(), '/w/a')).toEqual([])
+    expect(mod.terminal.getState()).toMatchObject({ selected: '/w/b', activeId: 'term-3', reveal })
+  })
+
+  it('a split tab is one tab in the bar and focusPane stays within the selected tab', async () => {
+    mod.terminal.setWorktrees(list)
+    await open('/w/b')
+    await open('/w/a')
+    await mod.terminal.split('row')
+    mod.terminal.focusPane('term-2')
+    expect(mod.terminal.getState().activeId).toBe('term-2')
+    mod.terminal.focusPane('term-1')
+    await mod.terminal.split('row', 'term-1')
+    expect(mod.terminal.getState().tabs).toHaveLength(3)
+    expect(mod.terminal.getState().activeId).toBe('term-2')
+    expect(mod.groupLayouts(mod.terminal.getState(), '/w/a')).toHaveLength(1)
+    expect(mod.groupLayouts(mod.terminal.getState(), '/w/b')[0].root).toEqual({ kind: 'pane', id: 'term-1' })
+  })
+
+  it('split errors reveal a retryable shell error without losing existing panes', async () => {
+    await open('/w/a')
+    client.terminal.open.mockRejectedValueOnce(new Error('no shell'))
+    await mod.terminal.split('row')
+    expect(mod.terminal.getState().error).toMatchObject({ message: 'no shell', cli: '', worktree: '/w/a' })
+    expect(mod.visiblePanes(mod.terminal.getState())).toEqual(['term-1'])
+  })
+})

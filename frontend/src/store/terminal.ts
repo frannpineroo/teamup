@@ -7,7 +7,7 @@
 import { useSyncExternalStore } from 'react'
 import { client } from '../client'
 import type { TerminalInfo, TerminalTask } from '../client/types'
-import { paneIds, type PaneNode } from '../lib/panes'
+import { paneIds, removePane, setSplitRatio, splitPane, type PaneNode } from '../lib/panes'
 import { windowFocused } from '../lib/windowFocused'
 
 export const OTHER_TERMINALS = 'other'
@@ -40,7 +40,7 @@ const listeners = new Set<() => void>()
 
 /** True while the user is looking at this tab: the window is in front and it is on screen. */
 export function lookingAt(s: TerminalState, id: string | null): boolean {
-  return id !== null && id === s.activeId && s.deskVisible && windowFocused()
+  return id !== null && visiblePanes(s).includes(id) && s.deskVisible && windowFocused()
 }
 
 /** Every change goes through here, so a tab that comes into view loses its mark however it
@@ -48,7 +48,10 @@ export function lookingAt(s: TerminalState, id: string | null): boolean {
 function set(next: Partial<TerminalState>) {
   state = { ...state, ...next }
   state.activeId = activeLayout(state)?.focus ?? null
-  if (lookingAt(state, state.activeId)) state = { ...state, waiting: without(state.activeId) }
+  if (state.deskVisible && windowFocused()) {
+    const visible = visiblePanes(state)
+    if (state.waiting.some((id) => visible.includes(id))) state = { ...state, waiting: state.waiting.filter((id) => !visible.includes(id)) }
+  }
   for (const l of listeners) l()
 }
 
@@ -140,6 +143,20 @@ function removeLayout(id: string) {
   })
 }
 
+/** A finished session only removes its leaf; background exits never change the selection. */
+function removeSession(id: string) {
+  const layout = state.layouts.find((l) => paneIds(l.root).includes(id))
+  if (!layout) return
+  const root = removePane(layout.root, id)
+  if (!root) { removeLayout(layout.id); return }
+  set({
+    tabs: state.tabs.filter((t) => t.id !== id),
+    layouts: state.layouts.map((l) => l.id === layout.id
+      ? { ...l, root, focus: l.focus === id ? paneIds(root)[0] : l.focus } : l),
+    waiting: without(id),
+  })
+}
+
 export const terminal = {
   getState: () => state,
 
@@ -158,6 +175,43 @@ export const terminal = {
     } catch (err) {
       set({ error: { message: messageOf(err), cli, task, name, worktree }, reveal: state.reveal + 1 })
     }
+  },
+
+  async split(dir: 'row' | 'column', target?: string, cols = 80, rows = 24) {
+    const layout = activeLayout(state)
+    if (!layout) {
+      if (!target) await terminal.openTab('', cols, rows, undefined, undefined, activeWorktree(state))
+      return
+    }
+    const id = target ?? layout.focus
+    if (!paneIds(layout.root).includes(id)) return
+    try {
+      const info = await (layout.worktree
+        ? client.terminal.open('', cols, rows, undefined, layout.worktree)
+        : client.terminal.open('', cols, rows, undefined))
+      // The target may have exited while the bridge was starting the new shell.
+      const current = state.layouts.find((l) => l.id === layout.id)
+      if (!current || !paneIds(current.root).includes(id)) {
+        await client.terminal.close(info.id).catch(() => {})
+        return
+      }
+      const tab = { ...info, name: info.title, named: false }
+      set({ tabs: [...state.tabs, tab], layouts: state.layouts.map((l) => l.id === current.id
+        ? { ...l, root: splitPane(l.root, id, dir, tab.id, `split-${tab.id}`), focus: tab.id } : l),
+        error: null, reveal: state.reveal + 1 })
+    } catch (err) {
+      set({ error: { message: messageOf(err), cli: '', worktree: layout.worktree }, reveal: state.reveal + 1 })
+    }
+  },
+
+  focusPane(sessionId: string) {
+    const layout = activeLayout(state)
+    if (!layout || !paneIds(layout.root).includes(sessionId)) return
+    set({ layouts: state.layouts.map((l) => l.id === layout.id ? { ...l, focus: sessionId } : l) })
+  },
+
+  setRatio(layoutId: string, splitId: string, ratio: number) {
+    set({ layouts: state.layouts.map((l) => l.id === layoutId ? { ...l, root: setSplitRatio(l.root, splitId, ratio) } : l) })
   },
 
   async retry() {
@@ -241,8 +295,7 @@ export const terminal = {
   /** The program in the tab ended: the tab goes away, like a closed browser tab. */
   exited(id: string) {
     if (!state.tabs.some((t) => t.id === id)) return
-    const layout = state.layouts.find((l) => paneIds(l.root).includes(id))
-    if (layout) removeLayout(layout.id)
+    removeSession(id)
     void client.terminal.close(id).catch(() => {})
   },
 
@@ -252,8 +305,7 @@ export const terminal = {
 
   async closeSession(id: string) {
     if (!state.tabs.some((t) => t.id === id)) return
-    const layout = state.layouts.find((l) => paneIds(l.root).includes(id))
-    if (layout) removeLayout(layout.id)
+    removeSession(id)
     await client.terminal.close(id).catch(() => {})
   },
 

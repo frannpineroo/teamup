@@ -766,13 +766,43 @@ button.team-worktree:hover {
 .terminal-body {
   flex: 1;
   min-height: 0;
-  padding: 8px 12px;
+  position: relative;
+  overflow: hidden;
   background: var(--bg);
 }
 
 .terminal-view {
   height: 100%;
 }
+
+.terminal-pane {
+  padding: 32px 12px 8px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+
+.terminal-pane.on { box-shadow: inset 0 0 0 1px var(--blue); }
+
+.pane-actions {
+  position: absolute;
+  top: 3px;
+  right: 6px;
+  display: flex;
+  gap: 2px;
+}
+
+.pane-split { pointer-events: none; }
+
+.pane-divider {
+  position: absolute;
+  z-index: 20;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.pane-divider.row { top: 0; bottom: 0; width: 6px; transform: translateX(-50%); cursor: col-resize; }
+.pane-divider.column { left: 0; right: 0; height: 6px; transform: translateY(-50%); cursor: row-resize; }
+.pane-divider:hover, .pane-divider.dragging, .pane-divider:focus-visible { background: var(--blue); opacity: .5; }
 
 .terminal-error {
   margin: 0;

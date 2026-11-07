@@ -56,7 +56,7 @@ it('dragging a tab onto another reorders them and preserves its mounted terminal
   fireEvent.drop(tabs[0].closest('.tabs-item')!)
   expect(within(screen.getByRole('tablist')).getAllByRole('tab').map((t) => t.textContent)).toEqual(['XCodex', 'CClaude Code'])
   expect(screen.getByTestId('term-2')).toBe(node)
-  expect(Array.from(node.parentElement!.children).map((el) => el.getAttribute('data-testid'))).toEqual(['term-1', 'term-2'])
+  expect(Array.from(node.closest('.terminal-body')!.querySelectorAll('[data-testid]')).map((el) => el.getAttribute('data-testid'))).toEqual(['term-1', 'term-2'])
 })
 
 it('double click renames the tab and keeps the new title', async () => {
