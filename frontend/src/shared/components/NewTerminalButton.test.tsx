@@ -12,16 +12,16 @@ beforeEach(async () => {
 })
 
 describe('NewTerminalButton', () => {
-  it('opens in the selected worktree', async () => {
-    client.worktrees.stored = [{ path: '/w/a', name: 'a', branch: 'a', head: 's', main: false }]
+  it("opens in its group's worktree", async () => {
+    client.worktrees.stored = [{ path: '/w/a', name: 'a', branch: 'a', head: 's', main: true }, { path: '/w/b', name: 'b', branch: 'b', head: 's', main: false }]
     const { worktrees } = await import('../../store/worktrees')
     const { terminal } = await import('../../store/terminal')
     await worktrees.reload()
     act(() => terminal.selectWorktree('/w/a'))
     const { NewTerminalButton } = await import('./NewTerminalButton')
-    render(<NewTerminalButton />)
+    render(<NewTerminalButton group="/w/b" />)
     fireEvent.click(screen.getByRole('button', { name: 'New terminal' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: /Claude Code/ }))
-    await waitFor(() => expect(client.terminal.open).toHaveBeenLastCalledWith('claude', 80, 24, undefined, '/w/a'))
+    await waitFor(() => expect(client.terminal.open).toHaveBeenLastCalledWith('claude', 80, 24, undefined, '/w/b'))
   })
 })

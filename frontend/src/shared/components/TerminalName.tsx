@@ -2,18 +2,18 @@ import { useEffect, useRef, useState } from 'react'
 import { terminal, type TerminalTab } from '../../store/terminal'
 
 /** A terminal's name, or an input while renaming: Enter keeps it, Escape or blank drops it. */
-export function TerminalName({ tab, editing, onDone }: { tab: TerminalTab; editing: boolean; onDone(): void }) {
-  const [draft, setDraft] = useState(tab.name)
+export function TerminalName({ tab, title = tab.name, editing, onDone }: { tab: TerminalTab; title?: string; editing: boolean; onDone(): void }) {
+  const [draft, setDraft] = useState(title)
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
     if (!editing) return
-    setDraft(tab.name)
+    setDraft(title)
     input.current?.select()
-  }, [editing, tab.name])
+  }, [editing, title])
   if (!editing) {
     return (
-      <span className="terminal-name" title={tab.name}>
-        {tab.name}
+      <span className="terminal-name" title={title}>
+        {title}
       </span>
     )
   }

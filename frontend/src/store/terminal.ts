@@ -202,6 +202,18 @@ export const terminal = {
     if (layout) terminal.select(layout.focus)
   },
 
+  moveTab(layoutId: string, toIndex: number) {
+    const layout = state.layouts.find((l) => l.id === layoutId)
+    if (!layout) return
+    const group = groupOf(state, layout.worktree)
+    const siblings = groupLayouts(state, group)
+    const from = siblings.findIndex((l) => l.id === layoutId)
+    siblings.splice(from, 1)
+    siblings.splice(Math.max(0, Math.min(siblings.length, toIndex)), 0, layout)
+    let index = 0
+    set({ layouts: state.layouts.map((l) => groupOf(state, l.worktree) === group ? siblings[index++] : l) })
+  },
+
   markWaiting(id: string) {
     if (!state.waiting.includes(id)) set({ waiting: [...state.waiting, id] })
   },

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { bootWorkspace, freshClient } from '../test/boot'
-import { session } from '../test/builders'
+import { session, task } from '../test/builders'
 import { installFakeClient, type FakeClient } from '../test/fakeClient'
 import type { SessionApi } from '../store/session'
 
@@ -110,15 +110,44 @@ describe('Desk', () => {
   })
 
   it('marks a waiting tab, and only that one, in its name', async () => {
-    const { terminal } = await renderDesk()
+    const client = await freshClient()
+    client.worktrees.stored = [{ path: '/login', name: 'login', branch: 'login', head: 's', main: true }]
+    await bootWorkspace({}, async () => {
+      const { Desk } = await import('./Desk')
+      return <Desk visible empty="project" />
+    }, { client })
+    const { terminal } = await import('../store/terminal')
     await act(async () => {
-      await terminal.openTab('claude')
-      await terminal.openTab('claude', 80, 24, undefined, 'second')
+      await terminal.openTab('claude', 80, 24, undefined, undefined, '/login')
+      await terminal.openTab('claude', 80, 24, undefined, 'second', '/login')
     })
     act(() => terminal.markWaiting('term-1'))
-    expect(screen.getByRole('tab', { name: 'Claude Code, waiting' })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: 'Claude Code · login, waiting' })).toBeTruthy()
     expect(screen.getByRole('tab', { name: /second/ }).getAttribute('aria-label')).toBeNull()
     expect(document.querySelectorAll('.tab-waiting')).toHaveLength(1)
+  })
+
+  it('follows task title edits until the terminal is manually renamed', async () => {
+    const client = await freshClient()
+    client.worktrees.stored = [{ path: '/login', name: 'login', branch: 'login', head: 's', main: true }]
+    const workspace = await bootWorkspace({ tasks: [task('task-12', { title: 'Fix login', seq: 12 })] }, async () => {
+      const { Desk } = await import('./Desk')
+      return <Desk visible empty="project" />
+    }, { client })
+    const { terminal } = await import('../store/terminal')
+    await act(() => terminal.openTab('claude', 80, 24, { id: 'task-12', seq: 12, title: 'Fix login' }, 'Fix login', '/login'))
+    expect(screen.getByRole('tab', { name: 'Fix login' })).toBeTruthy()
+    act(() => {
+      workspace.store.dispatch({ type: 'update-task', taskId: 'task-12', patch: { title: 'Fix authentication' } })
+      client.echo(client.mutated.at(-1)!)
+    })
+    expect(screen.getByRole('tab', { name: 'Fix authentication' })).toBeTruthy()
+    act(() => terminal.rename('term-1', 'My agent'))
+    act(() => {
+      workspace.store.dispatch({ type: 'update-task', taskId: 'task-12', patch: { title: 'Another title' } })
+      client.echo(client.mutated.at(-1)!)
+    })
+    expect(screen.getByRole('tab', { name: 'My agent' })).toBeTruthy()
   })
 
   it('tells the store whether a terminal is on screen', async () => {

@@ -1,11 +1,10 @@
 import { useRef, useState } from 'react'
-import { terminal } from '../../store/terminal'
-import { currentWorktree } from '../../store/worktrees'
+import { OTHER_TERMINALS, terminal } from '../../store/terminal'
 import { CliMenu } from './CliMenu'
 import { Button } from './Button'
 
 /** "+": the CLI menu, then a new terminal. */
-export function NewTerminalButton({ className }: { className?: string }) {
+export function NewTerminalButton({ group, className }: { group: string; className?: string }) {
   const ref = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   return (
@@ -28,7 +27,7 @@ export function NewTerminalButton({ className }: { className?: string }) {
           onClose={() => setOpen(false)}
           onPick={(cli) => {
             setOpen(false)
-            void terminal.openTab(cli, 80, 24, undefined, undefined, currentWorktree())
+            void terminal.openTab(cli, 80, 24, undefined, undefined, group && group !== OTHER_TERMINALS ? group : undefined)
           }}
         />
       )}

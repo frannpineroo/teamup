@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { useCloseTerminal } from '../shared/components/CloseTerminal'
 import { DeskEmpty } from '../shared/components/DeskEmpty'
 import { Start } from '../shared/components/Start'
-import { TerminalTabs, type StartTab } from '../shared/components/TerminalTabs'
+import { ProjectTerminalTabs, TerminalTabs, type StartTab } from '../shared/components/TerminalTabs'
 import { TerminalView } from '../shared/components/TerminalView'
 import { groupLayouts, terminal, useTerminal } from '../store/terminal'
 import { Button } from '../shared/components/Button'
@@ -41,7 +41,9 @@ export function Desk({ visible, start, empty = 'start' }: { visible: boolean; st
           />
         </div>
       )}
-      {hasTabs && <TerminalTabs group={group} onClose={close.requestSession} start={start} />}
+      {hasTabs && (empty === 'project'
+        ? <ProjectTerminalTabs group={group} onClose={close.requestSession} start={start} />
+        : <TerminalTabs group={group} onClose={close.requestSession} start={start} />)}
       {hasTabs ? (start?.on && <Start />) : (empty === 'project' ? <DeskEmpty /> : <Start />)}
       <div className="terminal-body" hidden={!hasTabs || start?.on}>
         {tabs.map((tab) => (

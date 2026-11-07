@@ -210,3 +210,18 @@ it('a task tab is not named, a renamed one is', async () => {
   await mod.terminal.openTab('claude', 80, 24, { id: 'task-12', seq: 12, title: 'Fix login' }, 'Custom')
   expect(mod.terminal.getState().tabs[1].named).toBe(true)
 })
+
+it('moveTab reorders within the worktree only', async () => {
+  mod.terminal.setWorktrees(list)
+  await open('/w/a')
+  await open('/w/b')
+  await open('/w/a')
+  await open('/w/b')
+  const before = mod.terminal.getState()
+  mod.terminal.moveTab('tab-term-3', 0)
+  const after = mod.terminal.getState()
+  expect(after.layouts.map((l) => l.id)).toEqual(['tab-term-3', 'tab-term-2', 'tab-term-1', 'tab-term-4'])
+  expect(mod.groupLayouts(after, '/w/b').map((l) => l.id)).toEqual(['tab-term-2', 'tab-term-4'])
+  expect(after.tabs).toBe(before.tabs)
+  expect(after.activeId).toBe(before.activeId)
+})
