@@ -19,6 +19,8 @@ import {
   type Invitation,
   type PendingInvitation,
   type ProjectPort,
+  type Editor,
+  type EditorPort,
   type RecentWorkspace,
   type SessionWorkspace,
   type WorkspaceInput,
@@ -73,6 +75,9 @@ type BridgeApi = {
   PublishPresence(workspaceId: string, presenceJson: string): Promise<void>
   Typing(workspaceId: string, threadId: string): Promise<void>
   Resume(workspaceId: string, lastSeq: number): Promise<void>
+  GitListFiles(): Promise<{ files: string[]; truncated: boolean }>
+  EditorList(): Promise<Editor[]>
+  EditorOpen(editor: string, path: string): Promise<void>
   GitTree(ref: string): Promise<GitFileNode>
   GitFile(path: string, ref: string): Promise<GitFile>
   GitDiff(path: string, from: string, to: string): Promise<GitDiffLine[]>
@@ -308,6 +313,11 @@ export class BridgeClient implements WorkspaceClient {
     return viaBridge(this.api.RemoveMember(workspaceId, userId))
   }
 
+  readonly editors: EditorPort = {
+    list: () => viaBridge(this.api.EditorList()),
+    open: (editor, path) => viaBridge(this.api.EditorOpen(editor, path)),
+  }
+
   readonly projects: ProjectPort = {
     // Go returns null for an empty slice.
     recent: async () => (await viaBridge(this.api.RecentWorkspaces())) ?? [],
@@ -366,6 +376,7 @@ export class BridgeClient implements WorkspaceClient {
   }
 
   readonly git: GitPort = {
+    listFiles: () => viaBridge(this.api.GitListFiles()),
     tree: (ref = '') => viaBridge(this.api.GitTree(ref)),
     file: (path, ref = '') => viaBridge(this.api.GitFile(path, ref)),
     diff: (path, from = '', to = '') => viaBridge(this.api.GitDiff(path, from, to)),

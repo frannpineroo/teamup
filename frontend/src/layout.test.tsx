@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ConnectionStatus } from './client/types'
-import { freshClient } from './test/boot'
+import { bootWorkspace, freshClient } from './test/boot'
 
 vi.mock('./client', async () => (await import('./test/fakeClient')).clientMockFactory())
 // xterm needs a real canvas; the shell only cares which terminal is shown.
@@ -25,7 +25,47 @@ async function renderApp() {
   return client
 }
 
+it('clicking a worktree while a file is open shows its Desk', async () => {
+  const client = await freshClient()
+  client.worktrees.stored = [
+    { path: '/repo', name: 'main', branch: 'main', head: 's', main: true },
+    { path: '/empty', name: 'empty', branch: 'empty', head: 's', main: false },
+  ]
+  const ctx = await bootWorkspace({}, async () => {
+    const { default: App } = await import('./App')
+    return <App />
+  }, { client })
+  await screen.findByRole('group', { name: 'empty' })
+  act(() => ctx.store.openFile('src/example.ts'))
+  expect(ctx.store.filePath).toBe('src/example.ts')
+  fireEvent.click(within(screen.getByRole('group', { name: 'empty' })).getByRole('button', { name: /^empty/ }))
+  await waitFor(() => expect(ctx.store.filePath).toBeNull())
+  expect(screen.getByRole('region', { name: 'Desk' }).hidden).toBe(false)
+  expect(client.terminal.open).not.toHaveBeenCalled()
+})
+
 const rail = () => within(screen.getByRole('navigation', { name: 'Views' }))
+
+it('Home consumes app shortcuts without opening project panes or search', async () => {
+  const client = await freshClient()
+  const { Home } = await import('./views/Home')
+  const { TestSession } = await import('./test/testSession')
+  render(<TestSession><Home /></TestSession>)
+  await screen.findByRole('button', { name: 'New shell' })
+  for (const init of [
+    { code: 'KeyE' },
+    { code: 'KeyD', shiftKey: true },
+    { code: 'KeyP' },
+    { code: 'KeyW' },
+  ]) {
+    const event = new KeyboardEvent('keydown', { metaKey: true, cancelable: true, ...init })
+    act(() => { window.dispatchEvent(event) })
+    expect(event.defaultPrevented).toBe(true)
+  }
+  expect(document.querySelector('aside.sidebar, aside.right-panel, [role=dialog]')).toBeNull()
+  expect(client.terminal.open).not.toHaveBeenCalled()
+  expect(client.terminal.close).not.toHaveBeenCalled()
+})
 
 describe('shell (R1)', () => {
   beforeEach(() => localStorage.clear())
@@ -106,6 +146,31 @@ describe('shell (R1)', () => {
     expect(document.querySelector('.sidebar')).toBeNull()
     fireEvent.click(rail().getByRole('button', { name: 'Desk' }))
     expect(document.querySelector('.sidebar')).not.toBeNull()
+  })
+
+  it('⌘E toggles the sidebar, also from a text field', async () => {
+    await renderApp()
+    fireEvent.click(rail().getByRole('button', { name: 'Tasks' }))
+    const search = screen.getByRole('textbox', { name: 'Search' })
+    search.focus()
+    expect(document.querySelector('aside.sidebar')).not.toBeNull()
+    fireEvent.keyDown(search, { metaKey: true, code: 'KeyE' })
+    expect(document.querySelector('aside.sidebar')).toBeNull()
+    fireEvent.keyDown(search, { metaKey: true, code: 'KeyE' })
+    expect(document.querySelector('aside.sidebar')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Toggle sidebar' }).title).toBe('Toggle sidebar ⌘E')
+  })
+
+  it('⌘⇧D toggles the right panel, including with a dialog open', async () => {
+    await renderApp()
+    expect(document.querySelector('aside.right-panel')).toBeNull()
+    fireEvent.keyDown(window, { metaKey: true, shiftKey: true, code: 'KeyD' })
+    expect(document.querySelector('aside.right-panel')).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /^Search/ }))
+    expect(await screen.findByRole('dialog')).toBeTruthy()
+    fireEvent.keyDown(screen.getByRole('dialog'), { metaKey: true, shiftKey: true, code: 'KeyD' })
+    expect(document.querySelector('aside.right-panel')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Toggle panel' }).title).toBe('Toggle panel ⌘⇧D')
   })
 
   it('still renders with defaults when storage throws', async () => {
@@ -251,4 +316,41 @@ it('has one titlebar toggle per pane and no duplicate in the sidebar', async () 
   expect(screen.getAllByRole('button', { name: 'Toggle sidebar' })).toHaveLength(1)
   expect(screen.getAllByRole('button', { name: 'Toggle panel' })).toHaveLength(1)
   expect((document.querySelector('.body') as HTMLElement).style.gridTemplateColumns).toContain('300px')
+})
+
+it('⌘T from Tasks reveals Desk before anchoring its menu; palette blocks closing', async () => {
+  await renderApp()
+  const { terminal } = await import('./store/terminal')
+  await act(() => terminal.openTab(''))
+  fireEvent.click(rail().getByRole('button', { name: 'Tasks' }))
+  const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function(this: HTMLElement) {
+    return { bottom: this.closest('.desk')?.hasAttribute('hidden') ? 0 : 80, left: 20 } as DOMRect
+  })
+  fireEvent.keyDown(window, { metaKey: true, code: 'KeyT' })
+  const menu = await screen.findByRole('menu', { name: 'New terminal' })
+  expect(document.querySelector<HTMLElement>('.desk')!.hidden).toBe(false)
+  expect(Number.parseFloat(menu.style.top)).toBe(84)
+  fireEvent.keyDown(document, { key: 'Escape' })
+  rect.mockRestore()
+  fireEvent.keyDown(window, { metaKey: true, key: 'k' })
+  fireEvent.keyDown(window, { metaKey: true, code: 'KeyW' })
+  expect(terminal.getState().tabs).toHaveLength(1)
+})
+
+it('outside Desk ⌘D and ⌘2 reveal and act, while close shortcuts do nothing', async () => {
+  await renderApp()
+  const { terminal } = await import('./store/terminal')
+  await act(() => terminal.openTab(''))
+  await act(() => terminal.openTab(''))
+  fireEvent.click(rail().getByRole('button', { name: 'Tasks' }))
+  fireEvent.keyDown(window, { metaKey: true, code: 'KeyW' })
+  fireEvent.keyDown(window, { metaKey: true, shiftKey: true, code: 'KeyW' })
+  expect(terminal.getState().tabs).toHaveLength(2)
+  fireEvent.keyDown(window, { metaKey: true, code: 'Digit2' })
+  expect(document.querySelector<HTMLElement>('.desk')!.hidden).toBe(false)
+  expect(terminal.getState().activeId).toBe('term-2')
+  fireEvent.click(rail().getByRole('button', { name: 'Tasks' }))
+  fireEvent.keyDown(window, { metaKey: true, code: 'KeyD' })
+  await waitFor(() => expect(terminal.getState().tabs).toHaveLength(3))
+  expect(document.querySelector<HTMLElement>('.desk')!.hidden).toBe(false)
 })

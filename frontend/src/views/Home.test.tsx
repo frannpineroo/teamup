@@ -189,6 +189,17 @@ describe('Home', () => {
     expect(await screen.findByRole('button', { name: 'New shell' })).toBeTruthy()
   })
 
+  it('⌘W with Start in front does nothing; ⌘E does nothing on Home', async () => {
+    const { terminal } = await import('../store/terminal')
+    await renderHome()
+    await act(() => terminal.openTab(''))
+    fireEvent.click(screen.getByRole('tab', { name: 'Start' }))
+    fireEvent.keyDown(window, { metaKey: true, code: 'KeyW' })
+    fireEvent.keyDown(window, { metaKey: true, code: 'KeyE' })
+    expect(terminal.getState().tabs).toHaveLength(1)
+    expect(screen.getByRole('tab', { name: 'Start' }).getAttribute('aria-selected')).toBe('true')
+  })
+
   it('Ctrl+` switches between Start and the open terminals without closing them', async () => {
     const { terminal } = await import('../store/terminal')
     await renderHome()
@@ -236,12 +247,24 @@ describe('Home', () => {
     expect(screen.queryByText('New project…')).toBeNull()
   })
 
+  it('revealDesk hides Start while keeping its terminal session', async () => {
+    await renderHome()
+    const { terminal } = await import('../store/terminal')
+    await act(() => terminal.openTab(''))
+    fireEvent.click(screen.getByRole('tab', { name: 'Start' }))
+    act(() => terminal.revealDesk())
+    expect(screen.getByRole('tab', { name: 'Start' }).getAttribute('aria-selected')).toBe('false')
+    expect(terminal.getState().activeId).toBe('term-1')
+  })
+
   it('opening a terminal while Start is picked shows the new terminal', async () => {
     await renderHome()
     const { terminal } = await import('../store/terminal')
     await act(() => terminal.openTab(''))
     fireEvent.click(screen.getByRole('tab', { name: 'Start' }))
-    await act(() => terminal.openTab('claude'))
+    await act(() => terminal.openTab('codex'))
+    expect(screen.getByRole('tab', { name: 'Codex' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Close Codex' })).toBeTruthy()
     expect(screen.getByRole('tab', { name: 'Start' }).getAttribute('aria-selected')).toBe('false')
     expect(screen.queryByText('New project…')).toBeNull()
   })

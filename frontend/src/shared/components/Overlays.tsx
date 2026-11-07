@@ -4,12 +4,14 @@ import { useWorkspace } from '../../store/workspace'
 import { CreateTaskDialog } from './CreateTaskDialog'
 import { Dialog } from './Dialog'
 import { NewGroupDialog } from './GroupDialogs'
+import { Finder } from './Finder'
 import { Palette } from './Palette'
 
 export function Overlays() {
   const store = useWorkspace()
   const {
     paletteOpen,
+    finderOpen,
     prompt,
     newTaskStatus,
     dispatch,
@@ -27,6 +29,7 @@ export function Overlays() {
   return (
     <>
       {paletteOpen && <Palette />}
+      {finderOpen && <Finder />}
 
       {prompt === 'new-group' && <NewGroupDialog onClose={() => dispatch({ type: 'set-prompt', prompt: null })} />}
 

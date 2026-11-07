@@ -3,6 +3,7 @@ import { vi } from 'vitest'
 import { createTerminalRouter } from '../client/terminalEvents'
 import type {
   AgentClis,
+  Editor,
   Assignment,
   DbSchemaRead,
   PrCompare,
@@ -211,6 +212,13 @@ export class FakeClient implements WorkspaceClient {
   declineInvitation = vi.fn(async (id: string) => {
     this.myInvitations = this.myInvitations.filter((i) => i.id !== id)
   })
+  editors = {
+    list: vi.fn(async (): Promise<Editor[]> => [
+      { id: 'vscode', name: 'Visual Studio Code', installed: true },
+      { id: 'cursor', name: 'Cursor', installed: false },
+    ]),
+    open: vi.fn(async (_editor: string, _path: string) => {}),
+  }
   projects = {
     recent: vi.fn(async (): Promise<RecentWorkspace[]> => []),
     inspectFolder: vi.fn(async (path: string): Promise<FolderInfo> => ({ root: path, remoteUrl: '', matches: [] })),
@@ -219,6 +227,7 @@ export class FakeClient implements WorkspaceClient {
     close: vi.fn(async () => {}),
   }
   git = {
+    listFiles: vi.fn(async () => ({ files: [] as string[], truncated: false })),
     tree: vi.fn(async (): Promise<GitFileNode> => ({ name: '', path: '', kind: 'dir', children: [{ name: 'src', path: 'src', kind: 'dir', children: [] }] })),
     file: vi.fn(async (path: string): Promise<GitFile> => ({ path, content: `contents of ${path}`, binary: false, size: 1, sha: 'sha-1' })),
     diff: vi.fn(async (): Promise<GitDiffLine[]> => []),

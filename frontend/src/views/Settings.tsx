@@ -1,5 +1,6 @@
 import { useSession } from '../store/session'
 import { useDomain, useUi } from '../store/workspace'
+import { Editor } from '../shared/components/settings/Editor'
 import { Appearance } from '../shared/components/settings/Appearance'
 import { Account } from '../shared/components/settings/Account'
 import { ProjectForm } from '../shared/components/settings/ProjectForm'
@@ -23,6 +24,7 @@ export function Settings() {
       <div className="settings-body">
         {section === 'account' && <Account />}
         {section === 'appearance' && <Appearance />}
+        {section === 'editor' && <Editor />}
         {section === 'general' && (
           <>
             <h1>General</h1>

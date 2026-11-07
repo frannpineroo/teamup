@@ -574,6 +574,7 @@ interface WorkspaceClient {
   acceptInvitationById(id: string): Promise<{ workspace: SessionWorkspace }>
   declineInvitation(id: string): Promise<void>
   projects: ProjectPort
+  editors: EditorPort
 }
 
 type WorkspaceInput = { name: string; repoUrl?: string | null; defaultBranch?: string }
@@ -588,10 +589,26 @@ interface ProjectPort {
   close(): Promise<void>                            // no open project: git calls answer not_linked
 }
 
+// Desktop only: installed editors, in this order: Visual Studio Code, then Cursor.
+type Editor = { id: 'vscode' | 'cursor'; name: string; installed: boolean }
+interface EditorPort {
+  list(): Promise<Editor[]>
+  // Opens the selected worktree folder and its repo-relative file with the editor.
+  open(editor: string, path: string): Promise<void>
+}
+
 // matches: ids of the session's workspaces whose repoUrl is the same repository as origin,
 // compared as lowercase host/path (ssh, https and scp-like spellings are equal).
 type FolderInfo = { root: string; remoteUrl: string; matches: string[] }
 ```
+
+Editors are desktop only. Installation is detected with Launch Services (`open -Ra`),
+independently of optional editor CLIs on `PATH`. Opening uses `open -a` with the selected
+worktree folder and the absolute file path as separate arguments. `editors.open` rejects
+an unknown editor or an absolute/path escaping the selected worktree with `bad_request`,
+and an unavailable editor with `editor_missing`. Without a linked repository it returns
+`not_linked`. Settings stores the preference locally as `teamup.editor`; an installed
+preference wins, otherwise the first installed editor is used, or none if neither is installed.
 
 Git is desktop only: the desktop reads the device's own clone.
 
@@ -604,6 +621,9 @@ type GitSync = { upstream: string; ahead: number; behind: number; detached: bool
 type GitBranchRef = { name: string; remote: boolean; current: boolean }
 
 interface GitPort {
+  // Tracked and untracked files in the selected worktree, respecting .gitignore;
+  // excludes deleted paths and duplicates, capped at 20,000 paths.
+  listFiles(): Promise<{ files: string[]; truncated: boolean }>
   tree(ref?: string): Promise<FileNode>
   file(path: string, ref?: string): Promise<GitFile>
   diff(path: string, from?: string, to?: string): Promise<DiffLine[]>
@@ -676,8 +696,9 @@ installed unless the person runs it. Output arrives as the Wails events `termina
 
 A tab carries `worktree`, the folder of the worktree it runs in (absent without a clone; also
 in `list()`). `open` takes it as an optional last argument: omitted is the clone itself, and a
-folder that is not one of the clone's worktrees is refused with `bad_request`. The worktree of
-the active tab is the git context: every `git` call reads it.
+folder that is not one of the clone's worktrees is refused with `bad_request`. The worktree
+selected in the Desk sidebar is the git context: every `git` call reads it, whether it has
+tabs or not.
 
 A tab opened with a task carries its `taskId` (also in `list()`) and is titled
 `#<seq> · <CLI>` (`#<seq>` for a plain shell). While such a tab is alive, the desktop

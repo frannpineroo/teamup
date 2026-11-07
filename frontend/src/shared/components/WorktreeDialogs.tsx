@@ -225,8 +225,8 @@ export function useRemoveWorktree() {
   const remove = async (plan: RemoveConfirm) => {
     try {
       await worktrees.remove(plan.worktree.path, plan.force, plan.seen)
-      const open = terminal.getState().tabs.filter((t) => t.worktree === plan.worktree.path)
-      await Promise.all(open.map((t) => terminal.closeTab(t.id)))
+      const open = terminal.getState().layouts.filter((l) => l.worktree === plan.worktree.path)
+      await Promise.all(open.map((t) => terminal.closeLayout(t.id)))
       setConfirm(null)
     } catch (err) {
       const code = (err as { code?: string }).code

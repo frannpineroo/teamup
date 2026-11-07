@@ -24,6 +24,7 @@ export function SettingsNav() {
       <h2>App</h2>
       {item('account', 'Account')}
       {item('appearance', 'Appearance')}
+      {item('editor', 'Editor')}
       <h2 title={name}>{name}</h2>
       {item('general', 'General')}
       {item('labels', 'Labels')}

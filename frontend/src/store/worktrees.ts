@@ -5,13 +5,14 @@
 import { useSyncExternalStore } from 'react'
 import { client } from '../client'
 import type { Worktree, WorktreeInput } from '../client/types'
-import { activeWorktree, terminal } from './terminal'
+import { terminal } from './terminal'
 
 let state: Worktree[] = []
 const listeners = new Set<() => void>()
 
 function set(next: Worktree[]) {
   state = next
+  terminal.setWorktrees(next)
   for (const l of listeners) l()
 }
 
@@ -73,6 +74,6 @@ export function mineForTask(list: Worktree[], taskId: string, branch: string): W
 
 /** Where a new terminal goes: the worktree the user is in, while it still exists. */
 export function currentWorktree(): string | undefined {
-  const path = activeWorktree(terminal.getState())
+  const path = terminal.getState().selected
   return state.some((w) => w.path === path) ? path : undefined
 }

@@ -18,6 +18,7 @@ const tab = (worktree: string, overrides: Partial<TerminalTab> = {}): TerminalTa
   cli: '',
   title: 'Shell',
   name: 'Shell',
+  named: false,
   active: false,
   worktree,
   ...overrides,

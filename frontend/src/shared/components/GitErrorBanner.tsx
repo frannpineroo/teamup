@@ -1,4 +1,5 @@
-import { terminal } from '../../store/terminal'
+import { activeLayout, terminal } from '../../store/terminal'
+import { currentWorktree } from '../../store/worktrees'
 import type { GitActionError } from '../../store/gitActions'
 import { Button } from './Button'
 
@@ -10,9 +11,9 @@ const HELP: Record<string, string> = {
 /** The last git action's failure, with git's message and the way out. */
 export function GitErrorBanner({ error, onDismiss, onPull }: { error: GitActionError; onDismiss(): void; onPull(): void }) {
   const openTerminal = () => {
-    const { tabs, activeId } = terminal.getState()
-    if (tabs.length === 0) void terminal.openTab('')
-    else terminal.select(activeId ?? tabs[0].id)
+    const layout = activeLayout(terminal.getState())
+    if (!layout) void terminal.openTab('', 80, 24, undefined, undefined, currentWorktree())
+    else terminal.select(layout.focus)
   }
   const wantsTerminal = error.code === 'diverged' || error.code === 'git_failed'
   return (

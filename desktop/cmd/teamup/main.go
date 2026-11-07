@@ -112,6 +112,7 @@ func run() error {
 			bridge.SweepContext(br.ContextDir)
 		},
 	})
+	app.Menu.Set(appMenu())
 	em.app = app
 	br.PickFolder = func() (string, error) {
 		return app.Dialog.OpenFile().

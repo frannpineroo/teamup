@@ -561,26 +561,6 @@ button.team-worktree:hover {
   font-size: 12px;
 }
 
-.sidebar .worktree-tab {
-  gap: 6px;
-  min-height: 24px;
-  margin-left: 6px;
-  width: calc(100% - 6px);
-  padding: 0 6px;
-  color: var(--text-3);
-  font-size: 12px;
-}
-
-.sidebar .worktree-tab.on {
-  color: var(--text);
-}
-
-.worktree-tab svg {
-  flex: none;
-  width: 12px;
-  height: 12px;
-}
-
 .worktree-detail {
   overflow: hidden;
   text-align: left;
@@ -678,7 +658,7 @@ button.team-worktree:hover {
 .tabs-bar {
   display: flex;
   align-items: center;
-  height: 32px;
+  height: 40px;
   border-bottom: 1px solid var(--line);
   background: var(--bg-side);
   border-color: var(--line);
@@ -697,6 +677,9 @@ button.team-worktree:hover {
 .tabs-item {
   display: flex;
   align-items: center;
+  height: 28px;
+  max-width: 240px;
+  flex: none;
   border-radius: 8px;
   border: 0;
   color: var(--text-2);
@@ -706,8 +689,8 @@ button.team-worktree:hover {
   display: flex;
   align-items: center;
   gap: 6px;
-  max-width: 220px;
-  height: 24px;
+  min-width: 0;
+  height: 28px;
   padding: 0 4px 0 8px;
   border-radius: 8px;
 }
@@ -743,17 +726,27 @@ button.team-worktree:hover {
 }
 
 .tabs-close {
+  opacity: 0;
   padding: 0 6px;
   color: var(--text-3);
 }
 
-.cli-tag {
-  font-size: 9px;
-  letter-spacing: 0.04em;
-  color: var(--text-3);
-  max-width: 44px;
-  overflow: hidden;
-  white-space: nowrap;
+.tabs-item:hover .tabs-close,
+.tabs-item.on .tabs-close,
+.tabs-item:focus-within .tabs-close {
+  opacity: 1;
+}
+
+.agent-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-2);
 }
 
 .terminal-name {
@@ -773,13 +766,43 @@ button.team-worktree:hover {
 .terminal-body {
   flex: 1;
   min-height: 0;
-  padding: 8px 12px;
+  position: relative;
+  overflow: hidden;
   background: var(--bg);
 }
 
 .terminal-view {
   height: 100%;
 }
+
+.terminal-pane {
+  padding: 32px 12px 8px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+
+.terminal-pane.on { box-shadow: inset 0 0 0 1px var(--blue); }
+
+.pane-actions {
+  position: absolute;
+  top: 3px;
+  right: 6px;
+  display: flex;
+  gap: 2px;
+}
+
+.pane-split { pointer-events: none; }
+
+.pane-divider {
+  position: absolute;
+  z-index: 20;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.pane-divider.row { top: 0; bottom: 0; width: 6px; transform: translateX(-50%); cursor: col-resize; }
+.pane-divider.column { left: 0; right: 0; height: 6px; transform: translateY(-50%); cursor: row-resize; }
+.pane-divider:hover, .pane-divider.dragging, .pane-divider:focus-visible { background: var(--blue); opacity: .5; }
 
 .terminal-error {
   margin: 0;
@@ -1838,6 +1861,12 @@ button.team-worktree:hover {
   padding: 8px 8px;
   border-radius: 6px;
   color: var(--text-2);
+}
+
+.palette-group {
+  padding: 8px 8px 4px;
+  font-size: 11px;
+  color: var(--text-3);
 }
 
 .pick {

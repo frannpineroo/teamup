@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { client } from '../../client'
 import type { AgentClis } from '../../client/types'
 import { pickUpTasks } from '../../lib/pickUp'
+import { currentWorktree } from '../../store/worktrees'
 import { terminal } from '../../store/terminal'
 import { useDomain } from '../../store/workspace'
 import { Button } from './Button'
@@ -34,12 +35,12 @@ export function DeskEmpty() {
           <Button
             key={cli.id}
             variant={i === 0 ? 'primary' : 'default'}
-            onClick={() => void terminal.openTab(cli.id)}
+            onClick={() => void terminal.openTab(cli.id, 80, 24, undefined, undefined, currentWorktree())}
           >
             {cli.name}
           </Button>
         ))}
-        {clis && <Button onClick={() => void terminal.openTab('')}>Shell</Button>}
+        {clis && <Button onClick={() => void terminal.openTab('', 80, 24, undefined, undefined, currentWorktree())}>Shell</Button>}
       </div>
       {tasks.length > 0 && (
         <section className="desk-pickup" aria-label="Pick up a task">

@@ -135,7 +135,7 @@ describe('coming back to the tab', () => {
   it('closing the tab clears them', async () => {
     const { terminal, alerts } = await twoTabs()
     client.terminal.emitWaiting('term-2', 'Claude Code')
-    await terminal.closeTab('term-2')
+    await terminal.closeSession('term-2')
     expect(terminal.getState().waiting).toEqual([])
     expect(alerts.getState()).toEqual([])
   })
@@ -146,7 +146,7 @@ describe('starting', () => {
     const { terminal, alerts } = await twoTabs()
     client.terminal.emitWaiting('term-2', 'Claude Code')
     stop()
-    await terminal.closeTab('term-2')
+    await terminal.closeSession('term-2')
     expect(alerts.getState()).toHaveLength(1)
     stop = alerts.start()
     expect(alerts.getState()).toEqual([])
@@ -193,5 +193,65 @@ describe('the alert list', () => {
     alerts.dismiss('a')
     alerts.dismissWhere((a) => a.key === 'b')
     expect(alerts.getState().map((a) => a.key)).toEqual(['c'])
+  })
+})
+
+
+describe('background worktrees', () => {
+  async function background() {
+    const s = await stores()
+    s.terminal.setWorktrees([{ path: '/w/a', main: true }, { path: '/w/b', main: false }])
+    await s.terminal.openTab('claude', 80, 24, undefined, undefined, '/w/a')
+    await s.terminal.openTab('claude', 80, 24, undefined, undefined, '/w/b')
+    return s
+  }
+
+  it('clicking a waiting alert of another worktree selects that worktree', async () => {
+    const { terminal, alerts, openTarget } = await background()
+    client.terminal.emitWaiting('term-1', 'Claude Code')
+    openTarget(alerts.getState()[0].target)
+    expect(terminal.getState()).toMatchObject({ selected: '/w/a', activeId: 'term-1' })
+    expect(alerts.getState()).toEqual([])
+  })
+
+  it('a waiting agent in a background worktree still raises the alert and the macOS notification', async () => {
+    const { terminal, alerts } = await background()
+    terminal.setDeskVisible(true)
+    client.terminal.emitWaiting('term-1', 'Claude Code')
+    expect(terminal.getState()).toMatchObject({ selected: '/w/b', waiting: ['term-1'] })
+    expect(alerts.getState()[0].target).toEqual({ kind: 'terminal', terminalId: 'term-1' })
+    expect(client.notifications.notify).toHaveBeenCalledWith('Claude Code is waiting', 'Claude Code', { kind: 'terminal', terminalId: 'term-1' })
+  })
+})
+
+describe('split pane visibility', () => {
+  it('a visible pane that is not focused raises no alert', async () => {
+    const { terminal, alerts } = await stores()
+    await terminal.openTab('claude')
+    await terminal.split('row')
+    hasFocus.mockReturnValue(true)
+    terminal.setDeskVisible(true)
+    client.terminal.emitWaiting('term-1', 'Claude Code')
+    expect(terminal.getState().activeId).toBe('term-2')
+    expect(terminal.getState().waiting).toEqual([])
+    expect(alerts.getState()).toEqual([])
+    expect(client.notifications.notify).not.toHaveBeenCalled()
+  })
+
+  it.each(['another tab', 'hidden Desk'])('a pane in %s raises an alert and all visible marks clear together on return', async (hidden) => {
+    const { terminal, alerts } = await stores()
+    await terminal.openTab('claude')
+    await terminal.split('row')
+    if (hidden === 'another tab') await terminal.openTab('codex')
+    hasFocus.mockReturnValue(true)
+    terminal.setDeskVisible(hidden === 'another tab')
+    client.terminal.emitWaiting('term-1', 'Claude Code')
+    client.terminal.emitWaiting('term-2', 'Shell')
+    expect(terminal.getState().waiting).toEqual(['term-1', 'term-2'])
+    expect(alerts.getState()).toHaveLength(2)
+    terminal.select('term-1')
+    terminal.setDeskVisible(true)
+    expect(terminal.getState().waiting).toEqual([])
+    expect(alerts.getState()).toEqual([])
   })
 })

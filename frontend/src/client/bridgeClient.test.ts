@@ -300,3 +300,26 @@ describe('BridgeClient sign-in and invitations', () => {
     delete (window as { wails?: unknown }).wails
   })
 })
+
+describe('BridgeClient files and editors', () => {
+  it('lists files from the selected worktree through GitListFiles', async () => {
+    const api = { GitListFiles: vi.fn(async () => ({ files: ['file with spaces.txt'], truncated: true })) }
+    Object.assign(window, { teamup: api, wails: { Events: { On: () => () => {} } } })
+    const client = new BridgeClient()
+    expect(await client.git.listFiles()).toEqual({ files: ['file with spaces.txt'], truncated: true })
+    expect(api.GitListFiles).toHaveBeenCalledWith()
+  })
+
+  it('lists editors and opens a path without changing its arguments', async () => {
+    const editors = [{ id: 'vscode', name: 'Visual Studio Code', installed: true }, { id: 'cursor', name: 'Cursor', installed: false }]
+    const api = { EditorList: vi.fn(async () => editors), EditorOpen: vi.fn(async () => {}) }
+    Object.assign(window, { teamup: api, wails: { Events: { On: () => () => {} } } })
+    const client = new BridgeClient()
+    expect(await client.editors.list()).toEqual(editors)
+    expect(api.EditorList).toHaveBeenCalledWith()
+    await client.editors.open('vscode', 'file with spaces.txt')
+    expect(api.EditorOpen).toHaveBeenCalledWith('vscode', 'file with spaces.txt')
+    api.EditorOpen.mockRejectedValueOnce(Object.assign(new Error('missing'), { cause: { code: 'editor_missing', message: 'editor is not installed' } }))
+    await expect(client.editors.open('cursor', 'file.txt')).rejects.toMatchObject({ code: 'editor_missing' })
+  })
+})
