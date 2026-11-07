@@ -43,7 +43,7 @@ export function Desk({ visible, start, empty = 'start' }: { visible: boolean; st
         empty === 'project' ? <DeskEmpty /> : <Start />
       ) : (
         <>
-          <TerminalTabs onClose={close.request} start={start} />
+          <TerminalTabs onClose={close.requestSession} start={start} />
           {start?.on && <Start />}
           <div className="terminal-body" hidden={start?.on}>
             {tabs.map((tab) => (

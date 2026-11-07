@@ -610,9 +610,9 @@ export function WorkspaceProvider({
     return () => window.removeEventListener('focus', onFocus)
   }, [boot.status, reloadGit])
 
-  // --- the git context is the worktree of the active tab --------------------------------
+  // --- the git context is the selected worktree --------------------------------
   // One select at a time, ending on the latest: Wails runs calls concurrently, and a slower
-  // earlier one would leave Git on another tab's worktree. A folder that cannot be selected
+  // earlier one would leave Git on another selected worktree. A folder that cannot be selected
   // falls back to the clone. Nothing read from the previous worktree stays.
   const gitContext = useTerminal(activeWorktree)
   const gitContextRef = useRef('')

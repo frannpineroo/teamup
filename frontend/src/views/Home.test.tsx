@@ -236,6 +236,16 @@ describe('Home', () => {
     expect(screen.queryByText('New project…')).toBeNull()
   })
 
+  it('revealDesk hides Start while keeping its terminal session', async () => {
+    await renderHome()
+    const { terminal } = await import('../store/terminal')
+    await act(() => terminal.openTab(''))
+    fireEvent.click(screen.getByRole('tab', { name: 'Start' }))
+    act(() => terminal.revealDesk())
+    expect(screen.getByRole('tab', { name: 'Start' }).getAttribute('aria-selected')).toBe('false')
+    expect(terminal.getState().activeId).toBe('term-1')
+  })
+
   it('opening a terminal while Start is picked shows the new terminal', async () => {
     await renderHome()
     const { terminal } = await import('../store/terminal')

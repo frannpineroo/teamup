@@ -22,16 +22,16 @@ describe('worktrees store', () => {
     expect(worktrees.getState()).toEqual([primary])
   })
 
-  it('currentWorktree is the active tab\'s, or nothing when it is gone', async () => {
+  it('currentWorktree is the selected worktree, including with no tabs', async () => {
     const { worktrees, currentWorktree } = await import('./worktrees')
     const { terminal } = await import('./terminal')
     client.worktrees.stored = [primary, { ...primary, path: '/w/a', main: false }]
     await worktrees.reload()
-    expect(currentWorktree()).toBeUndefined()
-    await terminal.openTab('', 80, 24, undefined, undefined, '/w/a')
+    expect(currentWorktree()).toBe('/repo')
+    terminal.selectWorktree('/w/a')
     expect(currentWorktree()).toBe('/w/a')
     client.worktrees.stored = [primary]
     await worktrees.reload()
-    expect(currentWorktree()).toBeUndefined()
+    expect(currentWorktree()).toBe('/repo')
   })
 })

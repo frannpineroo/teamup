@@ -17,7 +17,7 @@ afterEach(() => vi.restoreAllMocks())
 
 describe('terminal store', () => {
   it('starts with no tabs', () => {
-    expect(mod.terminal.getState()).toEqual({ tabs: [], activeId: null, reveal: 0, error: null, waiting: [], deskVisible: false })
+    expect(mod.terminal.getState()).toEqual({ tabs: [], layouts: [], known: [], selected: '', activeBy: {}, activeId: null, reveal: 0, error: null, waiting: [], deskVisible: false })
   })
 
   it('opens a tab, makes it active and reveals it', async () => {
@@ -59,7 +59,7 @@ describe('terminal store', () => {
     await mod.terminal.openTab('')
     await mod.terminal.openTab('')
     const [first, second] = mod.terminal.getState().tabs
-    await mod.terminal.closeTab(first.id)
+    await mod.terminal.closeSession(first.id)
     expect(mod.terminal.getState().activeId).toBe(second.id)
     expect(client.terminal.close).toHaveBeenCalledWith(first.id)
   })
@@ -92,13 +92,121 @@ describe('leaving a project', () => {
     expect(client.terminal.close).toHaveBeenCalledTimes(2)
   })
 
-  it('activeWorktree is the active tab\'s, and empty with none', async () => {
+  it("activeWorktree is the selected worktree, '' for Other terminals and Home", async () => {
     expect(mod.activeWorktree(mod.terminal.getState())).toBe('')
-    await mod.terminal.openTab('', 80, 24, undefined, undefined, '/w/a')
-    await mod.terminal.openTab('')
+    mod.terminal.setWorktrees([{ path: '/w/a', main: true }, { path: '/w/b', main: false }])
+    mod.terminal.selectWorktree('/w/b')
+    expect(mod.activeWorktree(mod.terminal.getState())).toBe('/w/b')
+    await mod.terminal.openTab('', 80, 24, undefined, undefined, '/gone')
+    expect(mod.terminal.getState().selected).toBe(mod.OTHER_TERMINALS)
     expect(mod.activeWorktree(mod.terminal.getState())).toBe('')
-    mod.terminal.select('term-1')
-    expect(mod.activeWorktree(mod.terminal.getState())).toBe('/w/a')
   })
 })
 
+const list = [{ path: '/w/a', main: true }, { path: '/w/b', main: false }]
+const open = (path: string) => mod.terminal.openTab('', 80, 24, undefined, undefined, path)
+
+describe('worktree groups', () => {
+  it('each worktree keeps its own tabs and active tab', async () => {
+    mod.terminal.setWorktrees(list)
+    await open('/w/a')
+    await open('/w/a')
+    await open('/w/b')
+    expect(mod.groupLayouts(mod.terminal.getState(), '/w/a').map((l) => l.id)).toEqual(['tab-term-1', 'tab-term-2'])
+    expect(mod.groupLayouts(mod.terminal.getState(), '/w/b').map((l) => l.id)).toEqual(['tab-term-3'])
+    mod.terminal.selectWorktree('/w/a')
+    expect(mod.terminal.getState().activeId).toBe('term-2')
+    expect(mod.visiblePanes(mod.terminal.getState())).toEqual(['term-2'])
+    mod.terminal.selectTab('tab-term-1')
+    expect(mod.terminal.getState().activeId).toBe('term-1')
+    mod.terminal.selectTab('tab-term-3')
+    expect(mod.terminal.getState().selected).toBe('/w/a')
+    expect(mod.terminal.getState().activeId).toBe('term-1')
+  })
+
+  it('opening in another worktree switches to it', async () => {
+    mod.terminal.setWorktrees(list)
+    await open('/w/a')
+    await open('/w/b')
+    expect(mod.terminal.getState().selected).toBe('/w/b')
+    expect(mod.activeLayout(mod.terminal.getState())?.worktree).toBe('/w/b')
+  })
+
+  it('closing the last tab of a background worktree keeps the selection', async () => {
+    mod.terminal.setWorktrees(list)
+    await open('/w/a')
+    await open('/w/b')
+    const reveal = mod.terminal.getState().reveal
+    mod.terminal.exited('term-1')
+    expect(mod.terminal.getState()).toMatchObject({ selected: '/w/b', activeId: 'term-2', reveal })
+    expect(mod.terminal.getState().activeBy['/w/a']).toBeUndefined()
+  })
+
+  it("a removed worktree's tabs go to Other terminals", async () => {
+    mod.terminal.setWorktrees(list)
+    await open('/w/a')
+    await open('/w/b')
+    mod.terminal.setWorktrees([list[0]])
+    expect(mod.groupOf(mod.terminal.getState(), '/w/b')).toBe(mod.OTHER_TERMINALS)
+    expect(mod.groupLayouts(mod.terminal.getState(), '/w/a').map((l) => l.id)).toEqual(['tab-term-1'])
+    expect(mod.groupLayouts(mod.terminal.getState(), mod.OTHER_TERMINALS).map((l) => l.id)).toEqual(['tab-term-2'])
+    expect(mod.terminal.getState().selected).toBe('/w/a')
+    mod.terminal.select('term-2')
+    mod.terminal.setWorktrees([list[0]])
+    expect(mod.terminal.getState().selected).toBe(mod.OTHER_TERMINALS)
+    await mod.terminal.closeLayout('tab-term-2')
+    expect(mod.terminal.getState().tabs.map((t) => t.id)).toEqual(['term-1'])
+    expect(mod.terminal.getState().selected).toBe('/w/a')
+  })
+
+  it('select(sessionId) jumps to its worktree', async () => {
+    mod.terminal.setWorktrees(list)
+    await open('/w/a')
+    await open('/w/b')
+    mod.terminal.select('term-1')
+    expect(mod.terminal.getState()).toMatchObject({ selected: '/w/a', activeId: 'term-1' })
+  })
+
+  it('with no worktrees everything is one group', async () => {
+    await open('/w/a')
+    await open('/w/b')
+    expect(mod.groupLayouts(mod.terminal.getState(), '')).toHaveLength(2)
+    expect(mod.terminal.getState().selected).toBe('')
+    expect(mod.activeWorktree(mod.terminal.getState())).toBe('')
+  })
+
+  it('waiting belongs only to its own group', async () => {
+    mod.terminal.setWorktrees(list)
+    await open('/w/a')
+    await open('/w/b')
+    mod.terminal.markWaiting('term-1')
+    expect(mod.groupWaiting('/w/a')(mod.terminal.getState())).toBe(true)
+    expect(mod.groupWaiting('/w/b')(mod.terminal.getState())).toBe(false)
+  })
+
+  it('closeAll clears tabs, layouts and the selection', async () => {
+    mod.terminal.setWorktrees(list)
+    await open('/w/a')
+    await mod.terminal.closeAll()
+    expect(mod.terminal.getState()).toMatchObject({ tabs: [], layouts: [], activeBy: {}, selected: '', activeId: null })
+  })
+
+  it('revealDesk reveals the selected group without switching sessions', async () => {
+    mod.terminal.setWorktrees(list)
+    await open('/w/a')
+    mod.terminal.selectWorktree('/w/b')
+    const before = mod.terminal.getState().reveal
+    mod.terminal.revealDesk()
+    expect(mod.terminal.getState()).toMatchObject({ selected: '/w/b', activeId: null, reveal: before + 1 })
+  })
+})
+
+
+it('a task tab is not named, a renamed one is', async () => {
+  await mod.terminal.openTab('claude', 80, 24, { id: 'task-12', seq: 12, title: 'Fix login' }, 'Fix login')
+  expect(mod.terminal.getState().tabs[0]).toMatchObject({ name: 'Fix login', named: false })
+  mod.terminal.rename('term-1', 'My name')
+  expect(mod.terminal.getState().tabs[0]).toMatchObject({ name: 'My name', named: true })
+  await mod.terminal.openTab('claude', 80, 24, { id: 'task-12', seq: 12, title: 'Fix login' }, 'Custom')
+  expect(mod.terminal.getState().tabs[1].named).toBe(true)
+})

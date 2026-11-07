@@ -12,12 +12,12 @@ beforeEach(async () => {
 })
 
 describe('NewTerminalButton', () => {
-  it('stays in the worktree of the active tab', async () => {
+  it('opens in the selected worktree', async () => {
     client.worktrees.stored = [{ path: '/w/a', name: 'a', branch: 'a', head: 's', main: false }]
     const { worktrees } = await import('../../store/worktrees')
     const { terminal } = await import('../../store/terminal')
     await worktrees.reload()
-    await act(() => terminal.openTab('', 80, 24, undefined, undefined, '/w/a'))
+    act(() => terminal.selectWorktree('/w/a'))
     const { NewTerminalButton } = await import('./NewTerminalButton')
     render(<NewTerminalButton />)
     fireEvent.click(screen.getByRole('button', { name: 'New terminal' }))

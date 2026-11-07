@@ -54,7 +54,7 @@ export function useWorkOnTask(task: Task | null) {
         messages: task.conversation.map((m) => ({ author: name(m.authorId), at: m.at, body: m.body, ...(m.anchor ? { location: where(m.anchor) } : {}) })),
         review,
       })
-      await terminal.openTab(cli, 80, 24, { id: task.id, seq: task.seq, prompt }, task.title, worktree)
+      await terminal.openTab(cli, 80, 24, { id: task.id, seq: task.seq, prompt, title: task.title }, task.title, worktree)
     },
     [task, index],
   )

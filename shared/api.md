@@ -676,8 +676,9 @@ installed unless the person runs it. Output arrives as the Wails events `termina
 
 A tab carries `worktree`, the folder of the worktree it runs in (absent without a clone; also
 in `list()`). `open` takes it as an optional last argument: omitted is the clone itself, and a
-folder that is not one of the clone's worktrees is refused with `bad_request`. The worktree of
-the active tab is the git context: every `git` call reads it.
+folder that is not one of the clone's worktrees is refused with `bad_request`. The worktree
+selected in the Desk sidebar is the git context: every `git` call reads it, whether it has
+tabs or not.
 
 A tab opened with a task carries its `taskId` (also in `list()`) and is titled
 `#<seq> · <CLI>` (`#<seq>` for a plain shell). While such a tab is alive, the desktop

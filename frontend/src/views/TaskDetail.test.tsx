@@ -52,7 +52,7 @@ describe('TaskDetail working', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Claude Code' }))
     await vi.waitFor(() => expect(client.terminal.open).toHaveBeenLastCalledWith('claude', 80, 24, expect.objectContaining({ id: 'task-12', seq: 12 })))
     const { terminal } = await import('../store/terminal')
-    await vi.waitFor(() => expect(terminal.getState().tabs.at(-1)?.name).toBe('Login'))
+    await vi.waitFor(() => expect(terminal.getState().tabs.at(-1)).toMatchObject({ name: 'Login', named: false }))
   })
 
   it('is hidden when the terminal is not supported', async () => {
@@ -321,15 +321,24 @@ describe('Work on this in a worktree', () => {
 })
 
 describe('the git context', () => {
+  async function contextDetail() {
+    const client = await freshClient()
+    client.worktrees.stored = [primary, ...['a', 'b', 'c', 'gone'].map((name) => ({ ...primary, path: `/w/${name}`, name, main: false }))]
+    client.git.folder.mockResolvedValue({ path: '/repo', state: 'linked', branch: 'main' })
+    const booted = await openDetail({}, client)
+    await vi.waitFor(() => expect(client.worktrees.select).toHaveBeenLastCalledWith('/repo'))
+    return booted
+  }
+
   afterEach(async () => {
     const { resetTerminalStore } = await import('../store/terminal')
     resetTerminalStore()
   })
 
   it('follows the active tab, and reloads git when it changes', async () => {
-    const { client } = await linkedDetail()
+    const { client } = await contextDetail()
     const { terminal } = await import('../store/terminal')
-    expect(client.worktrees.select).not.toHaveBeenCalled()
+    expect(client.worktrees.select).toHaveBeenLastCalledWith('/repo')
     await act(() => terminal.openTab('', 80, 24, undefined, undefined, '/w/a'))
     await vi.waitFor(() => expect(client.worktrees.select).toHaveBeenLastCalledWith('/w/a'))
     const reads = client.git.status.mock.calls.length
@@ -341,7 +350,7 @@ describe('the git context', () => {
   })
 
   it('selects one at a time and ends on the last, skipping the ones in between', async () => {
-    const { client } = await linkedDetail()
+    const { client } = await contextDetail()
     const { terminal } = await import('../store/terminal')
     await act(async () => {
       await terminal.openTab('', 80, 24, undefined, undefined, '/w/a')
@@ -363,7 +372,7 @@ describe('the git context', () => {
   })
 
   it('a worktree that cannot be selected falls back to the clone', async () => {
-    const { client } = await linkedDetail()
+    const { client } = await contextDetail()
     const { terminal } = await import('../store/terminal')
     client.worktrees.select.mockRejectedValueOnce(new Error('gone'))
     await act(() => terminal.openTab('', 80, 24, undefined, undefined, '/w/gone'))
@@ -371,7 +380,7 @@ describe('the git context', () => {
   })
 
   it('a file read under one worktree is read again under another', async () => {
-    const { client, store } = await linkedDetail()
+    const { client, store } = await contextDetail()
     const { terminal } = await import('../store/terminal')
     await act(() => store.openFile('README.md'))
     await vi.waitFor(() => expect(client.git.file).toHaveBeenCalledTimes(1))

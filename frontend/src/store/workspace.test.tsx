@@ -649,7 +649,7 @@ describe('working presence', () => {
     await act(() => terminal.openTab('claude', 80, 24, { id: 'task-1', seq: 1 }))
     await act(() => terminal.openTab('', 80, 24, { id: 'task-2', seq: 2 }))
     expect(client.presence.at(-1)).toMatchObject({ currentTaskId: 'task-2', activity: 'Working on #2' })
-    await act(() => terminal.closeTab(terminal.getState().tabs.at(-1)!.id))
+    await act(() => terminal.closeSession(terminal.getState().tabs.at(-1)!.id))
     expect(client.presence.at(-1)).toMatchObject({ currentTaskId: 'task-1', activity: 'Working on #1 with Claude Code' })
   })
 
@@ -763,4 +763,23 @@ describe('presence worktrees', () => {
     )
     terminal.closeAll()
   })
+})
+
+
+it('the selected worktree decides the git context, with or without tabs', async () => {
+  const client = await freshClient()
+  client.worktrees.stored = [
+    { path: '/repo', name: 'main', branch: 'main', head: 's', main: true },
+    { path: '/w/a', name: 'a', branch: 'a', head: 's', main: false },
+  ]
+  await bootWorkspace({}, undefined, { client })
+  const { terminal } = await import('./terminal')
+  await waitFor(() => expect(client.worktrees.select).toHaveBeenLastCalledWith('/repo'))
+  act(() => terminal.selectWorktree('/w/a'))
+  await waitFor(() => expect(client.worktrees.select).toHaveBeenLastCalledWith('/w/a'))
+  expect(terminal.getState().tabs).toEqual([])
+  await act(() => terminal.openTab('', 80, 24, undefined, undefined, '/repo'))
+  await waitFor(() => expect(client.worktrees.select).toHaveBeenLastCalledWith('/repo'))
+  act(() => terminal.selectWorktree('/w/a'))
+  await waitFor(() => expect(client.worktrees.select).toHaveBeenLastCalledWith('/w/a'))
 })
