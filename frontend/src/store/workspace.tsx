@@ -19,6 +19,7 @@ import { emptyEntities, LABEL_COLORS, type Entities, type Id, type Label, type L
 import { viewerFor } from '../domain/visibility'
 import { mentionsUser } from '../lib/mentions'
 import { nid } from '../lib/names'
+import { useShortcuts } from '../lib/shortcuts'
 import { loadRecentTasks, noteRecentTask } from '../lib/recentTasks'
 import { DEFAULT_QUERY, loadTaskQuery, saveTaskQuery, type TaskQuery } from '../lib/taskQuery'
 import {
@@ -72,6 +73,7 @@ type Action =
   | { type: 'open-pr'; number: number }
   | { type: 'set-task-query'; patch: Partial<TaskQuery> }
   | { type: 'set-palette'; open: boolean }
+  | { type: 'set-finder'; open: boolean }
   | { type: 'set-settings-section'; section: SettingsSection }
   | { type: 'set-prompt'; prompt: PromptKind | null; status?: TaskStatus }
   | { type: 'focus-composer' }
@@ -148,6 +150,7 @@ type UiState = {
   taskQuery: TaskQuery
   settingsSection: SettingsSection
   paletteOpen: boolean
+  finderOpen: boolean
   prompt: PromptKind | null
   /** The status Create task opens with (the + of a board column or tree group). */
   newTaskStatus: TaskStatus
@@ -166,6 +169,7 @@ const initialUi: UiState = {
   taskQuery: DEFAULT_QUERY,
   settingsSection: 'account',
   paletteOpen: false,
+  finderOpen: false,
   prompt: null,
   newTaskStatus: 'backlog',
   toasts: [],
@@ -186,6 +190,7 @@ type Store = {
   taskQuery: TaskQuery
   settingsSection: SettingsSection
   paletteOpen: boolean
+  finderOpen: boolean
   prompt: PromptKind | null
   newTaskStatus: TaskStatus
   toasts: Toast[]
@@ -218,6 +223,8 @@ type Store = {
   linkFolder: (path: string) => Promise<void>
   cloneRepo: (url: string, parentDir: string) => Promise<void>
   gitFiles: GitFileCache
+  /** The worktree path the bridge has already selected; the Finder lists files only once it matches the selected worktree. */
+  gitContextReady: string
   reloadGitFile: (path: string) => void
   connection: ConnectionStatus
   orgId: Id
@@ -275,6 +282,7 @@ type Domain = Pick<
   | 'cloneRepo'
   | 'reloadGitTree'
   | 'gitFiles'
+  | 'gitContextReady'
   | 'reloadGitFile'
 >
 
@@ -292,6 +300,7 @@ type Ui = Pick<
   | 'taskQuery'
   | 'settingsSection'
   | 'paletteOpen'
+  | 'finderOpen'
   | 'prompt'
   | 'newTaskStatus'
   | 'toasts'
@@ -342,6 +351,7 @@ export function WorkspaceProvider({
   const [gitTree, setGitTree] = useState<GitFileNode | null>(null)
   const [gitTreeState, setGitTreeState] = useState<LoadState>({ status: 'loading' })
   const [gitFiles, setGitFiles] = useState<GitFileCache>({})
+  const [gitContextReady, setGitContextReady] = useState('')
   const [connection, setConnection] = useState<ConnectionStatus>('connecting')
   const [ui, setUi] = useState<UiState>(() => ({ ...initialUi, taskQuery: loadTaskQuery() }))
   const [gitFolder, setGitFolder] = useState<FolderState>({ status: 'loading' })
@@ -630,6 +640,7 @@ export function WorkspaceProvider({
       }
       selectingRef.current = false
       if (cancelledRef.current) return
+      setGitContextReady(applied)
       inflightFiles.current.clear()
       fileGenRef.current.clear()
       setGitFiles({})
@@ -850,13 +861,17 @@ export function WorkspaceProvider({
     return () => window.clearTimeout(id)
   }, [ui.toasts])
 
+  useShortcuts((shortcut) => {
+    if (shortcut.id === 'search') setUi((prev) => ({ ...prev, finderOpen: !prev.finderOpen, paletteOpen: false, prompt: null }))
+  })
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
-        setUi((prev) => ({ ...prev, paletteOpen: !prev.paletteOpen }))
+        setUi((prev) => ({ ...prev, paletteOpen: !prev.paletteOpen, finderOpen: false }))
       }
-      if (e.key === 'Escape') setUi((prev) => ({ ...prev, paletteOpen: false, prompt: null }))
+      if (e.key === 'Escape') setUi((prev) => ({ ...prev, paletteOpen: false, finderOpen: false, prompt: null }))
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -893,7 +908,10 @@ export function WorkspaceProvider({
         setUi((prev) => ({ ...prev, settingsSection: action.section }))
         return
       case 'set-palette':
-        setUi((prev) => ({ ...prev, paletteOpen: action.open, prompt: action.open ? null : prev.prompt }))
+        setUi((prev) => ({ ...prev, paletteOpen: action.open, finderOpen: action.open ? false : prev.finderOpen, prompt: action.open ? null : prev.prompt }))
+        return
+      case 'set-finder':
+        setUi((prev) => ({ ...prev, finderOpen: action.open, paletteOpen: action.open ? false : prev.paletteOpen, prompt: action.open ? null : prev.prompt }))
         return
       case 'set-prompt':
         setUi((prev) => ({ ...prev, prompt: action.prompt, paletteOpen: false, newTaskStatus: action.status ?? 'backlog' }))
@@ -1228,6 +1246,7 @@ export function WorkspaceProvider({
       linkFolder,
       cloneRepo,
       gitFiles,
+      gitContextReady,
       reloadGitFile,
     }
   }, [
@@ -1259,6 +1278,7 @@ export function WorkspaceProvider({
     linkFolder,
     cloneRepo,
     gitFiles,
+    gitContextReady,
     reloadGitFile,
     stableDispatch,
     openView,
@@ -1288,6 +1308,7 @@ export function WorkspaceProvider({
       taskQuery: ui.taskQuery,
       settingsSection: ui.settingsSection,
       paletteOpen: ui.paletteOpen,
+      finderOpen: ui.finderOpen,
       prompt: ui.prompt,
       newTaskStatus: ui.newTaskStatus,
       toasts: ui.toasts,
@@ -1364,6 +1385,7 @@ export function useWorkspace(): Store {
     taskQuery: ui.taskQuery,
     settingsSection: ui.settingsSection,
     paletteOpen: ui.paletteOpen,
+    finderOpen: ui.finderOpen,
     prompt: ui.prompt,
     newTaskStatus: ui.newTaskStatus,
     toasts: ui.toasts,

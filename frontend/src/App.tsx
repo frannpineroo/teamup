@@ -41,7 +41,7 @@ const MemoNotifications = memo(Notifications)
 
 export default function App() {
   const { view, openView } = useDomain()
-  const { filePath, paletteOpen } = useUi()
+  const { filePath, paletteOpen, finderOpen } = useUi()
   const [panelOpen, setPanelOpen] = useState(loadPanelOpen)
   const [sidebarOpen, setSidebarOpen] = useState(loadSidebarOpen)
   const [sidebarWidth, setSidebarWidth] = useState(() => loadPaneWidth('sidebar'))
@@ -125,7 +125,7 @@ export default function App() {
           </div>
         )}
         <main className="main" data-scroll-root>
-          <MemoDesk keys={!paletteOpen} empty="project" visible={view === 'terminal' && !filePath} />
+          <MemoDesk keys={!paletteOpen && !finderOpen} empty="project" visible={view === 'terminal' && !filePath} />
           {filePath ? (
             <FileView />
           ) : (

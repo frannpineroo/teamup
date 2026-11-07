@@ -1863,6 +1863,12 @@ button.team-worktree:hover {
   color: var(--text-2);
 }
 
+.palette-group {
+  padding: 8px 8px 4px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
 .pick {
   display: flex;
   justify-content: space-between;
