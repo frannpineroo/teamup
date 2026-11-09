@@ -15,11 +15,12 @@ const position = ({ x, y, w, h }: { x: number; y: number; w: number; h: number }
  * visibility change; neither a split nor a reordered tab moves an xterm to a new parent. */
 export function TabPanes({ layout, visible }: { layout?: TabLayout; visible: boolean }) {
   const tabs = useTerminal((s) => s.tabs)
+  const project = useTerminal((s) => s.project)
   const layouts = useTerminal((s) => s.layouts)
   const close = useCloseTerminal()
   const positions = new Map(layouts.flatMap((l) => paneRects(l.root).map((rect) => [rect.id, { rect, layout: l }] as const)))
   return <>
-    {tabs.map((tab) => {
+    {tabs.filter((tab) => tab.project === project).map((tab) => {
       const pane = positions.get(tab.id)
       if (!pane) return null
       const onScreen = visible && pane.layout.id === layout?.id

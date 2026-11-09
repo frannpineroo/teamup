@@ -310,3 +310,17 @@ describe('Desk shortcuts', () => {
     expect(terminal.getState().activeId).toBe('term-1')
   })
 })
+
+it("shows only the current project's sessions", async () => {
+  const { terminal } = await renderDesk()
+  act(() => terminal.setProject('P1'))
+  await act(() => terminal.openTab('claude'))
+  act(() => terminal.setProject('P2'))
+  await act(() => terminal.openTab('codex'))
+  expect(screen.queryByTestId('terminal-term-1')).toBeNull()
+  expect(screen.getByTestId('terminal-term-2')).toBeTruthy()
+  act(() => terminal.setProject('P1'))
+  expect(screen.getByTestId('terminal-term-1')).toBeTruthy()
+  expect(screen.queryByTestId('terminal-term-2')).toBeNull()
+  expect(client.terminal.close).not.toHaveBeenCalled()
+})

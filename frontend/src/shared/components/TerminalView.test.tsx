@@ -28,6 +28,7 @@ let client: ReturnType<typeof installFakeClient>
 beforeEach(() => {
   client = installFakeClient()
   resetTerminalStore()
+  terminal.addTab(tab, tab.project)
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
 })
 afterEach(() => {
