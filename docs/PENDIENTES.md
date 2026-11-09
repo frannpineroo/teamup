@@ -391,6 +391,9 @@ Pendiente de evidencia adicional:
       bug real (agente que arranca lento desarmaba el turno), corregido en 71c3d3fa. Merge a
       main 5ad1a36b, pusheado; CI de main en verde.
 - [ ] Probar en la app que un agente que tarda en arrancar avisa igual al terminar su turno.
+- [ ] `termsvc` volvió a fallar una vez en el pre-push del 2026-11-09 (después de 71c3d3fa);
+      el reintento pasó y la prueba de estrés no lo reprodujo. Identificar qué test falla
+      (correr el gate guardando la salida) antes de suponer que es carga.
 - [ ] Reinstalar la copia de uso diario con `scripts/local/install.sh` (cerrar la app antes):
       `/Applications/teamup.app` todavía no tiene varios proyectos ni Sessions.
 - [ ] Hacer obligatorio `Main QA gate` en la protección remota cuando GitHub lo permita.
