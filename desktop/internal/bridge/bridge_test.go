@@ -100,7 +100,7 @@ func assertCode(t *testing.T, err error, code string) {
 }
 
 func TestMethodSetMatchesBridgeApi(t *testing.T) {
-	want := []string{"AcceptInvitation", "AcceptInvitationByID", "AgentCLIs", "AgentSessions", "AuthMethods", "CancelSignIn", "CheckAssignments",
+	want := []string{"AcceptInvitation", "AcceptInvitationByID", "AgentCLIs", "AgentSessionModified", "AgentSessions", "AuthMethods", "CancelSignIn", "CheckAssignments",
 		"CloneTo", "CloneWorkspace", "CloseWorkspace", "CreateAgent",
 		"CreateInvitation", "CreateWorkspace", "DeclineInvitation", "DeleteWorkspace", "EditorList", "EditorOpen", "EmailSend", "EmailVerify",
 		"GitAllBranches", "GitBranches", "GitCheckout", "GitCommit", "GitCompare", "GitCreateBranch", "GitDefaultBase", "GitDiff", "GitFetch",
@@ -108,8 +108,8 @@ func TestMethodSetMatchesBridgeApi(t *testing.T) {
 		"InspectFolder", "LinkWorkspace", "ListAgents", "ListInvitations", "ListMembers", "ListMyInvitations", "ListWorkspaceMembers",
 		"Mutate", "Notify", "OpenWorkspace", "PickWorkspaceFolder", "PublishPresence", "RecentWorkspaces", "RemoveMember", "Resume", "RevokeInvitation",
 		"SeeAssignment", "Session", "SignIn", "SignOut", "SignedOutReason", "Snapshot",
-		"TerminalClose", "TerminalList", "TerminalOpen", "TerminalResize", "TerminalSupported", "TerminalWrite",
-		"Typing", "UnseenAssignments", "UpdateMember", "UpdateWorkspace", "WorkspaceFolder",
+		"TerminalClose", "TerminalList", "TerminalOpen", "TerminalResize", "TerminalResume", "TerminalSupported", "TerminalWrite",
+		"Typing", "UnseenAssignments", "UpdateMember", "UpdateWorkspace", "WorkspaceFolder", "WorkspaceForDir",
 		"WorktreeChanges", "WorktreeCreate", "WorktreeLink", "WorktreeList", "WorktreeRemove", "WorktreeRename", "WorktreeSelect"}
 	var got []string
 	ty := reflect.TypeOf(&bridge.Bridge{})

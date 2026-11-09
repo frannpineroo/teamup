@@ -220,6 +220,7 @@ export type TerminalPort = {
   clis(refresh?: boolean): Promise<AgentClis>
   /** `worktree` is the folder of one of the clone's worktrees; omitted, the clone itself. */
   open(workspaceId: string, cli: string, cols: number, rows: number, task?: TerminalTask, worktree?: string): Promise<TerminalInfo>
+  resume(workspaceId: string, agent: string, sessionId: string, dir: string, cols: number, rows: number): Promise<TerminalInfo>
   write(id: string, data: string): void
   resize(id: string, cols: number, rows: number): void
   close(id: string): Promise<void>
@@ -356,6 +357,7 @@ export type ProjectPort = {
   inspectFolder(path: string): Promise<FolderInfo>
   cloneTo(url: string, parentDir: string): Promise<FolderInfo>
   link(workspaceId: string, path: string): Promise<WorkspaceFolder>
+  forDir(dir: string): Promise<string>
   close(workspaceId: string): Promise<void>
 }
 
@@ -442,4 +444,4 @@ export type AgentSession = {
   id: string; agent: string; dir: string; dirExists: boolean; firstPrompt: string; lastReply: string
   messages: number; subagents: number; model: string; startedAt: string; updatedAt: string; modifiedAt: string
 }
-export type AgentSessionPort = { list(): Promise<AgentSession[]> }
+export type AgentSessionPort = { list(): Promise<AgentSession[]>; modified(agent: string, sessionId: string): Promise<string> }

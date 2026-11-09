@@ -195,3 +195,49 @@ func (b *Bridge) TerminalWrite(id, data string)            { b.Terminals.Write(i
 func (b *Bridge) TerminalResize(id string, cols, rows int) { b.Terminals.Resize(id, cols, rows) }
 func (b *Bridge) TerminalClose(id string)                  { b.Terminals.Close(id) }
 func (b *Bridge) TerminalList() []termsvc.Info             { return b.Terminals.List() }
+
+var safeSessionID = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
+
+// TerminalResume starts an interactive agent session without changing the active workspace.
+func (b *Bridge) TerminalResume(workspaceID, agent, sessionID, dir string, cols, rows int) (termsvc.Info, error) {
+	if (agent != "claude" && agent != "codex") || !safeSessionID.MatchString(sessionID) {
+		return termsvc.Info{}, &Error{Code: "bad_session", Message: "invalid agent or session id"}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	c, _ := agentcli.Find(agent)
+	installed := false
+	for _, cli := range b.CLIs.Detect(ctx, false).CLIs {
+		if cli.ID == agent && cli.Installed {
+			installed = true
+		}
+	}
+	if !installed {
+		return termsvc.Info{}, &Error{Code: "cli_missing", Message: c.Name + " not installed"}
+	}
+	if !b.Terminals.Supported() {
+		return termsvc.Info{}, errTerminalUnsupported
+	}
+	notice := ""
+	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+		if agent == "claude" {
+			return termsvc.Info{}, &Error{Code: "session_folder_missing", Message: "Folder deleted"}
+		}
+		old := dir
+		dir, _, _ = b.terminalDir(ctx, workspaceID)
+		notice = fmt.Sprintf("Folder %s no longer exists · Resumed in %s", old, dir)
+	}
+	command := c.Binary + " --resume " + sessionID + "\r"
+	if agent == "codex" {
+		command = c.Binary + " resume " + sessionID + "\r"
+	}
+	info, err := b.Terminals.Open(termsvc.OpenOptions{CLI: agent, Title: c.Name, Dir: dir, Worktree: dir,
+		Cols: cols, Rows: rows, Input: command, Notice: notice, OnExit: func() { b.scanPushes(workspaceID) }})
+	if errors.Is(err, termsvc.ErrUnsupported) {
+		return termsvc.Info{}, errTerminalUnsupported
+	}
+	if err != nil {
+		return termsvc.Info{}, errTerminalFailed
+	}
+	return info, nil
+}

@@ -463,3 +463,105 @@ func TestTerminalOpensInItsWorkspace(t *testing.T) {
 	_, err = b.TerminalOpen("other", "", "", 0, "", 80, 24, w.Path)
 	assertCode(t, err, "bad_request")
 }
+
+func TestResumeClaudeTypesTheCommand(t *testing.T) {
+	b, em := terminalBridge(t)
+	dir := t.TempDir()
+	info, err := b.TerminalResume("ws", "claude", "abc-123", dir, 80, 24)
+	if err != nil || info.Worktree != dir || info.Title != "Claude Code" {
+		t.Fatalf("resume=%+v, %v", info, err)
+	}
+	waitFor(t, "resume command", func() bool { return strings.Contains(em.text(info.ID), "claude --resume abc-123") })
+	b.TerminalWrite(info.ID, "pwd\r")
+	waitFor(t, "resume cwd", func() bool { return strings.Contains(em.text(info.ID), dir) })
+}
+func TestResumeClaudeFolderMissing(t *testing.T) {
+	b, _ := terminalBridge(t)
+	_, err := b.TerminalResume("ws", "claude", "abc-123", filepath.Join(t.TempDir(), "gone"), 80, 24)
+	assertCode(t, err, "session_folder_missing")
+	if len(b.TerminalList()) != 0 {
+		t.Fatal("opened a PTY")
+	}
+}
+func TestResumeNotInstalled(t *testing.T) {
+	b, _ := terminalBridge(t)
+	_, err := b.TerminalResume("ws", "codex", "abc-123", t.TempDir(), 80, 24)
+	assertCode(t, err, "cli_missing")
+}
+func TestResumeBadID(t *testing.T) {
+	b, _ := terminalBridge(t)
+	for _, pair := range [][2]string{{"claude", "a;rm"}, {"shell", "abc"}, {"claude", ""}} {
+		_, err := b.TerminalResume("ws", pair[0], pair[1], t.TempDir(), 80, 24)
+		assertCode(t, err, "bad_session")
+	}
+}
+func TestResumeCodexFolderMissing(t *testing.T) {
+	b, em := terminalBridge(t)
+	detector := filepath.Join(t.TempDir(), "detector")
+	if err := os.WriteFile(detector, []byte("#!/bin/sh\nprintf '__teamup__\\tcodex\\t/bin/codex\\n'\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	b.CLIs = &agentcli.Detector{Shell: detector}
+	root := initRepo(t, t.TempDir())
+	if _, err := b.OpenWorkspace(root); err != nil {
+		t.Fatal(err)
+	}
+	gone := filepath.Join(t.TempDir(), "gone")
+	info, err := b.TerminalResume("ws", "codex", "abc-123", gone, 80, 24)
+	if err != nil || info.Worktree != root {
+		t.Fatalf("resume=%+v, %v", info, err)
+	}
+	waitFor(t, "codex resume", func() bool { return strings.Contains(em.text(info.ID), "codex resume abc-123") })
+	if !strings.HasPrefix(em.text(info.ID), "Folder "+gone+" no longer exists · Resumed in "+root) {
+		t.Fatal("missing first notice")
+	}
+}
+
+func TestResumeInAnotherWorkspace(t *testing.T) {
+	b, em := terminalBridge(t)
+	root := initRepo(t, t.TempDir())
+	if _, err := b.OpenWorkspace(root); err != nil {
+		t.Fatal(err)
+	}
+	w := createWorktree(t, b, "resume", "resume", "", "")
+	if _, err := b.Snapshot("other"); err != nil {
+		t.Fatal(err)
+	}
+	info, err := b.TerminalResume("ws", "claude", "abc-123", w.Path, 80, 24)
+	if err != nil || info.Worktree != w.Path {
+		t.Fatalf("resume=%+v,%v", info, err)
+	}
+	b.TerminalWrite(info.ID, "pwd\r")
+	waitFor(t, "resumed workspace cwd", func() bool { return strings.Contains(em.text(info.ID), w.Path) })
+}
+
+func TestResumedTerminalScansItsWorkspacePushes(t *testing.T) {
+	b, srv, mine := linkedCloneWithServer(t)
+	tsh := filepath.Join(t.TempDir(), "testsh")
+	if err := os.WriteFile(tsh, []byte("#!/bin/sh\nPATH=/usr/bin:/bin; export PATH\nexec /bin/sh -i\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	b.Terminals = termsvc.New(&capture{data: map[string][]byte{}}, termsvc.Options{Shell: tsh})
+	t.Cleanup(b.Terminals.CloseAll)
+	detect := filepath.Join(t.TempDir(), "detect")
+	if err := os.WriteFile(detect, []byte("#!/bin/sh\nprintf '__teamup__\\tclaude\\t/bin/claude\\n'\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	b.CLIs = &agentcli.Detector{Shell: detect}
+	if err := b.Resume("ws", 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.GitSync(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Snapshot("other"); err != nil {
+		t.Fatal(err)
+	}
+	info, err := b.TerminalResume("ws", "claude", "abc-123", mine, 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	commitAndPush(t, mine, "resumed-background.txt")
+	b.TerminalWrite(info.ID, "exit\r")
+	waitPushes(t, srv.AcceptedIDs, 1)
+}

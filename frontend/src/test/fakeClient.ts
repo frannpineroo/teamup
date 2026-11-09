@@ -221,6 +221,8 @@ export class FakeClient implements WorkspaceClient {
     open: vi.fn(async (_editor: string, _path: string) => {}),
   }
   projects = {
+    folders: {} as Record<string, string>,
+    forDir: vi.fn(async (dir: string): Promise<string> => this.projects.folders[dir] ?? ''),
     recent: vi.fn(async (): Promise<RecentWorkspace[]> => []),
     inspectFolder: vi.fn(async (path: string): Promise<FolderInfo> => ({ root: path, remoteUrl: '', matches: [] })),
     cloneTo: vi.fn(async (_url: string, parentDir: string): Promise<FolderInfo> => ({ root: `${parentDir}/app`, remoteUrl: '', matches: [] })),
@@ -289,10 +291,13 @@ export class FakeClient implements WorkspaceClient {
   private terminalSeq = 0
   private terminalWaiting = new Set<(waiting: { id: string; cli: string }) => void>()
   agentSessions = {
+    modifiedDates: {} as Record<string, string>,
+    modified: vi.fn(async (agent: string, id: string): Promise<string> => this.agentSessions.modifiedDates[`${agent}:${id}`] ?? '2000-01-01T00:00:00Z'),
     stored: [] as AgentSession[],
     list: vi.fn(async (): Promise<AgentSession[]> => this.agentSessions.stored),
   }
   terminal = {
+    resume: vi.fn(async (_workspaceId: string, agent: string, _sessionId: string, dir: string, _cols: number, _rows: number): Promise<TerminalInfo> => ({ id: `term-${++this.terminalSeq}`, cli: agent, title: agent === 'claude' ? 'Claude Code' : 'Codex', active: true, worktree: dir })),
     supported: vi.fn(async () => true),
     clis: vi.fn(async (_refresh?: boolean) => this.terminalClis),
     open: vi.fn(async (_workspaceId: string, cli: string, _cols?: number, _rows?: number, task?: TerminalTask, worktree?: string): Promise<TerminalInfo> => {

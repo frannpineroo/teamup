@@ -127,6 +127,9 @@ type BridgeApi = {
   DeleteWorkspace(workspaceId: string): Promise<void>
   TerminalSupported(): Promise<boolean>
   AgentCLIs(refresh: boolean): Promise<AgentClis>
+  WorkspaceForDir(dir: string): Promise<string>
+  AgentSessionModified(agent: string, sessionId: string): Promise<string>
+  TerminalResume(workspaceId: string, agent: string, sessionId: string, dir: string, cols: number, rows: number): Promise<TerminalInfo>
   AgentSessions(): Promise<AgentSession[]>
   TerminalOpen(workspaceId: string, cli: string, taskId: string, taskSeq: number, prompt: string, cols: number, rows: number, worktree: string): Promise<TerminalInfo>
   TerminalWrite(id: string, data: string): Promise<void>
@@ -323,6 +326,7 @@ export class BridgeClient implements WorkspaceClient {
 
   readonly projects: ProjectPort = {
     // Go returns null for an empty slice.
+    forDir: (dir) => viaBridge(this.api.WorkspaceForDir(dir)),
     recent: async () => (await viaBridge(this.api.RecentWorkspaces())) ?? [],
     inspectFolder: (path) => viaBridge(this.api.InspectFolder(path)),
     cloneTo: (url, parentDir) => viaBridge(this.api.CloneTo(url, parentDir)),
@@ -432,9 +436,10 @@ export class BridgeClient implements WorkspaceClient {
     })
   }
 
-  readonly agentSessions: AgentSessionPort = { list: async () => (await viaBridge(this.api.AgentSessions())) ?? [] }
+  readonly agentSessions: AgentSessionPort = { modified: (agent, id) => viaBridge(this.api.AgentSessionModified(agent, id)), list: async () => (await viaBridge(this.api.AgentSessions())) ?? [] }
 
   readonly terminal: TerminalPort = {
+    resume: (workspaceId, agent, sessionId, dir, cols, rows) => { this.listenTerminal(); return viaBridge(this.api.TerminalResume(workspaceId, agent, sessionId, dir, cols, rows)) },
     supported: () => viaBridge(this.api.TerminalSupported()),
     clis: (refresh = false) => viaBridge(this.api.AgentCLIs(refresh)),
     open: (workspaceId, cli, cols, rows, task, worktree) => {
