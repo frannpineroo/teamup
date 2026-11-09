@@ -14,6 +14,8 @@ import { createTerminalRouter, decodeBase64 } from './terminalEvents'
 import {
   ApiError,
   type AgentClis,
+  type AgentSession,
+  type AgentSessionPort,
   type AgentInput,
   type FolderInfo,
   type Invitation,
@@ -125,6 +127,7 @@ type BridgeApi = {
   DeleteWorkspace(workspaceId: string): Promise<void>
   TerminalSupported(): Promise<boolean>
   AgentCLIs(refresh: boolean): Promise<AgentClis>
+  AgentSessions(): Promise<AgentSession[]>
   TerminalOpen(workspaceId: string, cli: string, taskId: string, taskSeq: number, prompt: string, cols: number, rows: number, worktree: string): Promise<TerminalInfo>
   TerminalWrite(id: string, data: string): Promise<void>
   TerminalResize(id: string, cols: number, rows: number): Promise<void>
@@ -428,6 +431,8 @@ export class BridgeClient implements WorkspaceClient {
       if (frame) this.terminalWaiting.forEach((cb) => cb(frame))
     })
   }
+
+  readonly agentSessions: AgentSessionPort = { list: async () => (await viaBridge(this.api.AgentSessions())) ?? [] }
 
   readonly terminal: TerminalPort = {
     supported: () => viaBridge(this.api.TerminalSupported()),

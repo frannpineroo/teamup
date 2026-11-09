@@ -1,3 +1,4 @@
+import type { AgentSession } from '../client/types'
 /** In-memory WorkspaceClient for tests only. Starts empty; tests fill it. */
 import { vi } from 'vitest'
 import { createTerminalRouter } from '../client/terminalEvents'
@@ -287,6 +288,10 @@ export class FakeClient implements WorkspaceClient {
   private terminalStates = new Set<(e: { id: string; state: 'working' | 'waiting' | '' }) => void>()
   private terminalSeq = 0
   private terminalWaiting = new Set<(waiting: { id: string; cli: string }) => void>()
+  agentSessions = {
+    stored: [] as AgentSession[],
+    list: vi.fn(async (): Promise<AgentSession[]> => this.agentSessions.stored),
+  }
   terminal = {
     supported: vi.fn(async () => true),
     clis: vi.fn(async (_refresh?: boolean) => this.terminalClis),

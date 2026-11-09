@@ -386,6 +386,7 @@ export type WorkspaceClient = {
   publishPresence(workspaceId: string, presence: PresenceInput): void
   typing(workspaceId: string, threadId: string): void
   git: GitPort
+  agentSessions: AgentSessionPort
   terminal: TerminalPort
   notifications: NotificationPort
   assignments: AssignmentPort
@@ -436,3 +437,9 @@ export function errorCode(err: unknown): string | undefined {
   const code = (err as { code?: unknown } | null)?.code
   return typeof code === 'string' ? code : undefined
 }
+
+export type AgentSession = {
+  id: string; agent: string; dir: string; dirExists: boolean; firstPrompt: string; lastReply: string
+  messages: number; subagents: number; model: string; startedAt: string; updatedAt: string; modifiedAt: string
+}
+export type AgentSessionPort = { list(): Promise<AgentSession[]> }
