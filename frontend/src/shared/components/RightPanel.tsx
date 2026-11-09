@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { loadRightTab, saveRightTab, type RightTab } from '../../lib/rightPanelPref'
 import { useDomain, useUi } from '../../store/workspace'
 import { FileTree } from './FileTree'
+import { SessionsPanel } from './SessionsPanel'
 import { GitPanel } from './GitPanel'
 import { LinkRepo } from './LinkRepo'
 import { icons } from './ui'
@@ -20,7 +21,9 @@ export function RightPanel() {
   }
 
   let body: ReactNode
-  if (gitFolder.status === 'loading') {
+  if (tab === 'sessions') {
+    body = <SessionsPanel />
+  } else if (gitFolder.status === 'loading') {
     body = (
       <div className="tree-state" role="status">
         Loading…
@@ -75,6 +78,9 @@ export function RightPanel() {
         </button>
         <button type="button" role="tab" aria-label="Git" title="Git" aria-selected={tab === 'git'} onClick={() => pick('git')}>
           {icons.branch}
+        </button>
+        <button type="button" role="tab" aria-label="Sessions" title="Sessions" aria-selected={tab === 'sessions'} onClick={() => pick('sessions')}>
+          {icons.history}
         </button>
       </div>
       <div className="right-body" data-scroll-root>

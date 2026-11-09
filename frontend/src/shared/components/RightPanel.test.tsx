@@ -368,3 +368,11 @@ describe('Right panel tabs', () => {
     expect(screen.getByText('Link this project to your local repository')).toBeTruthy()
   })
 })
+
+it('the Sessions tab is remembered and does not require linking a folder', async () => {
+  localStorage.setItem('teamup.rightTab', 'sessions')
+  const { client } = await bootWith((c) => c.git.folder.mockResolvedValue(unlinked))
+  expect((await screen.findByRole('tab', { name: 'Sessions' })).getAttribute('aria-selected')).toBe('true')
+  await waitFor(() => expect(client.agentSessions.list).toHaveBeenCalled())
+  expect(screen.queryByText('Link this project to your local repository')).toBeNull()
+})

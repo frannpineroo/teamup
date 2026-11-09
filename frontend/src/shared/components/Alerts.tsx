@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { alerts, openTarget, useAlerts } from '../../store/alerts'
+import { agentSessions } from '../../store/agentSessions'
 import { assignments } from '../../store/assignments'
 import { useSession } from '../../store/session'
 import { Button } from './Button'
@@ -12,6 +13,7 @@ export function useAlertsRunning() {
   useEffect(() => alerts.setNavigate((key) => key ? openProject(key) : goHome()), [openProject, goHome])
   useEffect(() => alerts.start(), [])
   useEffect(() => assignments.start(), [])
+  useEffect(() => agentSessions.start(), [])
 }
 
 /** What waits for the user, at the bottom right, until they open or dismiss it. */

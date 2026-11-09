@@ -1,11 +1,12 @@
 /** Which tab the right panel shows. Per-device convenience; falls back to Files. */
-export type RightTab = 'files' | 'git'
+export type RightTab = 'files' | 'git' | 'sessions'
 
 const KEY = 'teamup.rightTab'
 
 export function loadRightTab(): RightTab {
   try {
-    return localStorage.getItem(KEY) === 'git' ? 'git' : 'files'
+    const saved = localStorage.getItem(KEY)
+    return saved === 'git' || saved === 'sessions' ? saved : 'files'
   } catch {
     return 'files'
   }
