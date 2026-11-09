@@ -384,11 +384,11 @@ Pendiente de evidencia adicional:
 
 ## Revisión y QA de integración a main (2026-11-09)
 
-- [ ] Resolver los cinco hallazgos del [review](reviews/2026-11-09-varios-proyectos-qa.md):
-      aperturas/Resume que sobreviven a sign-out, exit anterior al montaje, Resume duplicado y
-      mensajes importados de Codex. Las regresiones QA quedan activas, sin skip ni xfail.
-- [ ] Ejecutar las suites solo por pedido explícito. En este cambio se agregaron pruebas y CI,
-      pero no se ejecutaron localmente; no se acredita verde ni se recomienda integrar todavía.
+- [x] Resolver los cinco hallazgos del [review](reviews/2026-11-09-varios-proyectos-qa.md):
+      corregidos el 2026-11-09; las regresiones QA pasan sin skip ni xfail.
+- [x] Ejecutar las suites: frontend (1036 tests, build, lint), desktop (`-race`), server y
+      contrato del gate en verde el 2026-11-09. Dos tests de `termsvc` fallaron una vez por
+      timeout bajo carga y pasaron en tres corridas siguientes: vigilar si se repite en CI.
 - [ ] Hacer obligatorio `Main QA gate` en la protección remota cuando GitHub lo permita.
       La consulta respondió 403 por las capacidades de la cuenta/repositorio; no se cambiaron.
       El hook local de pre-push protege destinos main en los clones que habilitan `.githooks`.

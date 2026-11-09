@@ -42,6 +42,19 @@ const initial = (): TerminalState => ({ project: '', views: {}, agentStates: {},
 
 let state: TerminalState = initial()
 const listeners = new Set<() => void>()
+/** Sign-out and leaving a project bump these, so an open still in flight knows it is stale. */
+let epoch = 0
+const projectEpochs = new Map<string, number>()
+/** Exit is watched from the moment a tab exists, not from when its xterm first mounts. */
+const exitWatch = new Map<string, () => void>()
+function watchExit(id: string) {
+  if (!exitWatch.has(id)) exitWatch.set(id, client.terminal.onExit(id, () => queueMicrotask(() => terminal.exited(id))))
+}
+function syncExitWatch() {
+  if (exitWatch.size === 0) return
+  const ids = new Set(state.tabs.map((t) => t.id))
+  for (const [id, off] of exitWatch) if (!ids.has(id)) { exitWatch.delete(id); off() }
+}
 
 /** True while the user is looking at this tab: the window is in front and it is on screen. */
 export function lookingAt(s: TerminalState, id: string | null): boolean {
@@ -58,6 +71,7 @@ function set(next: Partial<TerminalState>, mirror = true) {
     const visible = visiblePanes(state)
     if (state.waiting.some((id) => visible.includes(id))) state = { ...state, waiting: state.waiting.filter((id) => !visible.includes(id)) }
   }
+  syncExitWatch()
   for (const l of listeners) l()
 }
 
@@ -138,6 +152,10 @@ export function liveTabCount(s: TerminalState): number {
 }
 
 export function resetTerminalStore() {
+  epoch++
+  projectEpochs.clear()
+  for (const off of exitWatch.values()) off()
+  exitWatch.clear()
   state = initial()
   for (const l of listeners) l()
 }
@@ -195,6 +213,13 @@ function removeSession(id: string) {
 export const terminal = {
   getState: () => state,
 
+  /** True until sign-out or until `project` (when given) is left; checked after every await
+   * that opens a PTY, so a late result never resurrects a closed project. */
+  lease(project?: string): () => boolean {
+    const start = epoch, local = project === undefined ? 0 : projectEpochs.get(project) ?? 0
+    return () => epoch === start && (project === undefined || (projectEpochs.get(project) ?? 0) === local)
+  },
+
   setProject(project: string) {
     if (project === state.project) return
     set({ project, ...(state.views[project] ?? emptyView()), error: null })
@@ -207,6 +232,7 @@ export const terminal = {
     const selected = groupOf(local, layout.worktree)
     setFor(project, { tabs: [...state.tabs, tab], layouts: [...local.layouts, layout], selected,
       activeBy: { ...local.activeBy, [selected]: layout.id }, error: null, reveal: state.reveal + 1 })
+    watchExit(tab.id)
   },
 
   setAgentState(id: string, value: 'working' | 'waiting' | '') {
@@ -215,6 +241,7 @@ export const terminal = {
   },
 
   async closeProject(project: string) {
+    projectEpochs.set(project, (projectEpochs.get(project) ?? 0) + 1)
     const ids = state.tabs.filter((t) => t.project === project).map((t) => t.id)
     const views = { ...state.views }
     delete views[project]
@@ -227,16 +254,21 @@ export const terminal = {
   /** `worktree` is the folder to open in; omitted, the clone itself. */
   async openTab(cli: string, cols = 80, rows = 24, task?: TaskInput, name?: string, worktree?: string) {
     const project = state.project
+    const alive = terminal.lease(project)
     try {
       const info = await (worktree
         ? client.terminal.open(project, cli, cols, rows, task, worktree)
         : client.terminal.open(project, cli, cols, rows, task))
+      if (!alive()) {
+        await client.terminal.close(info.id).catch(() => {})
+        return
+      }
       terminal.addTab(info, project)
       const explicit = name?.trim()
       if (explicit) set({ tabs: state.tabs.map((t) => t.id === info.id
         ? { ...t, name: explicit, named: explicit !== task?.title } : t) })
     } catch (err) {
-      set({ error: { message: messageOf(err), cli, task, name, worktree }, reveal: state.reveal + 1 })
+      if (alive()) set({ error: { message: messageOf(err), cli, task, name, worktree }, reveal: state.reveal + 1 })
     }
   },
 
@@ -264,6 +296,7 @@ export const terminal = {
       setFor(project, { tabs: [...state.tabs, tab], layouts: local.layouts.map((l) => l.id === current.id
         ? { ...l, root: splitPane(l.root, id, dir, tab.id, `split-${tab.id}`), focus: tab.id } : l),
         error: null, reveal: state.reveal + 1 })
+      watchExit(tab.id)
     } catch (err) {
       set({ error: { message: messageOf(err), cli: '', worktree: layout.worktree }, reveal: state.reveal + 1 })
     }
@@ -422,6 +455,7 @@ export const terminal = {
 
   /** Closes every project and Home, for sign-out and expired authentication. */
   async closeAll() {
+    epoch++
     const ids = state.tabs.map((t) => t.id)
     set({ tabs: [], ...emptyView(), views: {}, agentStates: {}, error: null, waiting: [] }, false)
     await Promise.all(ids.map((id) => client.terminal.close(id).catch(() => {})))

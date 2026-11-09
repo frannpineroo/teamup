@@ -48,9 +48,8 @@ function create(tab: TerminalTab, slot: HTMLElement): Entry {
   })
   term.open(el)
 
+  // Exit is watched by the terminal store from the moment the tab exists.
   const offData = client.terminal.onData(tab.id, (bytes) => term.write(bytes))
-  // The program ended: the tab goes away, like a closed browser tab.
-  const offExit = client.terminal.onExit(tab.id, () => queueMicrotask(() => terminal.exited(tab.id)))
   const input = term.onData((data) => {
     client.terminal.write(tab.id, data)
     terminal.typed(tab.id)
@@ -65,7 +64,7 @@ function create(tab: TerminalTab, slot: HTMLElement): Entry {
   })
   return { el, fit: () => fit.fit(), focus: () => term.focus(), dispose: () => {
     offTheme(); observer.disconnect(); input.dispose(); resize.dispose()
-    offData(); offExit(); term.dispose(); el.remove()
+    offData(); term.dispose(); el.remove()
   } }
 }
 

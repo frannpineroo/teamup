@@ -4653,7 +4653,7 @@ button.team-worktree:hover {
 .sessions-panel { padding: 10px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .session-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .sessions-panel input[type="search"] { width: 100%; min-width: 0; }
-.session-count, .session-meta { font-size: 11px; }
+.session-count { font-size: 11px; }
 .session-group > header { display: flex; flex-direction: column; padding: 8px 0; gap: 3px; overflow-wrap: anywhere; }
 .session-row { padding: 10px 0; border-bottom: 1px solid var(--line); min-width: 0; }
 .session-heading { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -4661,5 +4661,5 @@ button.team-worktree:hover {
 .session-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .session-expand { flex: none; width: 16px; color: var(--text-3); }
 .session-reply { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 5px 0 5px 22px; color: var(--text-2); font-size: 12px; }
-.session-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-left: 22px; }
+.session-meta { font-size: 11px; display: flex; flex-wrap: wrap; gap: 4px 10px; margin-left: 22px; }
 .session-details { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin-left: 22px; }

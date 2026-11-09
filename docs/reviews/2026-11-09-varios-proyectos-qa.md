@@ -6,6 +6,12 @@ No se modificó código de producción para ocultar los resultados de la revisi�
 
 ## Hallazgos que impiden aprobar la integración
 
+> **Estado 2026-11-09: los cinco hallazgos están corregidos** y sus regresiones pasan.
+> 1–2: `terminal.lease()` (época de sesión y por proyecto) invalida aperturas y Resume en vuelo;
+> el PTY tardío se cierra. 3: el store vigila el exit desde `addTab`/`split`, no desde el montaje
+> de la xterm. 4: Resume deduplica la operación en vuelo por agente + id. 5: el parser de Codex
+> lee `response_item` solo cuando no hay mensajes `event_msg` (plan actualizado).
+
 1. **P1 — Una apertura pendiente sobrevive al cierre de sesión o de proyecto.**
    `frontend/src/store/terminal.ts:228-239`: `openTab` agrega el resultado después del `await`
    sin comprobar si `closeAll`/`closeProject` invalidaron la apertura. Esas acciones solo

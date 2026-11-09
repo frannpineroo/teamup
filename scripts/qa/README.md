@@ -25,9 +25,8 @@ Una rama de trabajo no dispara estas suites.
 ignora otras ramas y borrados, prueba el SHA enviado en vez de HEAD, conserva cambios locales,
 rechaza errores y limpia el worktree. CI lo ejecuta antes de los checks frontend.
 
-Las regresiones del review son activas; algunas describen defectos todavía abiertos. No se
-silencian ni se marcan como esperadas. Ver `docs/reviews/2026-11-09-varios-proyectos-qa.md`.
-No se ejecutaron localmente durante su incorporación.
+Las regresiones del review son activas y pasan: los defectos que describían están corregidos.
+Ver `docs/reviews/2026-11-09-varios-proyectos-qa.md`.
 
 GitHub respondió 403 al consultar protección de main en este repositorio privado. El workflow
 por sí solo no impide un merge remoto: para ello, `Main QA gate` debe ser obligatorio en la
