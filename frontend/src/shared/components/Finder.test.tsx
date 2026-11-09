@@ -90,7 +90,7 @@ describe('finder', () => {
     })
     await act(async () => ctx.store.dispatch({ type: 'set-finder', open: true }))
     await act(async () => {})
-    expect(ctx.client.worktrees.select).toHaveBeenCalledWith('/repo.worktrees/login')
+    expect(ctx.client.worktrees.select).toHaveBeenCalledWith('ws-1', '/repo.worktrees/login')
     expect(ctx.client.git.listFiles).not.toHaveBeenCalled()
     await act(async () => release())
     await waitFor(() => expect(ctx.client.git.listFiles).toHaveBeenCalledTimes(1))

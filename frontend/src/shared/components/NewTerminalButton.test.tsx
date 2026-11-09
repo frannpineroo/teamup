@@ -22,7 +22,7 @@ describe('NewTerminalButton', () => {
     render(<NewTerminalButton group="/w/b" />)
     fireEvent.click(screen.getByRole('button', { name: 'New terminal' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: /Claude Code/ }))
-    await waitFor(() => expect(client.terminal.open).toHaveBeenLastCalledWith('claude', 80, 24, undefined, '/w/b'))
+    await waitFor(() => expect(client.terminal.open).toHaveBeenLastCalledWith('', 'claude', 80, 24, undefined, '/w/b'))
   })
 })
 

@@ -12,7 +12,7 @@ import (
 func TestEditorOpenPassesWorktreeAndFile(t *testing.T) {
 	b, mine, _ := linkedClone(t)
 	w := createWorktree(t, b, "editor", "editor", "", "")
-	if err := b.WorktreeSelect(w.Path); err != nil {
+	if err := b.WorktreeSelect("ws", w.Path); err != nil {
 		t.Fatal(err)
 	}
 	b.AppInstalled = func(app string) bool { return app == "Visual Studio Code" }
@@ -76,7 +76,7 @@ func TestGitListFilesUsesSelectedWorktree(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := b.WorktreeSelect(w.Path); err != nil {
+	if err := b.WorktreeSelect("ws", w.Path); err != nil {
 		t.Fatal(err)
 	}
 	got, err := b.GitListFiles()

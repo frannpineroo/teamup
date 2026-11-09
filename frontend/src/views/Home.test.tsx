@@ -176,7 +176,7 @@ describe('Home', () => {
   it('New shell starts a plain shell', async () => {
     await renderHome()
     fireEvent.click(await screen.findByRole('button', { name: 'New shell' }))
-    await waitFor(() => expect(client.terminal.open).toHaveBeenCalledWith('', 80, 24, undefined))
+    await waitFor(() => expect(client.terminal.open).toHaveBeenCalledWith('', '', 80, 24, undefined))
   })
 
   it('shows a terminal full screen with tabs, and Start again when the last one closes', async () => {

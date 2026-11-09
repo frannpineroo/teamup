@@ -334,3 +334,61 @@ cd server && go test -race ./...
 
 `.env` local (gitignored) ya tiene `POSTGRES_PASSWORD`, `TEAMUP_DB_URL`, `TEAMUP_JWT_SECRET`,
 `TEAMUP_ENCRYPTION_KEY` y `TEAMUP_TEST_DB_URL`.
+
+## Varios proyectos y Sessions · Cierre y pendientes (2026-11-09)
+
+Implementación del plan `docs/superpowers/plans/2026-11-08-varios-proyectos-y-sesiones.md`:
+terminales y Git por proyecto, xterm persistentes, navegación sin cierre, avisos en el selector,
+estados de agente, índice local y reanudación desde Sessions. Los tests se escribieron/adaptaron
+pero **no se ejecutaron**, conforme a `implementar-plan-inline`; no se acredita una suite verde.
+Se verificaron `npm run build` (TypeScript + Vite), `desktop/scripts/build-frontend.sh` y
+`go build ./...` del desktop. Las advertencias del linker de macOS y del tamaño del bundle
+no impidieron la compilación. `scripts/local/install.sh` reinstaló la copia diaria y su servidor
+respondió. Se relanzaron el servidor de desarrollo en :8788 y su desktop.
+
+Revisión visual autorizada explícitamente por el usuario y realizada en la app Wails instalada,
+sin fixtures escritos sobre historiales reales:
+
+- [x] Worktree/Project/All; All listó 800 sesiones. Búsqueda con contador (1 de 800), títulos,
+      respuestas, mensajes, subagentes, modelo, detalle desplegado y menú de copia/Resume.
+- [x] Tema oscuro y claro, ventana original y maximizada. Se restauró el tema System.
+- [x] Shells de delfin y Oikos conservadas al cambiar de proyecto y pasar por Home;
+      salida recibida en segundo plano visible al regresar.
+- [x] Reanudación de Claude Code y Codex. La confianza de carpeta que pidió Codex se aceptó
+      solo después de la autorización específica del usuario. Claude respondió un mensaje
+      inofensivo sin herramientas ni cambios de archivos.
+- [x] Waiting en pestaña y fila; salir de Claude a la shell limpia el estado. Al terminar su turno
+      desde Oikos, punto azul en botón/fila de delfin y toast `delfin · Claude Code`; clic en el
+      aviso vuelve a su proyecto y pestaña. Ningún punto de delfin en barra/sidebar de Oikos.
+- [x] Sesión recién modificada: diálogo con texto exacto y Cancel; fila Folder deleted deshabilitada.
+- [x] Terminales de revisión cerradas y copia instalada devuelta a Home.
+
+Pendiente de evidencia adicional:
+
+- [ ] Suites completas de desktop y frontend, solo cuando el usuario lo pida explícitamente.
+      Antes, estimar consumo; no hay presupuesto ni telemetría confiables para calcular un
+      porcentaje de tokens ni garantizar un corte automático al 17%.
+- [ ] Captura simultánea de Working/Waiting, interrupción con Esc, salida de pantalla alternativa
+      y navegación entre proyectos con ambos agentes trabajando.
+- [ ] Selector con punto de agente y anillo de tareas simultáneos; indicador de tareas de Home.
+- [ ] Notificación nativa de macOS con ventana sin foco y clic de regreso.
+- [ ] Reanudar desde un proyecto todavía no abierto, worktree suelto, CLI no instalada y Codex
+      en carpeta borrada con aviso y fallback al clon correcto; confirmar Resume de sesión reciente.
+- [ ] Show more con carga grande y matriz visual completa en ambos tamaños/temas.
+- [ ] La copia instalada mostró `Reconnecting…` durante el recorrido. No se acredita sync en vivo
+      ni se diagnosticó esa conexión fuera del alcance desktop/frontend de este plan.
+- [ ] Algunas sesiones importadas de Codex se mostraron con id y `0 messages`, aunque el CLI
+      reanudó su conversación. El parser implementa los `event_msg` del plan; queda comprobar
+      la cobertura de formatos importados antes de acreditar todos los contadores/textos reales.
+
+
+## Revisión y QA de integración a main (2026-11-09)
+
+- [x] Resolver los cinco hallazgos del [review](reviews/2026-11-09-varios-proyectos-qa.md):
+      corregidos el 2026-11-09; las regresiones QA pasan sin skip ni xfail.
+- [x] Ejecutar las suites: frontend (1036 tests, build, lint), desktop (`-race`), server y
+      contrato del gate en verde el 2026-11-09. Dos tests de `termsvc` fallaron una vez por
+      timeout bajo carga y pasaron en tres corridas siguientes: vigilar si se repite en CI.
+- [ ] Hacer obligatorio `Main QA gate` en la protección remota cuando GitHub lo permita.
+      La consulta respondió 403 por las capacidades de la cuenta/repositorio; no se cambiaron.
+      El hook local de pre-push protege destinos main en los clones que habilitan `.githooks`.

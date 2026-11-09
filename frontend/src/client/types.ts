@@ -219,7 +219,8 @@ export type TerminalPort = {
   supported(): Promise<boolean>
   clis(refresh?: boolean): Promise<AgentClis>
   /** `worktree` is the folder of one of the clone's worktrees; omitted, the clone itself. */
-  open(cli: string, cols: number, rows: number, task?: TerminalTask, worktree?: string): Promise<TerminalInfo>
+  open(workspaceId: string, cli: string, cols: number, rows: number, task?: TerminalTask, worktree?: string): Promise<TerminalInfo>
+  resume(workspaceId: string, agent: string, sessionId: string, dir: string, cols: number, rows: number): Promise<TerminalInfo>
   write(id: string, data: string): void
   resize(id: string, cols: number, rows: number): void
   close(id: string): Promise<void>
@@ -227,6 +228,7 @@ export type TerminalPort = {
   onData(id: string, cb: (data: Uint8Array) => void): () => void
   onExit(id: string, cb: (code: number) => void): () => void
   /** An agent in some tab finished its turn. `cli` is its display name. */
+  onState(cb: (e: { id: string; state: 'working' | 'waiting' | '' }) => void): () => void
   onWaiting(cb: (waiting: { id: string; cli: string }) => void): () => void
 }
 
@@ -280,7 +282,7 @@ export type WorktreePort = {
    * shown; more than that fails with `worktree_changed` and deletes nothing. */
   remove(path: string, force: boolean, seen: number): Promise<void>
   /** Makes it the git context; '' is the clone itself. */
-  select(path: string): Promise<void>
+  select(workspaceId: string, path: string): Promise<void>
 }
 
 export type OrgMember = { user: User; role: OrgRole }
@@ -355,7 +357,8 @@ export type ProjectPort = {
   inspectFolder(path: string): Promise<FolderInfo>
   cloneTo(url: string, parentDir: string): Promise<FolderInfo>
   link(workspaceId: string, path: string): Promise<WorkspaceFolder>
-  close(): Promise<void>
+  forDir(dir: string): Promise<string>
+  close(workspaceId: string): Promise<void>
 }
 
 export type Editor = { id: 'vscode' | 'cursor'; name: string; installed: boolean }
@@ -385,6 +388,7 @@ export type WorkspaceClient = {
   publishPresence(workspaceId: string, presence: PresenceInput): void
   typing(workspaceId: string, threadId: string): void
   git: GitPort
+  agentSessions: AgentSessionPort
   terminal: TerminalPort
   notifications: NotificationPort
   assignments: AssignmentPort
@@ -435,3 +439,9 @@ export function errorCode(err: unknown): string | undefined {
   const code = (err as { code?: unknown } | null)?.code
   return typeof code === 'string' ? code : undefined
 }
+
+export type AgentSession = {
+  id: string; agent: string; dir: string; dirExists: boolean; firstPrompt: string; lastReply: string
+  messages: number; subagents: number; model: string; startedAt: string; updatedAt: string; modifiedAt: string
+}
+export type AgentSessionPort = { list(): Promise<AgentSession[]>; modified(agent: string, sessionId: string): Promise<string> }

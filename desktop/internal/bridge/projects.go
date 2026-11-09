@@ -208,8 +208,8 @@ func (b *Bridge) LinkWorkspace(workspaceID, path string) (Folder, error) {
 
 // CloseWorkspace leaves the active project: git calls answer not_linked and its sync
 // loop stops until a snapshot of some project is loaded again.
-func (b *Bridge) CloseWorkspace() error {
-	if id := b.activeID(); id != "" {
+func (b *Bridge) CloseWorkspace(id string) error {
+	if id != "" {
 		b.forget(id)
 	}
 	return nil

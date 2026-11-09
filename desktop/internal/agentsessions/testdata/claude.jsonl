@@ -1,0 +1,9 @@
+{"timestamp":"2026-11-08T10:00:00Z","type":"user","cwd":"/synthetic/repo","message":{"content":"<command-name>help</command-name>"}}
+{"timestamp":"2026-11-08T10:00:01Z","type":"user","message":{"content":"First question"}}
+{"type":"assistant","message":{"model":"model-a","content":[{"type":"text","text":"First reply"}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","content":"ignore"}]}}
+{"type":"user","isSidechain":true,"message":{"content":"ignore"}}
+{"type":"user","isMeta":true,"message":{"content":"ignore"}}
+{"type":"user","message":{"content":[{"type":"text","text":"Second question"}]}}
+{"type":"assistant","message":{"model":"model-a","content":[{"type":"text","text":"Second reply"}]}}
+{"timestamp":"2026-11-08T10:00:05Z","type":"assistant","message":{"model":"model-b","content":[{"type":"text","text":"Third reply"}]}}

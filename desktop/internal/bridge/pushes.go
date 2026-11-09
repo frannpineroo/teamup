@@ -22,13 +22,12 @@ func pushOpID(workspaceID string, p gitsvc.Push) string {
 
 // scanPushes turns the pushes made from the linked clone since the last read into git.push
 // ops. It never reports to the user: a failure is logged and the next read retries.
-func (b *Bridge) scanPushes() {
+func (b *Bridge) scanPushes(id string) {
 	b.scanMu.Lock()
 	defer b.scanMu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
-	id := b.activeID()
-	f, svc, err := b.linked(ctx)
+	f, svc, err := b.linkedFor(ctx, id)
 	if err != nil || f.State != "linked" || id == "" {
 		return
 	}

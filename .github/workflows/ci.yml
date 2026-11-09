@@ -4,36 +4,35 @@ on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
+    types: [checks_requested]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   frontend:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Type check
-        run: npx tsc --noEmit
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Test
-        run: npm test -- --run
+      - name: Main push gate contract
+        run: bash scripts/qa/test-main-gate.sh
+      - name: Build, lint, release QA and frontend suite
+        run: bash scripts/qa/check-main.sh frontend
 
   server:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:16
@@ -72,3 +71,40 @@ jobs:
 
       - name: Test
         run: go test -race ./...
+
+  desktop:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: desktop/go.mod
+          cache-dependency-path: desktop/go.sum
+      - name: Embed frontend, vet, release QA and desktop race suite
+        run: bash scripts/qa/check-main.sh desktop
+
+  main-qa-gate:
+    name: Main QA gate
+    if: always()
+    needs: [frontend, desktop, server]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      FRONTEND_RESULT: ${{ needs.frontend.result }}
+      DESKTOP_RESULT: ${{ needs.desktop.result }}
+      SERVER_RESULT: ${{ needs.server.result }}
+    steps:
+      - name: Require every validation job to succeed
+        run: |
+          for result in "$FRONTEND_RESULT" "$DESKTOP_RESULT" "$SERVER_RESULT"; do
+            if [ "$result" != success ]; then
+              echo 'A validation failed, was cancelled, or was skipped; main is not ready.' >&2
+              exit 1
+            fi
+          done

@@ -99,7 +99,14 @@ go test ./...
 - Local data lives in `<UserConfigDir>/teamup/teamup.db` (SQLite: snapshot, oplog tail, outbox, push cursors, `assignment_cursor` and `unseen_assignments` (tasks assigned to you, read from every project's ops), `device_worktrees` (name and task of each worktree; `git worktree list` is the source of truth), and `device_workspaces`: each project's
   clone path and `last_opened_at`, which orders Recent on Home).
 - Worktrees live next to the clone, in `<repo>.worktrees/<name>`. The worktree selected in the Desk
-  sidebar is the git context: every `Git*` bridge call reads it, whether it has tabs or not.
+  sidebar is the git context **for that project**: every `Git*` bridge call reads it, whether it has tabs or not.
+  Each project retains its own selected worktree, terminal layouts and active tab.
+- Switching projects or going Home keeps every terminal and project sync running. xterm instances
+  retain output while their project is hidden. Leaving/deleting a project closes only its terminals;
+  sign-out confirms the live tabs across all projects and closes them all.
+- Sessions in the right panel reads Claude Code's `~/.claude/projects` and Codex's `~/.codex/sessions`
+  through the desktop-only `agentSessions` index. These files are read only and their contents are
+  never sent to the server. Resuming a session opens in its workspace, even when another is active.
 - File search lists the selected worktree's tracked and untracked files with `git ls-files -z --cached --others --exclude-standard`, respects `.gitignore`, skips deleted files, and caps results at 20,000 paths.
 - Settings › Editor chooses Visual Studio Code or Cursor, stored locally in `teamup.editor`; the default is the first installed editor in that order. Launch Services detects installation with `open -Ra` and opens both the selected worktree folder and file with `open -a`, without depending on optional editor CLIs on `PATH`.
 - Task prompts for agent CLIs are written to `<UserConfigDir>/teamup/context/` (`0600`) and

@@ -30,6 +30,7 @@ async function renderAlerts() {
     </SessionCtx.Provider>,
   )
   await act(async () => {
+    terminal.setProject(ws.id)
     await terminal.openTab('claude')
     await terminal.openTab('claude')
   })

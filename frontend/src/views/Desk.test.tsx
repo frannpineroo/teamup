@@ -61,7 +61,7 @@ describe('Desk', () => {
     act(() => terminal.selectWorktree('/empty'))
     expect(screen.queryByRole('tab', { name: /main terminal/ })).toBeNull()
     fireEvent.click(await screen.findByRole('button', { name: 'Shell' }))
-    await waitFor(() => expect(client.terminal.open).toHaveBeenLastCalledWith('', 80, 24, undefined, '/empty'))
+    await waitFor(() => expect(client.terminal.open).toHaveBeenLastCalledWith('', '', 80, 24, undefined, '/empty'))
     expect(terminal.getState().selected).toBe('/empty')
   })
 
@@ -309,4 +309,18 @@ describe('Desk shortcuts', () => {
     key('Digit1'); expect(terminal.getState().reveal).toBeGreaterThan(before)
     expect(terminal.getState().activeId).toBe('term-1')
   })
+})
+
+it("shows only the current project's sessions", async () => {
+  const { terminal } = await renderDesk()
+  act(() => terminal.setProject('P1'))
+  await act(() => terminal.openTab('claude'))
+  act(() => terminal.setProject('P2'))
+  await act(() => terminal.openTab('codex'))
+  expect(screen.queryByTestId('terminal-term-1')).toBeNull()
+  expect(screen.getByTestId('terminal-term-2')).toBeTruthy()
+  act(() => terminal.setProject('P1'))
+  expect(screen.getByTestId('terminal-term-1')).toBeTruthy()
+  expect(screen.queryByTestId('terminal-term-2')).toBeNull()
+  expect(client.terminal.close).not.toHaveBeenCalled()
 })

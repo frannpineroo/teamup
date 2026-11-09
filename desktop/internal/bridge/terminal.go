@@ -30,14 +30,14 @@ func (b *Bridge) AgentCLIs(refresh bool) agentcli.Result {
 
 var safeTaskID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
-// TerminalOpen starts a shell in the active workspace's clone (or ~). With a cli id it
+// TerminalOpen starts a shell in the specified workspace's clone (or ~). With a cli id it
 // types that CLI's binary and Enter when it is installed, or only its install command
 // when it is not: teamup never runs an install on its own. With a task, the tab belongs to
 // it: the frontend shows its owner as working on that task while the tab lives. With a
 // prompt, the CLI starts with it as its first message (see writeContext). worktree is the
 // folder of one of the clone's worktrees, empty for the clone itself; any other folder is
 // refused, so an agent never lands somewhere it was not sent.
-func (b *Bridge) TerminalOpen(cli, taskID string, taskSeq int, prompt string, cols, rows int, worktree string) (termsvc.Info, error) {
+func (b *Bridge) TerminalOpen(workspaceID, cli, taskID string, taskSeq int, prompt string, cols, rows int, worktree string) (termsvc.Info, error) {
 	if !b.Terminals.Supported() {
 		return termsvc.Info{}, errTerminalUnsupported
 	}
@@ -46,7 +46,7 @@ func (b *Bridge) TerminalOpen(cli, taskID string, taskSeq int, prompt string, co
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
-	if worktree != "" && !b.isWorktree(ctx, worktree) {
+	if worktree != "" && !b.isWorktree(ctx, workspaceID, worktree) {
 		return termsvc.Info{}, errNoWorktree
 	}
 	var notices []string
@@ -59,11 +59,11 @@ func (b *Bridge) TerminalOpen(cli, taskID string, taskSeq int, prompt string, co
 		}
 	}
 	// A tab may push (an agent often does): read the reflog when it ends.
-	onExit := b.scanPushes
+	onExit := func() { b.scanPushes(workspaceID) }
 	if ctxFile != "" {
 		onExit = func() {
 			_ = os.Remove(ctxFile)
-			b.scanPushes()
+			b.scanPushes(workspaceID)
 		}
 	}
 	opts := termsvc.OpenOptions{CLI: cli, Title: "Shell", TaskID: taskID, Cols: cols, Rows: rows, OnExit: onExit}
@@ -96,7 +96,7 @@ func (b *Bridge) TerminalOpen(cli, taskID string, taskSeq int, prompt string, co
 			opts.Title = fmt.Sprintf("#%d · %s", taskSeq, opts.Title)
 		}
 	}
-	dir, dirNotice, linked := b.terminalDir(ctx)
+	dir, dirNotice, linked := b.terminalDir(ctx, workspaceID)
 	opts.Dir = dir
 	if linked {
 		opts.Worktree = dir
@@ -176,9 +176,8 @@ func launchWithPrompt(c agentcli.CLI, path string) string {
 }
 
 // terminalDir is the linked clone when there is one, else the home folder.
-func (b *Bridge) terminalDir(ctx context.Context) (dir, notice string, linked bool) {
+func (b *Bridge) terminalDir(ctx context.Context, id string) (dir, notice string, linked bool) {
 	home, _ := os.UserHomeDir()
-	id := b.activeID()
 	if id == "" {
 		return home, "", false
 	}
@@ -196,3 +195,49 @@ func (b *Bridge) TerminalWrite(id, data string)            { b.Terminals.Write(i
 func (b *Bridge) TerminalResize(id string, cols, rows int) { b.Terminals.Resize(id, cols, rows) }
 func (b *Bridge) TerminalClose(id string)                  { b.Terminals.Close(id) }
 func (b *Bridge) TerminalList() []termsvc.Info             { return b.Terminals.List() }
+
+var safeSessionID = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
+
+// TerminalResume starts an interactive agent session without changing the active workspace.
+func (b *Bridge) TerminalResume(workspaceID, agent, sessionID, dir string, cols, rows int) (termsvc.Info, error) {
+	if (agent != "claude" && agent != "codex") || !safeSessionID.MatchString(sessionID) {
+		return termsvc.Info{}, &Error{Code: "bad_session", Message: "invalid agent or session id"}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	c, _ := agentcli.Find(agent)
+	installed := false
+	for _, cli := range b.CLIs.Detect(ctx, false).CLIs {
+		if cli.ID == agent && cli.Installed {
+			installed = true
+		}
+	}
+	if !installed {
+		return termsvc.Info{}, &Error{Code: "cli_missing", Message: c.Name + " not installed"}
+	}
+	if !b.Terminals.Supported() {
+		return termsvc.Info{}, errTerminalUnsupported
+	}
+	notice := ""
+	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+		if agent == "claude" {
+			return termsvc.Info{}, &Error{Code: "session_folder_missing", Message: "Folder deleted"}
+		}
+		old := dir
+		dir, _, _ = b.terminalDir(ctx, workspaceID)
+		notice = fmt.Sprintf("Folder %s no longer exists · Resumed in %s", old, dir)
+	}
+	command := c.Binary + " --resume " + sessionID + "\r"
+	if agent == "codex" {
+		command = c.Binary + " resume " + sessionID + "\r"
+	}
+	info, err := b.Terminals.Open(termsvc.OpenOptions{CLI: agent, Title: c.Name, Dir: dir, Worktree: dir,
+		Cols: cols, Rows: rows, Input: command, Notice: notice, OnExit: func() { b.scanPushes(workspaceID) }})
+	if errors.Is(err, termsvc.ErrUnsupported) {
+		return termsvc.Info{}, errTerminalUnsupported
+	}
+	if err != nil {
+		return termsvc.Info{}, errTerminalFailed
+	}
+	return info, nil
+}

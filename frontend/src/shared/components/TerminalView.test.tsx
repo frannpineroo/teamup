@@ -23,11 +23,12 @@ vi.mock('@xterm/xterm', () => ({
 vi.mock('@xterm/addon-fit', () => ({ FitAddon: class { fit() {} } }))
 vi.mock('@xterm/addon-web-links', () => ({ WebLinksAddon: class {} }))
 
-const tab: TerminalTab = { id: 'term-1', cli: 'claude', title: 'Claude Code', name: 'Claude Code', named: false, active: true }
+const tab: TerminalTab = { project: '', openedAt: 0, id: 'term-1', cli: 'claude', title: 'Claude Code', name: 'Claude Code', named: false, active: true }
 let client: ReturnType<typeof installFakeClient>
 beforeEach(() => {
   client = installFakeClient()
   resetTerminalStore()
+  terminal.addTab(tab, tab.project)
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
 })
 afterEach(() => {

@@ -38,7 +38,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [screen, setScreen] = useState<Screen>({ kind: 'home' })
   const [notice, setNotice] = useState<string | null>(null)
-  const [pending, setPending] = useState<{ count: number; go: () => void } | null>(null)
+  const [pending, setPending] = useState<{ count: number; go: () => void; cancel: () => void } | null>(null)
   /** Not null: the sign-in screen is up; expiredEmail is set when the session expired. */
   const [signedOut, setSignedOut] = useState<{ expiredEmail: string | null } | null>(null)
   const sessionRef = useRef<Session | null>(null)
@@ -75,8 +75,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const email = sessionRef.current.user.email
         sessionRef.current = null
         void terminal.closeAll()
-        void client.projects.close().catch(() => {})
+        void client.projects.close(terminal.getState().project).catch(() => {})
         setPending(null)
+        terminal.setProject('')
         setScreen({ kind: 'home' })
         setNotice(null)
         setSession(null)
@@ -92,16 +93,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return s
   }, [])
 
-  // Leaving the current screen ends its terminals: ask first when any still runs.
-  const leave = useCallback((go: () => void) => {
-    const run = () => {
-      void terminal.closeAll()
-      void client.projects.close().catch(() => {})
-      go()
-    }
+  // Only signing out asks to end all projects' terminals.
+  const leave = useCallback((go: () => Promise<void>): Promise<void> => {
     const count = liveTabCount(terminal.getState())
-    if (count === 0) run()
-    else setPending({ count, go: run })
+    if (count === 0) return go()
+    return new Promise((resolve, reject) => setPending({ count,
+      go: () => { void go().then(resolve, reject) }, cancel: resolve }))
   }, [])
 
   const api = useMemo<SessionApi | null>(() => {
@@ -112,41 +109,44 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       notice,
       openProject: (id) => {
         if (screen.kind === 'project' && screen.id === id) return
-        leave(() => {
-          setNotice(null)
-          setScreen({ kind: 'project', id })
-        })
+        setNotice(null)
+        terminal.setProject(id)
+        setScreen({ kind: 'project', id })
       },
-      goHome: (text) =>
-        leave(() => {
-          setNotice(text ?? null)
-          setScreen({ kind: 'home' })
-        }),
+      goHome: (text) => {
+        setNotice(text ?? null)
+        terminal.setProject('')
+        setScreen({ kind: 'home' })
+      },
       lost: (id) => {
         const name = sessionRef.current?.workspaces.find((w) => w.id === id)?.name ?? 'that project'
-        void terminal.closeAll()
-        void client.projects.close().catch(() => {})
+        void terminal.closeProject(id)
+        void client.projects.close(id).catch(() => {})
         setNotice(`You no longer have access to ${name}`)
+        terminal.setProject('')
         setScreen({ kind: 'home' })
         void refresh().catch(() => {})
       },
       closeProject: () => {
-        void terminal.closeAll()
-        void client.projects.close().catch(() => {})
+        const id = screen.kind === 'project' ? screen.id : ''
+        void terminal.closeProject(id)
+        void client.projects.close(id).catch(() => {})
         setNotice(null)
+        terminal.setProject('')
         setScreen({ kind: 'home' })
       },
       refresh,
       clearNotice: () => setNotice(null),
-      signOut: async () => {
+      signOut: () => leave(async () => {
         await client.signOut()
         void terminal.closeAll()
-        void client.projects.close().catch(() => {})
+        void client.projects.close(terminal.getState().project).catch(() => {})
+        terminal.setProject('')
         setScreen({ kind: 'home' })
         setNotice(null)
         setSession(null)
         setSignedOut({ expiredEmail: null })
-      },
+      }),
     }
   }, [session, screen, notice, leave, refresh])
 
@@ -172,7 +172,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       {pending && (
         <LeaveDialog
           count={pending.count}
-          onCancel={() => setPending(null)}
+          onCancel={() => { pending.cancel(); setPending(null) }}
           onConfirm={() => {
             const go = pending.go
             setPending(null)

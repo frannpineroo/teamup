@@ -35,3 +35,33 @@ describe('worktrees store', () => {
     expect(currentWorktree()).toBe('/repo')
   })
 })
+
+it('reset does not touch the terminal views', async () => {
+  const { worktrees, resetWorktreesStore } = await import('./worktrees')
+  const { terminal } = await import('./terminal')
+  terminal.setProject('P1')
+  client.worktrees.stored = [primary]
+  await worktrees.reload()
+  const before = terminal.getState()
+  resetWorktreesStore()
+  expect(terminal.getState()).toBe(before)
+  expect(worktrees.getState()).toEqual([])
+})
+
+it('a reload that resolves after switching project does not change the current view or list', async () => {
+  const { worktrees } = await import('./worktrees')
+  const { terminal } = await import('./terminal')
+  terminal.setProject('P1')
+  let resolve!: (list: typeof primary[]) => void
+  client.worktrees.list.mockImplementationOnce(() => new Promise((done) => { resolve = done }))
+  const pending = worktrees.reload()
+  terminal.setProject('P2')
+  const p2 = { ...primary, path: '/p2' }
+  client.worktrees.stored = [p2]
+  await worktrees.reload()
+  resolve([primary])
+  await pending
+  expect(worktrees.getState()).toEqual([p2])
+  expect(terminal.getState().views.P2.selected).toBe('/p2')
+  expect(terminal.getState().views.P1.known).toEqual(['/repo'])
+})

@@ -174,7 +174,7 @@ describe('assignment store', () => {
   it('a click opens the other project and leaves the task pending for it', async () => {
     const { alerts, openTarget } = await stores()
     const openProject = vi.fn()
-    alerts.setOpenProject(openProject)
+    alerts.setNavigate(openProject)
     openTarget({ kind: 'task', workspaceId: 'ws-2', taskId: 'task-1' })
     expect(openProject).toHaveBeenCalledWith('ws-2')
     expect(alerts.getPendingOpen()).toEqual({ workspaceId: 'ws-2', taskId: 'task-1' })
@@ -207,7 +207,7 @@ describe('assignments in an open project', () => {
     const { assignments } = await import('./assignments')
     const { alerts, openTarget } = await import('./alerts')
     const stop = assignments.start()
-    alerts.setOpenProject(() => {})
+    alerts.setNavigate(() => {})
     openTarget({ kind: 'task', workspaceId: 'ws-1', taskId: 'task-1' })
     const booted = await bootWorkspace({ tasks: [task('task-1')] }, undefined, { client })
     await waitFor(() => expect(booted.store.recentTaskIds).toEqual(['task-1']))
@@ -218,7 +218,7 @@ describe('assignments in an open project', () => {
   it('a task from another project stays pending', async () => {
     const client = await freshClient()
     const { alerts, openTarget } = await import('./alerts')
-    alerts.setOpenProject(() => {})
+    alerts.setNavigate(() => {})
     openTarget({ kind: 'task', workspaceId: 'ws-9', taskId: 'task-1' })
     const { store } = await bootWorkspace({ tasks: [task('task-1')] }, undefined, { client })
     expect(store.recentTaskIds).toEqual([])

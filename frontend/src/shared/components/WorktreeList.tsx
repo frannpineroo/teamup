@@ -71,7 +71,7 @@ export function WorktreeList() {
   const { index } = useDomain()
   const list = useWorktrees()
   const state = useTerminal((s) => s)
-  const tabs = state.tabs
+  const tabs = state.tabs.filter((tab) => tab.project === state.project)
   const [dialog, setDialog] = useState<Dialogs>(null)
   const remove = useRemoveWorktree()
   const close = () => setDialog(null)

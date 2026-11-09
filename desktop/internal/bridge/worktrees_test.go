@@ -286,13 +286,13 @@ func worktreeTerminals(t *testing.T) (*bridge.Bridge, *capture, string) {
 func TestTerminalOpenInAWorktree(t *testing.T) {
 	b, em, root := worktreeTerminals(t)
 	w := createWorktree(t, b, "n", "n", "", "")
-	info, err := b.TerminalOpen("", "", 0, "", 80, 24, w.Path)
+	info, err := b.TerminalOpen("ws", "", "", 0, "", 80, 24, w.Path)
 	if err != nil || info.Worktree != w.Path {
 		t.Fatalf("info = %+v, %v", info, err)
 	}
 	b.TerminalWrite(info.ID, "pwd\r")
 	waitFor(t, "pwd", func() bool { return strings.Contains(em.text(info.ID), w.Path) })
-	main, err := b.TerminalOpen("", "", 0, "", 80, 24, "")
+	main, err := b.TerminalOpen("ws", "", "", 0, "", 80, 24, "")
 	if err != nil || main.Worktree != root {
 		t.Fatalf("main = %+v, %v", main, err)
 	}
@@ -309,7 +309,7 @@ func TestTerminalOpenInAWorktree(t *testing.T) {
 
 func TestTerminalOpenWithoutACloneHasNoWorktree(t *testing.T) {
 	b, _ := terminalBridge(t)
-	info, err := b.TerminalOpen("", "", 0, "", 80, 24, "")
+	info, err := b.TerminalOpen("ws", "", "", 0, "", 80, 24, "")
 	if err != nil || info.Worktree != "" {
 		t.Fatalf("info = %+v, %v", info, err)
 	}
@@ -317,7 +317,7 @@ func TestTerminalOpenWithoutACloneHasNoWorktree(t *testing.T) {
 
 func TestTerminalOpenRefusesAFolderOutsideTheList(t *testing.T) {
 	b, _, _ := worktreeTerminals(t)
-	_, err := b.TerminalOpen("", "", 0, "", 80, 24, t.TempDir())
+	_, err := b.TerminalOpen("ws", "", "", 0, "", 80, 24, t.TempDir())
 	assertCode(t, err, "bad_request")
 }
 
@@ -327,7 +327,7 @@ func TestTerminalOpenInARemovedWorktree(t *testing.T) {
 	if err := os.RemoveAll(w.Path); err != nil {
 		t.Fatal(err)
 	}
-	_, err := b.TerminalOpen("", "", 0, "", 80, 24, w.Path)
+	_, err := b.TerminalOpen("ws", "", "", 0, "", 80, 24, w.Path)
 	assertCode(t, err, "bad_request")
 }
 
@@ -337,7 +337,7 @@ func TestWorktreeSelectMovesGitToThatWorktree(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(w.Path, "only-here.txt"), []byte("x\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.WorktreeSelect(w.Path); err != nil {
+	if err := b.WorktreeSelect("ws", w.Path); err != nil {
 		t.Fatal(err)
 	}
 	f, err := b.WorkspaceFolder()
@@ -358,19 +358,19 @@ func TestWorktreeSelectMovesGitToThatWorktree(t *testing.T) {
 	if got := sh(t, w.Path, "branch", "--show-current"); got != "other" {
 		t.Fatalf("the worktree is on %q", got)
 	}
-	if err := b.WorktreeSelect(""); err != nil {
+	if err := b.WorktreeSelect("ws", ""); err != nil {
 		t.Fatal(err)
 	}
 	if f, _ := b.WorkspaceFolder(); f.Branch != "main" {
 		t.Fatalf("back on the primary = %+v", f)
 	}
-	assertCode(t, b.WorktreeSelect(t.TempDir()), "bad_request")
+	assertCode(t, b.WorktreeSelect("ws", t.TempDir()), "bad_request")
 }
 
 func TestSelectedWorktreeRemovedFallsBackToMain(t *testing.T) {
 	b, mine, _ := linkedClone(t)
 	w := createWorktree(t, b, "n", "n", "", "")
-	if err := b.WorktreeSelect(w.Path); err != nil {
+	if err := b.WorktreeSelect("ws", w.Path); err != nil {
 		t.Fatal(err)
 	}
 	if err := b.WorktreeRemove(w.Path, false, 0); err != nil {
@@ -385,7 +385,7 @@ func TestSelectedWorktreeRemovedFallsBackToMain(t *testing.T) {
 func TestSelectedWorktreeDoesNotReplaceTheLink(t *testing.T) {
 	b, mine, _ := linkedClone(t)
 	w := createWorktree(t, b, "n", "n", "", "")
-	if err := b.WorktreeSelect(w.Path); err != nil {
+	if err := b.WorktreeSelect("ws", w.Path); err != nil {
 		t.Fatal(err)
 	}
 	root, _ := filepath.EvalSymlinks(mine)
@@ -412,7 +412,7 @@ func TestScanPushesSeesPushFromWorktree(t *testing.T) {
 	}
 	w := createWorktree(t, b, "n", "n", "", "")
 	commitAndPush(t, w.Path, "from-worktree.txt", "-u", "origin", "n")
-	if err := b.WorktreeSelect(w.Path); err != nil {
+	if err := b.WorktreeSelect("ws", w.Path); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := b.GitStatus(); err != nil {
@@ -447,11 +447,11 @@ func TestWorktreeRemoveRefusesChangesNobodySaw(t *testing.T) {
 func TestWorktreeRemoveEndsItsTerminalsFirst(t *testing.T) {
 	b, em, root := worktreeTerminals(t)
 	w := createWorktree(t, b, "n", "n", "", "")
-	inside, err := b.TerminalOpen("", "", 0, "", 80, 24, w.Path)
+	inside, err := b.TerminalOpen("ws", "", "", 0, "", 80, 24, w.Path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := b.TerminalOpen("", "", 0, "", 80, 24, "")
+	other, err := b.TerminalOpen("ws", "", "", 0, "", 80, 24, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -497,4 +497,45 @@ func TestWorktreeListWithTheFolderGoneIsEmpty(t *testing.T) {
 	if err != nil || len(list) != 0 {
 		t.Fatalf("list = %+v, %v", list, err)
 	}
+}
+
+func TestSelectedWorktreeSurvivesSwitchingProjects(t *testing.T) {
+	b, _, _ := linkedClone(t)
+	w := createWorktree(t, b, "a", "a", "", "")
+	if err := b.WorktreeSelect("ws", w.Path); err != nil {
+		t.Fatal(err)
+	}
+	other := initRepo(t, t.TempDir())
+	if _, err := b.LinkWorkspace("other", other); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Snapshot("other"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Snapshot("ws"); err != nil {
+		t.Fatal(err)
+	}
+	f, err := b.WorkspaceFolder()
+	if err != nil || f.Path != w.Path {
+		t.Fatalf("folder = %+v, %v", f, err)
+	}
+}
+
+func TestSelectBeforeSnapshot(t *testing.T) {
+	b, _, _ := linkedClone(t)
+	w := createWorktree(t, b, "a", "a", "", "")
+	if _, err := b.Snapshot("other"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.WorktreeSelect("ws", w.Path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Snapshot("ws"); err != nil {
+		t.Fatal(err)
+	}
+	f, err := b.WorkspaceFolder()
+	if err != nil || f.Path != w.Path {
+		t.Fatalf("folder = %+v, %v", f, err)
+	}
+	assertCode(t, b.WorktreeSelect("other", w.Path), "bad_request")
 }

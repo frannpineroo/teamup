@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useWorkspacesWithUnseen } from '../../store/assignments'
+import { othersWaiting, projectWaiting, useTerminal } from '../../store/terminal'
 import { useSession } from '../../store/session'
 import { useDomain } from '../../store/workspace'
 import { NewProjectDialog } from './ProjectDialogs'
@@ -8,6 +9,8 @@ import { NewProjectDialog } from './ProjectDialogs'
 export function ProjectSwitcher() {
   const { session, openProject, goHome, refresh } = useSession()
   const { workspace, openView } = useDomain()
+  const terminalState = useTerminal((s) => s)
+  const waitingElsewhere = othersWaiting(terminalState)
   const withNew = useWorkspacesWithUnseen()
   const [open, setOpen] = useState(false)
   const [creating, setCreating] = useState(false)
@@ -35,8 +38,9 @@ export function ProjectSwitcher() {
 
   return (
     <div className="project-switcher" ref={box}>
-      <button className="project-switcher-btn" type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button className="project-switcher-btn" type="button" aria-label={`${workspace.name}${waitingElsewhere ? ", agent waiting in another project" : ""}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
         <b>{workspace.name}</b>
+        {waitingElsewhere && <i className="tab-waiting" aria-hidden />}
         <svg viewBox="0 0 16 16" aria-hidden>
           <path d="M4 6l4 4 4-4" />
         </svg>
@@ -47,11 +51,12 @@ export function ProjectSwitcher() {
             <button
               key={w.id}
               role="menuitem"
-              aria-label={withNew.has(w.id) ? `${w.name}, new tasks for you` : w.name}
+              aria-label={`${w.name}${projectWaiting(w.id)(terminalState) ? ", agent waiting" : ""}${withNew.has(w.id) ? ", new tasks for you" : ""}`}
               type="button"
               onClick={pick(() => openProject(w.id))}
             >
               {w.name}
+              {projectWaiting(w.id)(terminalState) && <i className="tab-waiting" aria-hidden />}
               {withNew.has(w.id) && <i className="new-dot" aria-hidden />}
               {/* Same-named projects stay apart by their repository. */}
               {w.repoUrl && <span className="mute"> {w.repoUrl}</span>}

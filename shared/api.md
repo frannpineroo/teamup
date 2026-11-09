@@ -675,7 +675,7 @@ type TerminalInfo = { id: string; cli: string; title: string; active: boolean; t
 interface TerminalPort {
   supported(): Promise<boolean>                  // false on Windows
   clis(refresh?: boolean): Promise<AgentClis>    // detected once per app run; refresh detects again
-  open(cli: string, cols: number, rows: number, task?: { id: string; seq: number; prompt?: string }): Promise<TerminalInfo>
+  open(workspaceId: string, cli: string, cols: number, rows: number, task?: { id: string; seq: number; prompt?: string }): Promise<TerminalInfo>
   write(id: string, data: string): void
   resize(id: string, cols: number, rows: number): void
   close(id: string): Promise<void>
@@ -733,3 +733,11 @@ refetches the snapshot; in the desktop the bridge does it and emits `teamup:stat
 In the desktop the read path is local SQLite first, so the UI paints before the network
 responds. Writes go to an outbox, are applied optimistically, and are drained by
 `SyncService` with retry and backoff.
+
+Desktop project context: `worktrees.select(workspaceId, path)` selects Git context per project; each project keeps its own selected worktree. `projects.close(workspaceId)` stops only that workspace. `terminal.open(workspaceId, cli, cols, rows, task?, worktree?)`: a terminal belongs to the workspace it was opened in; an empty workspace opens in Home, regardless of the Git context. Terminal exit scans pushes for that workspace.
+
+Terminal events (desktop): `terminal:state` `{id, state}` reports `working`, `waiting`, or `''` when no agent is in the foreground, only on changes. `terminal:waiting` `{id, cli}` signals completion of an armed turn or a bell; its `terminal:state` waiting event precedes it. The frontend does not infer agent state from the CLI selected at tab creation.
+
+`agentSessions.list(): Promise<AgentSession[]>` is desktop only. It indexes local Claude Code and Codex JSONL files in `~/.claude/projects` and `~/.codex/sessions` without modifying them or sending their content to the server. Sessions carry id, agent, dir, dirExists, firstPrompt, lastReply, messages, subagents, model and ISO startedAt/updatedAt/modifiedAt dates, ordered by updatedAt descending.
+
+`terminal.resume(workspaceId, agent, sessionId, dir, cols, rows)` opens a resumed agent in the explicit workspace. Errors: `bad_session` for an unknown agent or invalid id, `cli_missing`, `session_folder_missing` for Claude Code, and the terminal open errors. Codex with a missing folder falls back to that workspace's clone or Home, showing `Folder <dir> no longer exists · Resumed in <newDir>` before PTY output. `projects.forDir(dir)` resolves linked clones, all Git worktrees (including loose ones), and deleted `<clone>.worktrees/` folders to workspace ids, or `''`. `agentSessions.modified(agent, sessionId)` returns a fresh filesystem modification date as ISO, not the cached index date.

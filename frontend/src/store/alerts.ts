@@ -15,8 +15,8 @@ export type Alert = { key: string; title: string; body: string; target: Notifica
 const MAX_VISIBLE = 3
 
 let state: Alert[] = []
-let project: string | null = null
-let openProject: ((id: string) => void) | null = null
+let projectName: (key: string) => string | null = () => null
+let navigate: ((id: string) => void) | null = null
 /** A task to open as soon as its project is up. WorkspaceProvider takes it from here. */
 let pendingOpen: { workspaceId: string; taskId: string } | null = null
 const listeners = new Set<() => void>()
@@ -40,8 +40,8 @@ export function useAlertPendingOpen() {
 }
 
 export function resetAlertsStore() {
-  project = null
-  openProject = null
+  projectName = () => null
+  navigate = null
   pendingOpen = null
   set([])
 }
@@ -54,7 +54,7 @@ function onWaiting({ id, cli }: { id: string; cli: string }) {
   alerts.raise({
     key: `term:${id}`,
     title: `${cli || 'Agent'} is waiting`,
-    body: project ? `${project} · ${tab.name}` : tab.name,
+    body: projectName(tab.project) ? `${projectName(tab.project)} · ${tab.name}` : tab.name,
     target: { kind: 'terminal', terminalId: id },
   })
 }
@@ -68,15 +68,9 @@ function followTerminalMarks() {
 export const alerts = {
   getState: () => state,
 
-  /** The open project, which an agent's alert names. Terminals end when a project closes. */
-  setProject(name: string | null) {
-    project = name
-  },
-
-  /** How to open a project, which only the shell knows. */
-  setOpenProject(open: (id: string) => void) {
-    openProject = open
-  },
+  setProjectName(nameOf: (key: string) => string | null) { projectName = nameOf },
+  setNavigate(go: (key: string) => void) { navigate = go },
+  navigate(key: string) { navigate?.(key) },
 
   getPendingOpen: () => pendingOpen,
 
@@ -104,6 +98,7 @@ export const alerts = {
     followTerminalMarks()
     const onFocus = () => terminal.windowFocused()
     const stops = [
+      client.terminal.onState(({ id, state }) => terminal.setAgentState(id, state)),
       client.terminal.onWaiting(onWaiting),
       client.notifications.onOpen(openTarget),
       subscribeTerminal(followTerminalMarks),
@@ -119,11 +114,18 @@ export const alerts = {
 /** Takes the user to an alert's place. A tab that has closed since opens nothing. */
 export function openTarget(target: NotificationTarget) {
   if (target.kind === 'terminal' && terminal.getState().tabs.some((t) => t.id === target.terminalId)) {
-    terminal.select(target.terminalId!)
+    revealSession(target.terminalId!)
   }
   if (target.kind === 'task' && target.workspaceId && target.taskId) {
     pendingOpen = { workspaceId: target.workspaceId, taskId: target.taskId }
     for (const l of listeners) l()
-    openProject?.(target.workspaceId)
+    navigate?.(target.workspaceId)
   }
+}
+
+export function revealSession(id: string): void {
+  const tab = terminal.getState().tabs.find((t) => t.id === id)
+  if (!tab) return
+  terminal.select(id)
+  if (tab.project !== terminal.getState().project) navigate?.(tab.project)
 }

@@ -329,7 +329,7 @@ describe('Git tab actions (6b)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open terminal' }))
     const { terminal } = await import('../../store/terminal')
     await waitFor(() => expect(terminal.getState().tabs).toHaveLength(1))
-    expect(ctx.client.terminal.open).toHaveBeenCalledWith('', 80, 24, undefined)
+    expect(ctx.client.terminal.open).toHaveBeenCalledWith('', '', 80, 24, undefined)
   })
 
   it('switches branch from the picker', async () => {
@@ -367,4 +367,12 @@ describe('Right panel tabs', () => {
     openTab('Git')
     expect(screen.getByText('Link this project to your local repository')).toBeTruthy()
   })
+})
+
+it('the Sessions tab is remembered and does not require linking a folder', async () => {
+  localStorage.setItem('teamup.rightTab', 'sessions')
+  const { client } = await bootWith((c) => c.git.folder.mockResolvedValue(unlinked))
+  expect((await screen.findByRole('tab', { name: 'Sessions' })).getAttribute('aria-selected')).toBe('true')
+  await waitFor(() => expect(client.agentSessions.list).toHaveBeenCalled())
+  expect(screen.queryByText('Link this project to your local repository')).toBeNull()
 })

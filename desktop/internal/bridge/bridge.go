@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/frannpineroo/teamup/desktop/internal/agentcli"
+	"github.com/frannpineroo/teamup/desktop/internal/agentsessions"
 	"github.com/frannpineroo/teamup/desktop/internal/assignwatch"
 	"github.com/frannpineroo/teamup/desktop/internal/auth"
 	"github.com/frannpineroo/teamup/desktop/internal/gitsvc"
@@ -52,6 +53,7 @@ type Bridge struct {
 	// swap both.
 	Terminals *termsvc.Service
 	CLIs      *agentcli.Detector
+	Sessions  *agentsessions.Index
 
 	// ContextDir holds the task prompts handed to agent CLIs; empty means
 	// <UserConfigDir>/teamup/context. A field, so it is not bound on window.teamup.
@@ -72,13 +74,13 @@ type Bridge struct {
 	git    *gitsvc.Service
 	gitFor string // path git was opened from
 	// selected is the worktree that is the git context; empty is the clone.
-	selected string
+	selected map[string]string
 }
 
 func New(a *auth.Client, st localstore.Store, serverURL string, emit syncsvc.Emitter) *Bridge {
-	return &Bridge{auth: a, store: st, serverURL: serverURL, emit: emit, workspaces: map[string]*syncsvc.Workspace{},
+	return &Bridge{auth: a, store: st, serverURL: serverURL, emit: emit, workspaces: map[string]*syncsvc.Workspace{}, selected: map[string]string{},
 		Terminals: termsvc.New(emit, termsvc.Options{Agents: AgentNames()}), CLIs: &agentcli.Detector{},
-		AppInstalled: appInstalled, OpenWith: openWith}
+		Sessions: agentsessions.NewIndex(""), AppInstalled: appInstalled, OpenWith: openWith}
 }
 
 // AgentNames maps each agent CLI's binary to its display name. A function, not a method, so

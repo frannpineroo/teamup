@@ -1,0 +1,43 @@
+#!/bin/sh
+# Validate the exact revision going to main, including `git push HEAD:main`.
+# Other branches and deletions are untouched. core.hooksPath=.githooks enables this gate.
+set -eu
+qa_root=$(git rev-parse --show-toplevel)
+qa_tmp=''
+qa_checkout=''
+cleanup() {
+  if [ -n "$qa_checkout" ]; then
+    git -C "$qa_root" worktree remove --force "$qa_checkout" >/dev/null 2>&1 || true
+  fi
+  if [ -n "$qa_tmp" ]; then rmdir "$qa_tmp" 2>/dev/null || true; fi
+}
+trap cleanup 0
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+while read -r qa_local_ref qa_local_oid qa_remote_ref qa_remote_oid; do
+  [ "$qa_remote_ref" = refs/heads/main ] || continue
+  [ "$qa_local_oid" != 0000000000000000000000000000000000000000 ] || continue
+  printf 'pre-push: QA for main at %s (isolated checkout)\n' "$qa_local_oid" >&2
+  qa_tmp=$(mktemp -d "${TMPDIR:-/tmp}/teamup-main-qa.XXXXXX")
+  qa_checkout="$qa_tmp/tree"
+  git -C "$qa_root" worktree add --detach --quiet "$qa_checkout" "$qa_local_oid"
+  if [ ! -f "$qa_checkout/scripts/qa/check-main.sh" ]; then
+    printf 'pre-push: the revision for main has no QA runner; push refused\n' >&2
+    exit 1
+  fi
+  if ! (
+    # Git exports repository-specific variables to hooks. Do not let the checker or
+    # its Git-based tests operate on the original repository through those variables.
+    for qa_git_var in $(git rev-parse --local-env-vars); do unset "$qa_git_var"; done
+    cd "$qa_checkout"
+    bash scripts/qa/check-main.sh all
+  ) </dev/null; then
+    printf 'pre-push: QA failed; push to main refused\n' >&2
+    exit 1
+  fi
+  cleanup
+  qa_tmp=''
+  qa_checkout=''
+done

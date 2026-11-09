@@ -1,3 +1,4 @@
+import type { AgentSession } from '../client/types'
 /** In-memory WorkspaceClient for tests only. Starts empty; tests fill it. */
 import { vi } from 'vitest'
 import { createTerminalRouter } from '../client/terminalEvents'
@@ -220,11 +221,13 @@ export class FakeClient implements WorkspaceClient {
     open: vi.fn(async (_editor: string, _path: string) => {}),
   }
   projects = {
+    folders: {} as Record<string, string>,
+    forDir: vi.fn(async (dir: string): Promise<string> => this.projects.folders[dir] ?? ''),
     recent: vi.fn(async (): Promise<RecentWorkspace[]> => []),
     inspectFolder: vi.fn(async (path: string): Promise<FolderInfo> => ({ root: path, remoteUrl: '', matches: [] })),
     cloneTo: vi.fn(async (_url: string, parentDir: string): Promise<FolderInfo> => ({ root: `${parentDir}/app`, remoteUrl: '', matches: [] })),
     link: vi.fn(async (_workspaceId: string, path: string): Promise<WorkspaceFolder> => ({ path, state: 'linked', branch: 'main' })),
-    close: vi.fn(async () => {}),
+    close: vi.fn(async (_workspaceId: string) => {}),
   }
   git = {
     listFiles: vi.fn(async () => ({ files: [] as string[], truncated: false })),
@@ -284,12 +287,20 @@ export class FakeClient implements WorkspaceClient {
       { id: 'codex', name: 'Codex', installed: false, installCommand: 'npm install -g @openai/codex' },
     ],
   }
+  private terminalStates = new Set<(e: { id: string; state: 'working' | 'waiting' | '' }) => void>()
   private terminalSeq = 0
   private terminalWaiting = new Set<(waiting: { id: string; cli: string }) => void>()
+  agentSessions = {
+    modifiedDates: {} as Record<string, string>,
+    modified: vi.fn(async (agent: string, id: string): Promise<string> => this.agentSessions.modifiedDates[`${agent}:${id}`] ?? '2000-01-01T00:00:00Z'),
+    stored: [] as AgentSession[],
+    list: vi.fn(async (): Promise<AgentSession[]> => this.agentSessions.stored),
+  }
   terminal = {
+    resume: vi.fn(async (_workspaceId: string, agent: string, _sessionId: string, dir: string, _cols: number, _rows: number): Promise<TerminalInfo> => ({ id: `term-${++this.terminalSeq}`, cli: agent, title: agent === 'claude' ? 'Claude Code' : 'Codex', active: true, worktree: dir })),
     supported: vi.fn(async () => true),
     clis: vi.fn(async (_refresh?: boolean) => this.terminalClis),
-    open: vi.fn(async (cli: string, _cols?: number, _rows?: number, task?: TerminalTask, worktree?: string): Promise<TerminalInfo> => {
+    open: vi.fn(async (_workspaceId: string, cli: string, _cols?: number, _rows?: number, task?: TerminalTask, worktree?: string): Promise<TerminalInfo> => {
       const name = this.terminalClis.clis.find((c) => c.id === cli)?.name
       // Same titles as the bridge: "#12 · Claude Code", or "#12" for a plain shell.
       const title = task ? (name ? `#${task.seq} · ${name}` : `#${task.seq}`) : (name ?? 'Shell')
@@ -301,6 +312,8 @@ export class FakeClient implements WorkspaceClient {
     list: vi.fn(async (): Promise<TerminalInfo[]> => []),
     onData: (id: string, cb: (b: Uint8Array) => void) => this.terminalRouter.onData(id, cb),
     onExit: (id: string, cb: (code: number) => void) => this.terminalRouter.onExit(id, cb),
+    onState: (cb: (e: { id: string; state: 'working' | 'waiting' | '' }) => void) => { this.terminalStates.add(cb); return () => { this.terminalStates.delete(cb) } },
+    emitState: (id: string, state: 'working' | 'waiting' | '') => this.terminalStates.forEach((cb) => cb({ id, state })),
     onWaiting: (cb: (waiting: { id: string; cli: string }) => void) => {
       this.terminalWaiting.add(cb)
       return () => void this.terminalWaiting.delete(cb)
@@ -331,6 +344,7 @@ export class FakeClient implements WorkspaceClient {
   }
 
   worktrees = {
+    selected: {} as Record<string, string>,
     /** What `list` answers with; `create`, `remove` and `link` keep it current. */
     stored: [] as Worktree[],
     list: vi.fn(async (): Promise<Worktree[]> => this.worktrees.stored),
@@ -356,7 +370,7 @@ export class FakeClient implements WorkspaceClient {
     remove: vi.fn(async (path: string, _force: boolean, _seen: number) => {
       this.worktrees.stored = this.worktrees.stored.filter((w) => w.path !== path)
     }),
-    select: vi.fn(async (_path: string) => {}),
+    select: vi.fn(async (workspaceId: string, path: string) => { this.worktrees.selected[workspaceId] = path }),
   }
 
   /** A click on a macOS notification. */

@@ -100,7 +100,7 @@ func assertCode(t *testing.T, err error, code string) {
 }
 
 func TestMethodSetMatchesBridgeApi(t *testing.T) {
-	want := []string{"AcceptInvitation", "AcceptInvitationByID", "AgentCLIs", "AuthMethods", "CancelSignIn", "CheckAssignments",
+	want := []string{"AcceptInvitation", "AcceptInvitationByID", "AgentCLIs", "AgentSessionModified", "AgentSessions", "AuthMethods", "CancelSignIn", "CheckAssignments",
 		"CloneTo", "CloneWorkspace", "CloseWorkspace", "CreateAgent",
 		"CreateInvitation", "CreateWorkspace", "DeclineInvitation", "DeleteWorkspace", "EditorList", "EditorOpen", "EmailSend", "EmailVerify",
 		"GitAllBranches", "GitBranches", "GitCheckout", "GitCommit", "GitCompare", "GitCreateBranch", "GitDefaultBase", "GitDiff", "GitFetch",
@@ -108,8 +108,8 @@ func TestMethodSetMatchesBridgeApi(t *testing.T) {
 		"InspectFolder", "LinkWorkspace", "ListAgents", "ListInvitations", "ListMembers", "ListMyInvitations", "ListWorkspaceMembers",
 		"Mutate", "Notify", "OpenWorkspace", "PickWorkspaceFolder", "PublishPresence", "RecentWorkspaces", "RemoveMember", "Resume", "RevokeInvitation",
 		"SeeAssignment", "Session", "SignIn", "SignOut", "SignedOutReason", "Snapshot",
-		"TerminalClose", "TerminalList", "TerminalOpen", "TerminalResize", "TerminalSupported", "TerminalWrite",
-		"Typing", "UnseenAssignments", "UpdateMember", "UpdateWorkspace", "WorkspaceFolder",
+		"TerminalClose", "TerminalList", "TerminalOpen", "TerminalResize", "TerminalResume", "TerminalSupported", "TerminalWrite",
+		"Typing", "UnseenAssignments", "UpdateMember", "UpdateWorkspace", "WorkspaceFolder", "WorkspaceForDir",
 		"WorktreeChanges", "WorktreeCreate", "WorktreeLink", "WorktreeList", "WorktreeRemove", "WorktreeRename", "WorktreeSelect"}
 	var got []string
 	ty := reflect.TypeOf(&bridge.Bridge{})
@@ -489,5 +489,23 @@ func TestSyncSignedOutEmitsAuthExpired(t *testing.T) {
 	case <-done:
 	case <-ctx.Done():
 		t.Fatal("bridge blocked after auth:expired")
+	}
+}
+
+func TestSnapshotAgainKeepsSyncRunning(t *testing.T) {
+	b, _ := signedInBridge(t, fakeserver.New(t), &auth.MemKeychain{})
+	for _, id := range []string{"A", "B", "A"} {
+		if _, err := b.Snapshot(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := reflect.ValueOf(b).Elem().FieldByName("workspaces").Len(); got != 2 {
+		t.Fatalf("workspace count = %d", got)
+	}
+	if err := b.CloseWorkspace("B"); err != nil {
+		t.Fatal(err)
+	}
+	if got := reflect.ValueOf(b).Elem().FieldByName("workspaces").Len(); got != 1 {
+		t.Fatalf("workspace count = %d", got)
 	}
 }

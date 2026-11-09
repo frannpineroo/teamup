@@ -52,7 +52,7 @@ describe('an agent waiting', () => {
 
   it('names the project and falls back to Agent', async () => {
     const { alerts, terminal } = await twoTabs()
-    alerts.setProject('Oikos')
+    alerts.setProjectName(() => 'Oikos')
     terminal.rename('term-2', 'login')
     client.terminal.emitWaiting('term-2', '')
     expect(alerts.getState()[0]).toMatchObject({ title: 'Agent is waiting', body: 'Oikos · login' })
@@ -254,4 +254,22 @@ describe('split pane visibility', () => {
     expect(terminal.getState().waiting).toEqual([])
     expect(alerts.getState()).toEqual([])
   })
+})
+
+it('an agent in another project names that project and its notification reveals its tab', async () => {
+  const { alerts, terminal } = await stores()
+  terminal.setProject('P1')
+  terminal.setWorktrees([{ path: '/p1', main: true }], 'P1')
+  await terminal.openTab('claude', 80, 24, undefined, undefined, '/p1')
+  terminal.setProject('P2')
+  alerts.setProjectName((key) => key === 'P1' ? 'delfin' : 'oikos')
+  const go = vi.fn((key: string) => terminal.setProject(key))
+  alerts.setNavigate(go)
+  client.terminal.emitWaiting('term-1', 'Claude Code')
+  expect(alerts.getState()[0].body).toBe('delfin · Claude Code')
+  expect(client.notifications.notify).toHaveBeenCalledWith('Claude Code is waiting', 'delfin · Claude Code', { kind: 'terminal', terminalId: 'term-1' })
+  client.emitOpen({ kind: 'terminal', terminalId: 'term-1' })
+  expect(go).toHaveBeenCalledWith('P1')
+  expect(terminal.getState()).toMatchObject({ project: 'P1', selected: '/p1', activeId: 'term-1' })
+  expect(client.terminal.close).not.toHaveBeenCalled()
 })

@@ -25,7 +25,7 @@ it('opens in the selected worktree when only another worktree has a terminal', a
   await act(() => terminal.openTab('', 80, 24, undefined, undefined, '/w/b'))
   act(() => terminal.selectWorktree('/w/a'))
   fireEvent.click(screen.getByRole('button', { name: 'Open terminal' }))
-  await waitFor(() => expect(client.terminal.open).toHaveBeenLastCalledWith('', 80, 24, undefined, '/w/a'))
+  await waitFor(() => expect(client.terminal.open).toHaveBeenLastCalledWith('', '', 80, 24, undefined, '/w/a'))
   expect(terminal.getState().selected).toBe('/w/a')
 })
 
