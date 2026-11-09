@@ -19,6 +19,8 @@ const tab = (worktree: string, overrides: Partial<TerminalTab> = {}): TerminalTa
   title: 'Shell',
   name: 'Shell',
   named: false,
+  project: '',
+  openedAt: 0,
   active: false,
   worktree,
   ...overrides,

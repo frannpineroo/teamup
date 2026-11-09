@@ -15,6 +15,7 @@ async function mount() {
   let api: SessionApi | null = null
   function Probe() {
     api = useSession()
+    if (api.screen.kind === 'project') expect(terminal.getState().project).toBe(api.screen.id)
     return <span data-testid="screen">{api.screen.kind === 'home' ? 'home' : api.screen.id}</span>
   }
   render(
@@ -42,7 +43,7 @@ describe('SessionProvider', () => {
     expect(screen.getByTestId('screen').textContent).toBe('home')
   })
 
-  it('opens a project and goes home', async () => {
+  it('opening a project sets the terminal project before it renders', async () => {
     const s = await mount()
     act(() => s.api.openProject('ws-1'))
     expect(screen.getByTestId('screen').textContent).toBe('ws-1')

@@ -17,7 +17,7 @@ afterEach(() => vi.restoreAllMocks())
 
 describe('terminal store', () => {
   it('starts with no tabs', () => {
-    expect(mod.terminal.getState()).toEqual({ tabs: [], layouts: [], known: [], selected: '', activeBy: {}, activeId: null, reveal: 0, newTab: 0, error: null, waiting: [], deskVisible: false })
+    expect(mod.terminal.getState()).toEqual({ project: '', views: {}, agentStates: {}, tabs: [], layouts: [], known: [], selected: '', activeBy: {}, activeId: null, reveal: 0, newTab: 0, error: null, waiting: [], deskVisible: false })
   })
 
   it('opens a tab, makes it active and reveals it', async () => {
@@ -316,4 +316,117 @@ it('group navigation and closing never touch interleaved tabs from another workt
   const reveal = t.getState().reveal
   t.requestNewTab()
   expect(t.getState()).toMatchObject({ newTab: 1, reveal: reveal + 1 })
+})
+
+describe('project views', () => {
+  const t = () => mod.terminal
+  it('each project keeps its own view and switching closes nothing', async () => {
+    t().setProject('P1')
+    t().setWorktrees(list, 'P1')
+    await open('/w/a'); await open('/w/a')
+    t().selectWorktree('/w/b')
+    const before = t().getState()
+    t().setProject('P2')
+    expect(t().getState()).toMatchObject({ layouts: [], selected: '', activeId: null })
+    t().setProject('P1')
+    expect(t().getState()).toMatchObject({ layouts: before.layouts, selected: '/w/b', activeBy: before.activeBy })
+    expect(client.terminal.close).not.toHaveBeenCalled()
+    expect(client.projects.close).not.toHaveBeenCalled()
+  })
+
+  it('a session exits in a background project without changing the current view', async () => {
+    t().setProject('P1'); await open('/w/a')
+    t().setAgentState('term-1', 'working')
+    t().setProject('P2'); await open('/w/b')
+    const before = t().getState()
+    t().exited('term-1')
+    expect(t().getState().layouts).toBe(before.layouts)
+    expect(t().getState().activeBy).toBe(before.activeBy)
+    expect(t().getState().selected).toBe(before.selected)
+    expect(t().getState().views.P1.layouts).toEqual([])
+    expect(mod.agentState(t().getState(), 'term-1')).toBeNull()
+  })
+
+  it('waiting belongs to its project and clears when that project is viewed', async () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    t().setProject('P1'); t().setWorktrees(list, 'P1'); await open('/w/a')
+    t().setProject('P2'); t().setWorktrees(list, 'P2'); await open('/w/a')
+    t().setDeskVisible(true)
+    t().markWaiting('term-1')
+    expect(mod.projectWaiting('P1')(t().getState())).toBe(true)
+    expect(mod.othersWaiting(t().getState())).toBe(true)
+    expect(mod.groupWaiting('/w/a')(t().getState())).toBe(false)
+    t().setProject('P1')
+    expect(t().getState().waiting).toEqual([])
+  })
+
+  it("select of another project's session edits that view only", async () => {
+    t().setProject('P1'); t().setWorktrees(list, 'P1'); await open('/w/b')
+    t().selectWorktree('/w/a')
+    t().setProject('P2')
+    const before = t().getState()
+    t().select('term-1')
+    expect(t().getState()).toMatchObject({ project: 'P2', selected: before.selected, layouts: before.layouts })
+    expect(t().getState().views.P1.selected).toBe('/w/b')
+  })
+
+  it('addTab opens into a project that has no view yet', () => {
+    t().addTab({ id: 'resumed', cli: 'claude', title: 'Claude Code', active: true, worktree: '/w/a' }, 'P1', { session: 'abc-123' })
+    expect(t().getState().layouts).toEqual([])
+    expect(t().getState().tabs[0]).toMatchObject({ project: 'P1', session: 'abc-123', openedAt: expect.any(Number) })
+    t().setProject('P1')
+    expect(t().getState().activeId).toBe('resumed')
+  })
+
+  it.each(['open', 'split'] as const)('a pending %s stays in its project after switching', async (kind) => {
+    t().setProject('P1'); t().setWorktrees(list, 'P1')
+    if (kind === 'split') await open('/w/a')
+    let resolve!: (info: import('../client/types').TerminalInfo) => void
+    client.terminal.open.mockImplementationOnce(() => new Promise((done) => { resolve = done }))
+    const pending = kind === 'split' ? t().split('row') : open('/w/a')
+    t().setProject('P2')
+    resolve({ id: 'late', cli: '', title: 'Shell', active: true, worktree: '/w/a' })
+    await pending
+    expect(t().getState().tabs.find((tab) => tab.id === 'late')?.project).toBe('P1')
+    expect(t().getState().layouts).toEqual([])
+    t().setProject('P1')
+    expect(mod.visiblePanes(t().getState())).toContain('late')
+  })
+
+  it('closeProject closes only that project and removes its view and agent state', async () => {
+    t().setProject('P1'); await open('/w/a'); t().setAgentState('term-1', 'waiting')
+    t().setProject('P2'); await open('/w/b')
+    await t().closeProject('P1')
+    expect(client.terminal.close.mock.calls).toEqual([['term-1']])
+    expect(t().getState().views.P1).toBeUndefined()
+    expect(t().getState().activeId).toBe('term-2')
+    expect(mod.projectTabCount(t().getState(), 'P1')).toBe(0)
+    expect(mod.liveTabCount(t().getState())).toBe(1)
+    expect(t().getState().agentStates).toEqual({})
+  })
+
+  it('agentState starts empty and can be cleared or removed on exit', async () => {
+    await open('/w/a')
+    expect(mod.agentState(t().getState(), 'term-1')).toBeNull()
+    t().setAgentState('term-1', 'working')
+    expect(mod.agentState(t().getState(), 'term-1')).toBe('working')
+    t().setAgentState('term-1', '')
+    expect(mod.agentState(t().getState(), 'term-1')).toBeNull()
+    t().setAgentState('term-1', 'waiting'); t().exited('term-1')
+    expect(t().getState().agentStates).toEqual({})
+  })
+
+  it('setWorktrees after switching back keeps the selection', () => {
+    t().setProject('P1'); t().setWorktrees(list, 'P1'); t().selectWorktree('/w/b')
+    t().setProject('P2'); t().setProject('P1'); t().setWorktrees(list, 'P1')
+    expect(t().getState().selected).toBe('/w/b')
+  })
+
+  it('closeAll clears every view and agent state', async () => {
+    t().setProject('P1'); await open('/w/a'); t().setAgentState('term-1', 'working')
+    t().setProject('P2'); await open('/w/b')
+    await t().closeAll()
+    expect(t().getState()).toMatchObject({ views: {}, agentStates: {}, tabs: [], layouts: [] })
+    expect(client.terminal.close).toHaveBeenCalledTimes(2)
+  })
 })

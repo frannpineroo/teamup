@@ -77,6 +77,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         void terminal.closeAll()
         void client.projects.close().catch(() => {})
         setPending(null)
+        terminal.setProject('')
         setScreen({ kind: 'home' })
         setNotice(null)
         setSession(null)
@@ -114,12 +115,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (screen.kind === 'project' && screen.id === id) return
         leave(() => {
           setNotice(null)
+          terminal.setProject(id)
           setScreen({ kind: 'project', id })
         })
       },
       goHome: (text) =>
         leave(() => {
           setNotice(text ?? null)
+          terminal.setProject('')
           setScreen({ kind: 'home' })
         }),
       lost: (id) => {
@@ -127,6 +130,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         void terminal.closeAll()
         void client.projects.close().catch(() => {})
         setNotice(`You no longer have access to ${name}`)
+        terminal.setProject('')
         setScreen({ kind: 'home' })
         void refresh().catch(() => {})
       },
@@ -134,6 +138,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         void terminal.closeAll()
         void client.projects.close().catch(() => {})
         setNotice(null)
+        terminal.setProject('')
         setScreen({ kind: 'home' })
       },
       refresh,
@@ -142,6 +147,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         await client.signOut()
         void terminal.closeAll()
         void client.projects.close().catch(() => {})
+        terminal.setProject('')
         setScreen({ kind: 'home' })
         setNotice(null)
         setSession(null)

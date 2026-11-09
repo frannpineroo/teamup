@@ -15,9 +15,13 @@ export const OTHER_TERMINALS = 'other'
 type TaskInput = TerminalTask & { title?: string }
 /** `title` is the bridge's ("#12 · Claude Code"), which presence reads; `name` is what the
  * UI shows and renaming changes. Renaming is local, so it never reaches presence. */
-export type TerminalTab = TerminalInfo & { name: string; named: boolean }
+export type TerminalTab = TerminalInfo & { name: string; named: boolean; project: string; openedAt: number; session?: string }
 export type TabLayout = { id: string; worktree: string; root: PaneNode; focus: string }
+export type ProjectView = { layouts: TabLayout[]; known: string[]; selected: string; activeBy: Record<string, string> }
 export type TerminalState = {
+  project: string
+  views: Record<string, ProjectView>
+  agentStates: Record<string, 'working' | 'waiting'>
   tabs: TerminalTab[]
   layouts: TabLayout[]
   known: string[]
@@ -34,7 +38,7 @@ export type TerminalState = {
   deskVisible: boolean
 }
 
-const initial = (): TerminalState => ({ tabs: [], layouts: [], known: [], selected: '', activeBy: {}, activeId: null, reveal: 0, newTab: 0, error: null, waiting: [], deskVisible: false })
+const initial = (): TerminalState => ({ project: '', views: {}, agentStates: {}, tabs: [], layouts: [], known: [], selected: '', activeBy: {}, activeId: null, reveal: 0, newTab: 0, error: null, waiting: [], deskVisible: false })
 
 let state: TerminalState = initial()
 const listeners = new Set<() => void>()
@@ -46,8 +50,9 @@ export function lookingAt(s: TerminalState, id: string | null): boolean {
 
 /** Every change goes through here, so a tab that comes into view loses its mark however it
  * got there: picked, the tab before it closed, back from another view or another app. */
-function set(next: Partial<TerminalState>) {
+function set(next: Partial<TerminalState>, mirror = true) {
   state = { ...state, ...next }
+  if (mirror) state.views = { ...state.views, [state.project]: viewOf(state) }
   state.activeId = activeLayout(state)?.focus ?? null
   if (state.deskVisible && windowFocused()) {
     const visible = visiblePanes(state)
@@ -55,6 +60,27 @@ function set(next: Partial<TerminalState>) {
   }
   for (const l of listeners) l()
 }
+
+const emptyView = (): ProjectView => ({ layouts: [], known: [], selected: '', activeBy: {} })
+const viewOf = (s: ProjectView): ProjectView => ({ layouts: s.layouts, known: s.known, selected: s.selected, activeBy: s.activeBy })
+function inProject(project: string): TerminalState {
+  return project === state.project ? state : { ...state, ...(state.views[project] ?? emptyView()), project }
+}
+/** Update a project's view without changing which project is on screen. */
+function setFor(project: string, next: Partial<TerminalState>) {
+  const { layouts, known, selected, activeBy, ...global } = next
+  const view = { ...viewOf(inProject(project)),
+    ...(layouts !== undefined ? { layouts } : {}), ...(known !== undefined ? { known } : {}),
+    ...(selected !== undefined ? { selected } : {}), ...(activeBy !== undefined ? { activeBy } : {}) }
+  set({ ...global, views: { ...state.views, [project]: view }, ...(project === state.project ? view : {}) })
+}
+function projectOfSession(id: string): string | undefined {
+  return state.tabs.find((t) => t.id === id)?.project
+}
+function projectOfLayout(id: string): string | undefined {
+  return Object.keys(state.views).find((key) => state.views[key].layouts.some((l) => l.id === id))
+}
+const withoutStates = (ids: string[]) => Object.fromEntries(Object.entries(state.agentStates).filter(([id]) => !ids.includes(id)))
 
 /** `waiting` minus a tab, the same array when it has no mark so its selectors do not re-render. */
 function without(id: string | null): string[] {
@@ -120,25 +146,29 @@ const messageOf = (err: unknown) => (err instanceof Error ? err.message : 'Could
 
 /** Remove a layout, choosing its previous neighbor only within the same group. */
 function removeLayout(id: string) {
-  const layout = state.layouts.find((l) => l.id === id)
+  const project = projectOfLayout(id)
+  if (project === undefined) return
+  const local = inProject(project)
+  const layout = local.layouts.find((l) => l.id === id)
   if (!layout) return
-  const group = groupOf(state, layout.worktree)
-  const siblings = groupLayouts(state, group)
+  const group = groupOf(local, layout.worktree)
+  const siblings = groupLayouts(local, group)
   const index = siblings.findIndex((l) => l.id === id)
   const rest = siblings.filter((l) => l.id !== id)
-  const activeBy = { ...state.activeBy }
+  const activeBy = { ...local.activeBy }
   if (activeBy[group] === id) {
     const next = rest[Math.max(0, index - 1)]
     if (next) activeBy[group] = next.id
     else delete activeBy[group]
   }
   const ids = paneIds(layout.root)
-  const selected = state.selected === OTHER_TERMINALS && group === OTHER_TERMINALS && rest.length === 0
-    ? state.known[0] ?? '' : state.selected
-  set({
-    layouts: state.layouts.filter((l) => l.id !== id),
+  const selected = local.selected === OTHER_TERMINALS && group === OTHER_TERMINALS && rest.length === 0
+    ? local.known[0] ?? '' : local.selected
+  setFor(project, {
+    layouts: local.layouts.filter((l) => l.id !== id),
     tabs: state.tabs.filter((t) => !ids.includes(t.id)),
     waiting: state.waiting.filter((w) => !ids.includes(w)),
+    agentStates: withoutStates(ids),
     activeBy,
     selected,
   })
@@ -146,40 +176,73 @@ function removeLayout(id: string) {
 
 /** A finished session only removes its leaf; background exits never change the selection. */
 function removeSession(id: string) {
-  const layout = state.layouts.find((l) => paneIds(l.root).includes(id))
+  const project = projectOfSession(id)
+  if (project === undefined) return
+  const local = inProject(project)
+  const layout = local.layouts.find((l) => paneIds(l.root).includes(id))
   if (!layout) return
   const root = removePane(layout.root, id)
   if (!root) { removeLayout(layout.id); return }
-  set({
+  setFor(project, {
     tabs: state.tabs.filter((t) => t.id !== id),
-    layouts: state.layouts.map((l) => l.id === layout.id
+    layouts: local.layouts.map((l) => l.id === layout.id
       ? { ...l, root, focus: l.focus === id ? paneIds(root)[0] : l.focus } : l),
     waiting: without(id),
+    agentStates: withoutStates([id]),
   })
 }
 
 export const terminal = {
   getState: () => state,
 
+  setProject(project: string) {
+    if (project === state.project) return
+    set({ project, ...(state.views[project] ?? emptyView()), error: null })
+  },
+
+  addTab(info: TerminalInfo, project: string, opts?: { session?: string }) {
+    const local = inProject(project)
+    const tab: TerminalTab = { ...info, name: info.title, named: false, project, openedAt: Date.now(), ...opts }
+    const layout: TabLayout = { id: `tab-${tab.id}`, worktree: tab.worktree ?? '', root: { kind: 'pane', id: tab.id }, focus: tab.id }
+    const selected = groupOf(local, layout.worktree)
+    setFor(project, { tabs: [...state.tabs, tab], layouts: [...local.layouts, layout], selected,
+      activeBy: { ...local.activeBy, [selected]: layout.id }, error: null, reveal: state.reveal + 1 })
+  },
+
+  setAgentState(id: string, value: 'working' | 'waiting' | '') {
+    if (!state.tabs.some((t) => t.id === id)) return
+    set({ agentStates: value ? { ...state.agentStates, [id]: value } : withoutStates([id]) })
+  },
+
+  async closeProject(project: string) {
+    const ids = state.tabs.filter((t) => t.project === project).map((t) => t.id)
+    const views = { ...state.views }
+    delete views[project]
+    set({ tabs: state.tabs.filter((t) => t.project !== project), views,
+      ...(project === state.project ? emptyView() : {}),
+      waiting: state.waiting.filter((id) => !ids.includes(id)), agentStates: withoutStates(ids) }, false)
+    await Promise.all(ids.map((id) => client.terminal.close(id).catch(() => {})))
+  },
+
   /** `worktree` is the folder to open in; omitted, the clone itself. */
   async openTab(cli: string, cols = 80, rows = 24, task?: TaskInput, name?: string, worktree?: string) {
+    const project = state.project
     try {
       const info = await (worktree
         ? client.terminal.open(cli, cols, rows, task, worktree)
         : client.terminal.open(cli, cols, rows, task))
+      terminal.addTab(info, project)
       const explicit = name?.trim()
-      const tab = { ...info, name: explicit || info.title, named: Boolean(explicit && explicit !== task?.title) }
-      const layout: TabLayout = { id: `tab-${tab.id}`, worktree: tab.worktree ?? '', root: { kind: 'pane', id: tab.id }, focus: tab.id }
-      const selected = groupOf(state, layout.worktree)
-      set({ tabs: [...state.tabs, tab], layouts: [...state.layouts, layout], selected,
-        activeBy: { ...state.activeBy, [selected]: layout.id }, error: null, reveal: state.reveal + 1 })
+      if (explicit) set({ tabs: state.tabs.map((t) => t.id === info.id
+        ? { ...t, name: explicit, named: explicit !== task?.title } : t) })
     } catch (err) {
       set({ error: { message: messageOf(err), cli, task, name, worktree }, reveal: state.reveal + 1 })
     }
   },
 
   async split(dir: 'row' | 'column', target?: string, cols = 80, rows = 24) {
-    const layout = activeLayout(state)
+    const project = target ? projectOfSession(target) ?? state.project : state.project
+    const layout = activeLayout(inProject(project))
     if (!layout) {
       if (!target) await terminal.openTab('', cols, rows, undefined, undefined, activeWorktree(state))
       return
@@ -191,13 +254,14 @@ export const terminal = {
         ? client.terminal.open('', cols, rows, undefined, layout.worktree)
         : client.terminal.open('', cols, rows, undefined))
       // The target may have exited while the bridge was starting the new shell.
-      const current = state.layouts.find((l) => l.id === layout.id)
+      const local = inProject(project)
+      const current = local.layouts.find((l) => l.id === layout.id)
       if (!current || !paneIds(current.root).includes(id)) {
         await client.terminal.close(info.id).catch(() => {})
         return
       }
-      const tab = { ...info, name: info.title, named: false }
-      set({ tabs: [...state.tabs, tab], layouts: state.layouts.map((l) => l.id === current.id
+      const tab: TerminalTab = { ...info, name: info.title, named: false, project, openedAt: Date.now() }
+      setFor(project, { tabs: [...state.tabs, tab], layouts: local.layouts.map((l) => l.id === current.id
         ? { ...l, root: splitPane(l.root, id, dir, tab.id, `split-${tab.id}`), focus: tab.id } : l),
         error: null, reveal: state.reveal + 1 })
     } catch (err) {
@@ -206,9 +270,12 @@ export const terminal = {
   },
 
   focusPane(sessionId: string) {
-    const layout = activeLayout(state)
+    const project = projectOfSession(sessionId)
+    if (project === undefined) return
+    const local = inProject(project)
+    const layout = activeLayout(local)
     if (!layout || !paneIds(layout.root).includes(sessionId)) return
-    set({ layouts: state.layouts.map((l) => l.id === layout.id ? { ...l, focus: sessionId } : l) })
+    setFor(project, { layouts: local.layouts.map((l) => l.id === layout.id ? { ...l, focus: sessionId } : l) })
   },
 
   setRatio(layoutId: string, splitId: string, ratio: number) {
@@ -220,18 +287,19 @@ export const terminal = {
     if (err) await terminal.openTab(err.cli, 80, 24, err.task, err.name, err.worktree)
   },
 
-  setWorktrees(list: { path: string; main: boolean }[]) {
+  setWorktrees(list: { path: string; main: boolean }[], project = state.project) {
+    const local = inProject(project)
     const known = [...list.filter((w) => w.main), ...list.filter((w) => !w.main)].map((w) => w.path)
-    const next = { ...state, known }
+    const next = { ...local, known }
     const activeBy: Record<string, string> = {}
-    for (const layout of state.layouts) {
+    for (const layout of local.layouts) {
       const group = groupOf(next, layout.worktree)
-      if (!activeBy[group] || state.activeBy[group] === layout.id) activeBy[group] = layout.id
+      if (!activeBy[group] || local.activeBy[group] === layout.id) activeBy[group] = layout.id
     }
-    let selected = state.selected
+    let selected = local.selected
     if (known.length === 0) selected = ''
     else if (!known.includes(selected) && !(selected === OTHER_TERMINALS && activeBy[OTHER_TERMINALS])) selected = known[0]
-    set({ known, selected, activeBy })
+    setFor(project, { known, selected, activeBy })
   },
 
   selectWorktree(group: string) {
@@ -267,11 +335,14 @@ export const terminal = {
   },
 
   select(id: string) {
-    const layout = state.layouts.find((l) => paneIds(l.root).includes(id))
+    const project = projectOfSession(id)
+    if (project === undefined) return
+    const local = inProject(project)
+    const layout = local.layouts.find((l) => paneIds(l.root).includes(id))
     if (!layout) return
-    const selected = groupOf(state, layout.worktree)
-    set({ selected, layouts: state.layouts.map((l) => l.id === layout.id ? { ...l, focus: id } : l),
-      activeBy: { ...state.activeBy, [selected]: layout.id }, reveal: state.reveal + 1, waiting: without(id) })
+    const selected = groupOf(local, layout.worktree)
+    setFor(project, { selected, layouts: local.layouts.map((l) => l.id === layout.id ? { ...l, focus: id } : l),
+      activeBy: { ...local.activeBy, [selected]: layout.id }, reveal: state.reveal + 1, waiting: without(id) })
   },
 
   selectTab(id: string) {
@@ -333,17 +404,26 @@ export const terminal = {
   },
 
   async closeLayout(id: string) {
-    const layout = state.layouts.find((l) => l.id === id)
+    const project = projectOfLayout(id)
+    if (project === undefined) return
+    const layout = inProject(project).layouts.find((l) => l.id === id)
     if (!layout) return
     const ids = paneIds(layout.root)
     removeLayout(id)
     await Promise.all(ids.map((sessionId) => client.terminal.close(sessionId).catch(() => {})))
   },
 
-  /** Closes every tab: leaving a project ends its terminals. */
+  /** Closes every project and Home, for sign-out and expired authentication. */
   async closeAll() {
     const ids = state.tabs.map((t) => t.id)
-    set({ tabs: [], layouts: [], activeBy: {}, selected: '', error: null, waiting: [] })
+    set({ tabs: [], ...emptyView(), views: {}, agentStates: {}, error: null, waiting: [] }, false)
     await Promise.all(ids.map((id) => client.terminal.close(id).catch(() => {})))
   },
 }
+
+export const projectWaiting = (key: string) => (s: TerminalState): boolean =>
+  s.tabs.some((t) => t.project === key && s.waiting.includes(t.id))
+export const othersWaiting = (s: TerminalState): boolean =>
+  s.tabs.some((t) => t.project !== s.project && s.waiting.includes(t.id))
+export const agentState = (s: TerminalState, id: string): 'working' | 'waiting' | null => s.agentStates[id] ?? null
+export const projectTabCount = (s: TerminalState, key: string): number => s.tabs.filter((t) => t.project === key).length

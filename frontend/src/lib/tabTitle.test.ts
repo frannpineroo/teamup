@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { TerminalTab } from '../store/terminal'
 import { agentName, tabTitle } from './tabTitle'
 
-const tab: TerminalTab = { id: 'one', cli: 'claude', title: '#12 · Claude Code', name: 'Old task', named: false, active: false }
+const tab: TerminalTab = { project: '', openedAt: 0, id: 'one', cli: 'claude', title: '#12 · Claude Code', name: 'Old task', named: false, active: false }
 describe('automatic terminal titles', () => {
   it('uses agent and worktree without a task', () => expect(tabTitle(tab, 'login')).toBe('Claude Code · login'))
   it('follows the current task title', () => {
