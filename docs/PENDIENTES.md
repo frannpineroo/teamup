@@ -378,8 +378,8 @@ Pendiente de evidencia adicional:
 - [ ] La copia instalada mostró `Reconnecting…` durante el recorrido. No se acredita sync en vivo
       ni se diagnosticó esa conexión fuera del alcance desktop/frontend de este plan.
 - [ ] Algunas sesiones importadas de Codex se mostraron con id y `0 messages`, aunque el CLI
-      reanudó su conversación. El parser implementa los `event_msg` del plan; queda comprobar
-      la cobertura de formatos importados antes de acreditar todos los contadores/textos reales.
+      reanudó su conversación. Desde el 2026-11-09 el parser también lee `response_item`
+      (32a47b75): falta comprobar en la app que esas sesiones muestran prompt y mensajes.
 
 
 ## Revisión y QA de integración a main (2026-11-09)
@@ -387,8 +387,12 @@ Pendiente de evidencia adicional:
 - [x] Resolver los cinco hallazgos del [review](reviews/2026-11-09-varios-proyectos-qa.md):
       corregidos el 2026-11-09; las regresiones QA pasan sin skip ni xfail.
 - [x] Ejecutar las suites: frontend (1036 tests, build, lint), desktop (`-race`), server y
-      contrato del gate en verde el 2026-11-09. Dos tests de `termsvc` fallaron una vez por
-      timeout bajo carga y pasaron en tres corridas siguientes: vigilar si se repite en CI.
+      contrato del gate en verde el 2026-11-09. Los timeouts de `termsvc` bajo carga eran un
+      bug real (agente que arranca lento desarmaba el turno), corregido en 71c3d3fa. Merge a
+      main 5ad1a36b, pusheado; CI de main en verde.
+- [ ] Probar en la app que un agente que tarda en arrancar avisa igual al terminar su turno.
+- [ ] Reinstalar la copia de uso diario con `scripts/local/install.sh` (cerrar la app antes):
+      `/Applications/teamup.app` todavía no tiene varios proyectos ni Sessions.
 - [ ] Hacer obligatorio `Main QA gate` en la protección remota cuando GitHub lo permita.
       La consulta respondió 403 por las capacidades de la cuenta/repositorio; no se cambiaron.
       El hook local de pre-push protege destinos main en los clones que habilitan `.githooks`.
