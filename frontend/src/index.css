@@ -710,7 +710,7 @@ button.team-worktree:hover {
 }
 
 .start-project .new-dot,
-.project-menu .new-dot {
+.project-menu .tab-waiting {
   margin-left: 6px;
   vertical-align: middle;
 }
@@ -4634,4 +4634,12 @@ button.team-worktree:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 13px;
+}
+
+.project-menu .new-dot,
+.project-switcher-btn .new-dot {
+  margin-left: 6px;
+  vertical-align: middle;
+  background: transparent;
+  border: 1.5px solid var(--blue);
 }

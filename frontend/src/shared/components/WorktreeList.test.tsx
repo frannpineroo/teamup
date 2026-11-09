@@ -112,7 +112,7 @@ describe('WorktreeList', () => {
   it('the + of a worktree opens a shell in it', async () => {
     const { client } = await boot()
     fireEvent.click(group('Docker').getByRole('button', { name: 'New terminal in Docker' }))
-    await waitFor(() => expect(client.terminal.open).toHaveBeenCalledWith('', 80, 24, undefined, '/w/loose'))
+    await waitFor(() => expect(client.terminal.open).toHaveBeenCalledWith('', '', 80, 24, undefined, '/w/loose'))
   })
 
   it('a done task offers to remove and never removes on its own', async () => {
@@ -305,7 +305,7 @@ describe('New worktree', () => {
     await choose('Agent', 'Claude Code')
     fireEvent.click(dialog.getByRole('button', { name: 'Create' }))
     await waitFor(() => expect(client.worktrees.create).toHaveBeenCalledWith({ name: 'Probar Docker', branch: 'probar-docker', base: 'develop' }))
-    await waitFor(() => expect(client.terminal.open).toHaveBeenCalledWith('claude', 80, 24, undefined, '/repo.worktrees/Probar Docker'))
+    await waitFor(() => expect(client.terminal.open).toHaveBeenCalledWith('', 'claude', 80, 24, undefined, '/repo.worktrees/Probar Docker'))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
@@ -316,7 +316,7 @@ describe('New worktree', () => {
     await act(async () => {})
     await choose('Agent', 'Shell')
     fireEvent.click(dialog.getByRole('button', { name: 'Create' }))
-    await waitFor(() => expect(client.terminal.open).toHaveBeenCalledWith('', 80, 24, undefined, '/repo.worktrees/x'))
+    await waitFor(() => expect(client.terminal.open).toHaveBeenCalledWith('', '', 80, 24, undefined, '/repo.worktrees/x'))
   })
 
   it('the agent defaults to the first one installed', async () => {
@@ -362,7 +362,7 @@ describe('New worktree', () => {
     fireEvent.click(dialog.getByRole('button', { name: 'Create' }))
     await waitFor(() => expect(client.terminal.open).toHaveBeenCalled())
     expect(client.worktrees.create).toHaveBeenCalledWith({ name: 'pagos', branch: 'task-7-pagos', taskId: 'task-7' })
-    const [cli, , , opened, where] = client.terminal.open.mock.lastCall!
+    const [, cli, , , opened, where] = client.terminal.open.mock.lastCall!
     expect(cli).toBe('claude')
     expect(opened!.prompt).toContain('# Task #7: Pagos')
     expect(where).toBe('/repo.worktrees/pagos')
@@ -420,4 +420,13 @@ describe('without a clone', () => {
     expect(screen.queryByRole('region', { name: 'Terminals' })).toBeNull()
     expect(screen.queryByRole('region', { name: 'Worktrees' })).toBeNull()
   })
+})
+
+it("the current project's sidebar does not show another project's agent", async () => {
+  const { terminal } = await boot()
+  act(() => {
+    terminal.addTab({ id: 'other-project', cli: 'claude', title: 'Claude Code', active: true, worktree: '/repo' }, 'P1')
+    terminal.markWaiting('other-project')
+  })
+  expect(screen.getByRole('region', { name: 'Worktrees' }).querySelector('.tab-waiting')).toBeNull()
 })

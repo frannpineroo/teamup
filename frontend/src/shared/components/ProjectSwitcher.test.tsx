@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { bootWorkspace } from '../../test/boot'
 import { session } from '../../test/builders'
@@ -47,4 +47,36 @@ describe('ProjectSwitcher', () => {
     await waitFor(() => expect(sessionApi.openProject).toHaveBeenCalledWith('ws-new-1'))
     expect(sessionApi.refresh).toHaveBeenCalled()
   })
+})
+
+it('shows both dots and the closed button only for agents in other projects', async () => {
+  const base = session()
+  const { client } = await bootWorkspace({}, switcher, { session: { ...base, workspaces: [...base.workspaces, { ...base.workspaces[0], id: 'P1', name: 'delfin' }] } })
+  const { terminal } = await import('../../store/terminal')
+  act(() => {
+    terminal.addTab({ id: 'other', cli: 'claude', title: 'Claude Code', active: true }, 'P1')
+    terminal.markWaiting('other')
+  })
+  expect(screen.getByRole('button', { name: 'Workspace, agent waiting in another project' }).querySelector('.tab-waiting')).toBeTruthy()
+  openMenu()
+  expect(screen.getByRole('menuitem', { name: 'delfin, agent waiting' }).querySelector('.tab-waiting')).toBeTruthy()
+  expect(client.terminal.close).not.toHaveBeenCalled()
+})
+
+it('shows both dots in order and keeps the closed button clear for the current project', async () => {
+  const base = session()
+  const { client } = await bootWorkspace({}, switcher, { session: { ...base, workspaces: [...base.workspaces, { ...base.workspaces[0], id: 'P1', name: 'delfin' }] } })
+  const { terminal } = await import('../../store/terminal')
+  act(() => {
+    terminal.addTab({ id: 'current', cli: 'claude', title: 'Claude Code', active: true }, terminal.getState().project)
+    terminal.markWaiting('current')
+  })
+  expect(screen.getByRole('button', { name: 'Workspace' }).querySelector('.tab-waiting')).toBeNull()
+  const { assignments } = await import('../../store/assignments')
+  client.assignments.stored = [{ workspaceId: 'P1', workspaceName: 'delfin', taskId: 'task-new', taskTitle: 'Task', actorId: 'u', actorName: 'Ana', opSeq: 1, at: '2026-11-08T12:00:00Z' }]
+  await act(() => assignments.load())
+  act(() => { terminal.addTab({ id: 'other', cli: 'claude', title: 'Claude Code', active: true }, 'P1'); terminal.markWaiting('other') })
+  openMenu()
+  const row = screen.getByRole('menuitem', { name: 'delfin, agent waiting, new tasks for you' })
+  expect([...row.querySelectorAll('i')].map((i) => i.className)).toEqual(['tab-waiting', 'new-dot'])
 })
