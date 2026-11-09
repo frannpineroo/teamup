@@ -219,7 +219,7 @@ export type TerminalPort = {
   supported(): Promise<boolean>
   clis(refresh?: boolean): Promise<AgentClis>
   /** `worktree` is the folder of one of the clone's worktrees; omitted, the clone itself. */
-  open(cli: string, cols: number, rows: number, task?: TerminalTask, worktree?: string): Promise<TerminalInfo>
+  open(workspaceId: string, cli: string, cols: number, rows: number, task?: TerminalTask, worktree?: string): Promise<TerminalInfo>
   write(id: string, data: string): void
   resize(id: string, cols: number, rows: number): void
   close(id: string): Promise<void>
@@ -280,7 +280,7 @@ export type WorktreePort = {
    * shown; more than that fails with `worktree_changed` and deletes nothing. */
   remove(path: string, force: boolean, seen: number): Promise<void>
   /** Makes it the git context; '' is the clone itself. */
-  select(path: string): Promise<void>
+  select(workspaceId: string, path: string): Promise<void>
 }
 
 export type OrgMember = { user: User; role: OrgRole }
@@ -355,7 +355,7 @@ export type ProjectPort = {
   inspectFolder(path: string): Promise<FolderInfo>
   cloneTo(url: string, parentDir: string): Promise<FolderInfo>
   link(workspaceId: string, path: string): Promise<WorkspaceFolder>
-  close(): Promise<void>
+  close(workspaceId: string): Promise<void>
 }
 
 export type Editor = { id: 'vscode' | 'cursor'; name: string; installed: boolean }

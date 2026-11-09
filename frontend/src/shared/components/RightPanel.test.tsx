@@ -329,7 +329,7 @@ describe('Git tab actions (6b)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open terminal' }))
     const { terminal } = await import('../../store/terminal')
     await waitFor(() => expect(terminal.getState().tabs).toHaveLength(1))
-    expect(ctx.client.terminal.open).toHaveBeenCalledWith('', 80, 24, undefined)
+    expect(ctx.client.terminal.open).toHaveBeenCalledWith('', '', 80, 24, undefined)
   })
 
   it('switches branch from the picker', async () => {

@@ -17,9 +17,9 @@ describe('DeskEmpty', () => {
     expect((await screen.findByRole('button', { name: 'Claude Code' })).className).toContain('primary')
     expect(screen.queryByRole('button', { name: 'Missing' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Codex' }))
-    await waitFor(() => expect(client.terminal.open).toHaveBeenCalledWith('codex', 80, 24, undefined))
+    await waitFor(() => expect(client.terminal.open).toHaveBeenCalledWith('', 'codex', 80, 24, undefined))
     fireEvent.click(screen.getByRole('button', { name: 'Shell' }))
-    await waitFor(() => expect(client.terminal.open).toHaveBeenCalledWith('', 80, 24, undefined))
+    await waitFor(() => expect(client.terminal.open).toHaveBeenCalledWith('', '', 80, 24, undefined))
   })
   it('hides launch actions without terminal support and pickup without tasks', async () => {
     const client = await freshClient()

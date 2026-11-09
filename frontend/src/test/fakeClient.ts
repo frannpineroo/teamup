@@ -224,7 +224,7 @@ export class FakeClient implements WorkspaceClient {
     inspectFolder: vi.fn(async (path: string): Promise<FolderInfo> => ({ root: path, remoteUrl: '', matches: [] })),
     cloneTo: vi.fn(async (_url: string, parentDir: string): Promise<FolderInfo> => ({ root: `${parentDir}/app`, remoteUrl: '', matches: [] })),
     link: vi.fn(async (_workspaceId: string, path: string): Promise<WorkspaceFolder> => ({ path, state: 'linked', branch: 'main' })),
-    close: vi.fn(async () => {}),
+    close: vi.fn(async (_workspaceId: string) => {}),
   }
   git = {
     listFiles: vi.fn(async () => ({ files: [] as string[], truncated: false })),
@@ -289,7 +289,7 @@ export class FakeClient implements WorkspaceClient {
   terminal = {
     supported: vi.fn(async () => true),
     clis: vi.fn(async (_refresh?: boolean) => this.terminalClis),
-    open: vi.fn(async (cli: string, _cols?: number, _rows?: number, task?: TerminalTask, worktree?: string): Promise<TerminalInfo> => {
+    open: vi.fn(async (_workspaceId: string, cli: string, _cols?: number, _rows?: number, task?: TerminalTask, worktree?: string): Promise<TerminalInfo> => {
       const name = this.terminalClis.clis.find((c) => c.id === cli)?.name
       // Same titles as the bridge: "#12 · Claude Code", or "#12" for a plain shell.
       const title = task ? (name ? `#${task.seq} · ${name}` : `#${task.seq}`) : (name ?? 'Shell')
@@ -331,6 +331,7 @@ export class FakeClient implements WorkspaceClient {
   }
 
   worktrees = {
+    selected: {} as Record<string, string>,
     /** What `list` answers with; `create`, `remove` and `link` keep it current. */
     stored: [] as Worktree[],
     list: vi.fn(async (): Promise<Worktree[]> => this.worktrees.stored),
@@ -356,7 +357,7 @@ export class FakeClient implements WorkspaceClient {
     remove: vi.fn(async (path: string, _force: boolean, _seen: number) => {
       this.worktrees.stored = this.worktrees.stored.filter((w) => w.path !== path)
     }),
-    select: vi.fn(async (_path: string) => {}),
+    select: vi.fn(async (workspaceId: string, path: string) => { this.worktrees.selected[workspaceId] = path }),
   }
 
   /** A click on a macOS notification. */

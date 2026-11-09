@@ -146,7 +146,7 @@ func TestPushScanWhenATerminalEnds(t *testing.T) {
 	_ = b.Resume("ws", 0)
 	_, _ = b.GitSync() // baseline
 	time.Sleep(100 * time.Millisecond)
-	info, err := b.TerminalOpen("", "", 0, "", 80, 24, "")
+	info, err := b.TerminalOpen("ws", "", "", 0, "", 80, 24, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,5 +191,31 @@ func TestPushScanFirstPublishOfAnEmptyRemote(t *testing.T) {
 	_, _ = b.GitStatus() // baseline: no origin refs yet
 	commitAndPush(t, mine, "first.txt", "-u", "origin", "main")
 	_, _ = b.GitStatus()
+	waitPushes(t, srv.AcceptedIDs, 1)
+}
+
+func TestPushesAreScannedForTheTerminalsWorkspace(t *testing.T) {
+	b, srv, mine := linkedCloneWithServer(t)
+	tsh := filepath.Join(t.TempDir(), "testsh")
+	if err := os.WriteFile(tsh, []byte("#!/bin/sh\nPATH=/usr/bin:/bin; export PATH\nexec /bin/sh -i\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	b.Terminals = termsvc.New(&capture{data: map[string][]byte{}}, termsvc.Options{Shell: tsh})
+	t.Cleanup(b.Terminals.CloseAll)
+	if err := b.Resume("ws", 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.GitSync(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Snapshot("other"); err != nil {
+		t.Fatal(err)
+	}
+	info, err := b.TerminalOpen("ws", "", "", 0, "", 80, 24, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	commitAndPush(t, mine, "background.txt")
+	b.TerminalWrite(info.ID, "exit\r")
 	waitPushes(t, srv.AcceptedIDs, 1)
 }

@@ -675,7 +675,7 @@ type TerminalInfo = { id: string; cli: string; title: string; active: boolean; t
 interface TerminalPort {
   supported(): Promise<boolean>                  // false on Windows
   clis(refresh?: boolean): Promise<AgentClis>    // detected once per app run; refresh detects again
-  open(cli: string, cols: number, rows: number, task?: { id: string; seq: number; prompt?: string }): Promise<TerminalInfo>
+  open(workspaceId: string, cli: string, cols: number, rows: number, task?: { id: string; seq: number; prompt?: string }): Promise<TerminalInfo>
   write(id: string, data: string): void
   resize(id: string, cols: number, rows: number): void
   close(id: string): Promise<void>
@@ -733,3 +733,5 @@ refetches the snapshot; in the desktop the bridge does it and emits `teamup:stat
 In the desktop the read path is local SQLite first, so the UI paints before the network
 responds. Writes go to an outbox, are applied optimistically, and are drained by
 `SyncService` with retry and backoff.
+
+Desktop project context: `worktrees.select(workspaceId, path)` selects Git context per project; each project keeps its own selected worktree. `projects.close(workspaceId)` stops only that workspace. `terminal.open(workspaceId, cli, cols, rows, task?, worktree?)`: a terminal belongs to the workspace it was opened in; an empty workspace opens in Home, regardless of the Git context. Terminal exit scans pushes for that workspace.

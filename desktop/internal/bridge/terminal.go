@@ -30,14 +30,14 @@ func (b *Bridge) AgentCLIs(refresh bool) agentcli.Result {
 
 var safeTaskID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
-// TerminalOpen starts a shell in the active workspace's clone (or ~). With a cli id it
+// TerminalOpen starts a shell in the specified workspace's clone (or ~). With a cli id it
 // types that CLI's binary and Enter when it is installed, or only its install command
 // when it is not: teamup never runs an install on its own. With a task, the tab belongs to
 // it: the frontend shows its owner as working on that task while the tab lives. With a
 // prompt, the CLI starts with it as its first message (see writeContext). worktree is the
 // folder of one of the clone's worktrees, empty for the clone itself; any other folder is
 // refused, so an agent never lands somewhere it was not sent.
-func (b *Bridge) TerminalOpen(cli, taskID string, taskSeq int, prompt string, cols, rows int, worktree string) (termsvc.Info, error) {
+func (b *Bridge) TerminalOpen(workspaceID, cli, taskID string, taskSeq int, prompt string, cols, rows int, worktree string) (termsvc.Info, error) {
 	if !b.Terminals.Supported() {
 		return termsvc.Info{}, errTerminalUnsupported
 	}
@@ -46,7 +46,7 @@ func (b *Bridge) TerminalOpen(cli, taskID string, taskSeq int, prompt string, co
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
-	if worktree != "" && !b.isWorktree(ctx, worktree) {
+	if worktree != "" && !b.isWorktree(ctx, workspaceID, worktree) {
 		return termsvc.Info{}, errNoWorktree
 	}
 	var notices []string
@@ -59,11 +59,11 @@ func (b *Bridge) TerminalOpen(cli, taskID string, taskSeq int, prompt string, co
 		}
 	}
 	// A tab may push (an agent often does): read the reflog when it ends.
-	onExit := b.scanPushes
+	onExit := func() { b.scanPushes(workspaceID) }
 	if ctxFile != "" {
 		onExit = func() {
 			_ = os.Remove(ctxFile)
-			b.scanPushes()
+			b.scanPushes(workspaceID)
 		}
 	}
 	opts := termsvc.OpenOptions{CLI: cli, Title: "Shell", TaskID: taskID, Cols: cols, Rows: rows, OnExit: onExit}
@@ -96,7 +96,7 @@ func (b *Bridge) TerminalOpen(cli, taskID string, taskSeq int, prompt string, co
 			opts.Title = fmt.Sprintf("#%d · %s", taskSeq, opts.Title)
 		}
 	}
-	dir, dirNotice, linked := b.terminalDir(ctx)
+	dir, dirNotice, linked := b.terminalDir(ctx, workspaceID)
 	opts.Dir = dir
 	if linked {
 		opts.Worktree = dir
@@ -176,9 +176,8 @@ func launchWithPrompt(c agentcli.CLI, path string) string {
 }
 
 // terminalDir is the linked clone when there is one, else the home folder.
-func (b *Bridge) terminalDir(ctx context.Context) (dir, notice string, linked bool) {
+func (b *Bridge) terminalDir(ctx context.Context, id string) (dir, notice string, linked bool) {
 	home, _ := os.UserHomeDir()
-	id := b.activeID()
 	if id == "" {
 		return home, "", false
 	}

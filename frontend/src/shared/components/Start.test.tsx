@@ -48,7 +48,7 @@ describe('Start', () => {
   it('opens a terminal from an entry', async () => {
     await renderStart()
     fireEvent.click(await screen.findByRole('button', { name: 'New shell' }))
-    await waitFor(() => expect(client.terminal.open).toHaveBeenCalledWith('', 80, 24, undefined))
+    await waitFor(() => expect(client.terminal.open).toHaveBeenCalledWith('', '', 80, 24, undefined))
   })
 
   it('detects the CLIs again on demand', async () => {

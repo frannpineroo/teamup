@@ -75,7 +75,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const email = sessionRef.current.user.email
         sessionRef.current = null
         void terminal.closeAll()
-        void client.projects.close().catch(() => {})
+        void client.projects.close(terminal.getState().project).catch(() => {})
         setPending(null)
         terminal.setProject('')
         setScreen({ kind: 'home' })
@@ -97,7 +97,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const leave = useCallback((go: () => void) => {
     const run = () => {
       void terminal.closeAll()
-      void client.projects.close().catch(() => {})
+      void client.projects.close(terminal.getState().project).catch(() => {})
       go()
     }
     const count = liveTabCount(terminal.getState())
@@ -128,7 +128,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       lost: (id) => {
         const name = sessionRef.current?.workspaces.find((w) => w.id === id)?.name ?? 'that project'
         void terminal.closeAll()
-        void client.projects.close().catch(() => {})
+        void client.projects.close(id).catch(() => {})
         setNotice(`You no longer have access to ${name}`)
         terminal.setProject('')
         setScreen({ kind: 'home' })
@@ -136,7 +136,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       },
       closeProject: () => {
         void terminal.closeAll()
-        void client.projects.close().catch(() => {})
+        void client.projects.close(terminal.getState().project).catch(() => {})
         setNotice(null)
         terminal.setProject('')
         setScreen({ kind: 'home' })
@@ -146,7 +146,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       signOut: async () => {
         await client.signOut()
         void terminal.closeAll()
-        void client.projects.close().catch(() => {})
+        void client.projects.close(terminal.getState().project).catch(() => {})
         terminal.setProject('')
         setScreen({ kind: 'home' })
         setNotice(null)

@@ -50,7 +50,7 @@ describe('TaskDetail working', () => {
     const { client } = await openDetail()
     fireEvent.click(await screen.findByRole('button', { name: 'Work on this' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Claude Code' }))
-    await vi.waitFor(() => expect(client.terminal.open).toHaveBeenLastCalledWith('claude', 80, 24, expect.objectContaining({ id: 'task-12', seq: 12 })))
+    await vi.waitFor(() => expect(client.terminal.open).toHaveBeenLastCalledWith('', 'claude', 80, 24, expect.objectContaining({ id: 'task-12', seq: 12 })))
     const { terminal } = await import('../store/terminal')
     await vi.waitFor(() => expect(terminal.getState().tabs.at(-1)).toMatchObject({ name: 'Login', named: false }))
   })
@@ -109,7 +109,7 @@ describe('Work on this in a worktree', () => {
     expect(client.git.checkout).not.toHaveBeenCalled()
     expect(client.git.createBranch).not.toHaveBeenCalled()
     expect(client.mutated.flat()).toContainEqual(expect.objectContaining({ op: 'task.update', entityId: 'task-12', payload: { branch: 'task-12-login' } }))
-    const [, , , opened, where] = client.terminal.open.mock.lastCall!
+    const [, , , , opened, where] = client.terminal.open.mock.lastCall!
     expect(where).toBe('/repo.worktrees/task-12-login')
     expect(opened).toMatchObject({ id: 'task-12', seq: 12 })
     expect(opened!.prompt).toContain('# Task #12: Login')
@@ -162,7 +162,7 @@ describe('Work on this in a worktree', () => {
     await pick()
     await vi.waitFor(() => expect(client.terminal.open).toHaveBeenCalledTimes(1))
     expect(client.worktrees.create).not.toHaveBeenCalled()
-    const [, , , opened, where] = client.terminal.open.mock.lastCall!
+    const [, , , , opened, where] = client.terminal.open.mock.lastCall!
     expect(where).toBe('/w/12')
     expect(opened!.prompt).toContain('Branch: other-branch')
   })
@@ -173,7 +173,7 @@ describe('Work on this in a worktree', () => {
     await openDetail({ tasks: [task('task-12', { seq: 12, title: 'Login', branch: 'feat/login' })] }, client)
     await pick()
     await vi.waitFor(() => expect(client.terminal.open).toHaveBeenCalled())
-    expect(client.terminal.open.mock.lastCall![4]).toBe('/repo')
+    expect(client.terminal.open.mock.lastCall![5]).toBe('/repo')
     expect(client.worktrees.create).not.toHaveBeenCalled()
     expect(client.worktrees.link).not.toHaveBeenCalled()
     expect(client.git.checkout).not.toHaveBeenCalled()
@@ -187,7 +187,7 @@ describe('Work on this in a worktree', () => {
     await pick()
     await vi.waitFor(() => expect(client.terminal.open).toHaveBeenCalled())
     expect(client.worktrees.link).toHaveBeenCalledWith('/w/l', 'task-12')
-    expect(client.terminal.open.mock.lastCall![4]).toBe('/w/l')
+    expect(client.terminal.open.mock.lastCall![5]).toBe('/w/l')
     expect(opsOf(client)).toContainEqual(['task.update', { branch: 'task-12-login' }])
   })
 
@@ -243,8 +243,8 @@ describe('Work on this in a worktree', () => {
     await pick()
     await vi.waitFor(() => expect(client.terminal.open).toHaveBeenCalled())
     expect(client.worktrees.create).not.toHaveBeenCalled()
-    expect(client.terminal.open.mock.lastCall![3]!.prompt).not.toContain('Branch:')
-    expect(client.terminal.open.mock.lastCall!.length).toBe(4)
+    expect(client.terminal.open.mock.lastCall![4]!.prompt).not.toContain('Branch:')
+    expect(client.terminal.open.mock.lastCall!.length).toBe(5)
     expect(opsOf(client)).toContainEqual(['task.update', { status: 'in_progress' }])
   })
 
@@ -326,7 +326,7 @@ describe('the git context', () => {
     client.worktrees.stored = [primary, ...['a', 'b', 'c', 'gone'].map((name) => ({ ...primary, path: `/w/${name}`, name, main: false }))]
     client.git.folder.mockResolvedValue({ path: '/repo', state: 'linked', branch: 'main' })
     const booted = await openDetail({}, client)
-    await vi.waitFor(() => expect(client.worktrees.select).toHaveBeenLastCalledWith('/repo'))
+    await vi.waitFor(() => expect(client.worktrees.select).toHaveBeenLastCalledWith('ws-1', '/repo'))
     return booted
   }
 
@@ -338,15 +338,15 @@ describe('the git context', () => {
   it('follows the active tab, and reloads git when it changes', async () => {
     const { client } = await contextDetail()
     const { terminal } = await import('../store/terminal')
-    expect(client.worktrees.select).toHaveBeenLastCalledWith('/repo')
+    expect(client.worktrees.select).toHaveBeenLastCalledWith('ws-1', '/repo')
     await act(() => terminal.openTab('', 80, 24, undefined, undefined, '/w/a'))
-    await vi.waitFor(() => expect(client.worktrees.select).toHaveBeenLastCalledWith('/w/a'))
+    await vi.waitFor(() => expect(client.worktrees.select).toHaveBeenLastCalledWith('ws-1', '/w/a'))
     const reads = client.git.status.mock.calls.length
     await act(() => terminal.openTab('', 80, 24, undefined, undefined, '/repo'))
-    await vi.waitFor(() => expect(client.worktrees.select).toHaveBeenLastCalledWith('/repo'))
+    await vi.waitFor(() => expect(client.worktrees.select).toHaveBeenLastCalledWith('ws-1', '/repo'))
     await vi.waitFor(() => expect(client.git.status.mock.calls.length).toBeGreaterThan(reads))
     act(() => terminal.select('term-1'))
-    await vi.waitFor(() => expect(client.worktrees.select).toHaveBeenLastCalledWith('/w/a'))
+    await vi.waitFor(() => expect(client.worktrees.select).toHaveBeenLastCalledWith('ws-1', '/w/a'))
   })
 
   it('selects one at a time and ends on the last, skipping the ones in between', async () => {
@@ -357,7 +357,7 @@ describe('the git context', () => {
       await terminal.openTab('', 80, 24, undefined, undefined, '/w/b')
       await terminal.openTab('', 80, 24, undefined, undefined, '/w/c')
     })
-    await vi.waitFor(() => expect(client.worktrees.select).toHaveBeenLastCalledWith('/w/c'))
+    await vi.waitFor(() => expect(client.worktrees.select).toHaveBeenLastCalledWith('ws-1', '/w/c'))
     client.worktrees.select.mockClear()
     const finish: (() => void)[] = []
     client.worktrees.select.mockImplementation(() => new Promise<void>((r) => finish.push(r)))
@@ -367,7 +367,7 @@ describe('the git context', () => {
     act(() => terminal.select('term-3'))
     await act(async () => finish[0]())
     await vi.waitFor(() => expect(client.worktrees.select).toHaveBeenCalledTimes(2))
-    expect(client.worktrees.select.mock.calls.map((c) => c[0])).toEqual(['/w/a', '/w/c'])
+    expect(client.worktrees.select.mock.calls.map((c) => c[1])).toEqual(['/w/a', '/w/c'])
     await act(async () => finish[1]())
   })
 
@@ -376,7 +376,7 @@ describe('the git context', () => {
     const { terminal } = await import('../store/terminal')
     client.worktrees.select.mockRejectedValueOnce(new Error('gone'))
     await act(() => terminal.openTab('', 80, 24, undefined, undefined, '/w/gone'))
-    await vi.waitFor(() => expect(client.worktrees.select).toHaveBeenLastCalledWith(''))
+    await vi.waitFor(() => expect(client.worktrees.select).toHaveBeenLastCalledWith('ws-1', ''))
   })
 
   it('a file read under one worktree is read again under another', async () => {
@@ -386,7 +386,7 @@ describe('the git context', () => {
     await vi.waitFor(() => expect(client.git.file).toHaveBeenCalledTimes(1))
     await act(() => store.closeFile())
     await act(() => terminal.openTab('', 80, 24, undefined, undefined, '/w/a'))
-    await vi.waitFor(() => expect(client.worktrees.select).toHaveBeenLastCalledWith('/w/a'))
+    await vi.waitFor(() => expect(client.worktrees.select).toHaveBeenLastCalledWith('ws-1', '/w/a'))
     client.git.file.mockClear()
     await act(() => store.openFile('README.md'))
     await vi.waitFor(() => expect(client.git.file).toHaveBeenCalledWith('README.md'))
@@ -436,7 +436,7 @@ describe('Work on this with the review (fase 12)', () => {
     })
     await pick()
     await vi.waitFor(() => expect(client.terminal.open).toHaveBeenCalled())
-    const [, , , opened] = client.terminal.open.mock.lastCall!
+    const [, , , , opened] = client.terminal.open.mock.lastCall!
     expect(opened!.prompt).toContain('## Review (PR #1, feat → main)')
     expect(opened!.prompt).toContain('src/a.ts:3 — ')
   })

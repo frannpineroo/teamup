@@ -57,7 +57,7 @@ describe('command palette', () => {
     fireEvent.click(await screen.findByRole('option', { name: 'Open terminal' }))
     const { terminal } = await import('../../store/terminal')
     await waitFor(() => expect(terminal.getState().tabs).toHaveLength(1))
-    expect(ctx.client.terminal.open).toHaveBeenCalledWith('', 80, 24, undefined)
+    expect(ctx.client.terminal.open).toHaveBeenCalledWith('', '', 80, 24, undefined)
     expect(ctx.store.paletteOpen).toBe(false)
   })
 

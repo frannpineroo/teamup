@@ -229,8 +229,8 @@ export const terminal = {
     const project = state.project
     try {
       const info = await (worktree
-        ? client.terminal.open(cli, cols, rows, task, worktree)
-        : client.terminal.open(cli, cols, rows, task))
+        ? client.terminal.open(project, cli, cols, rows, task, worktree)
+        : client.terminal.open(project, cli, cols, rows, task))
       terminal.addTab(info, project)
       const explicit = name?.trim()
       if (explicit) set({ tabs: state.tabs.map((t) => t.id === info.id
@@ -251,8 +251,8 @@ export const terminal = {
     if (!paneIds(layout.root).includes(id)) return
     try {
       const info = await (layout.worktree
-        ? client.terminal.open('', cols, rows, undefined, layout.worktree)
-        : client.terminal.open('', cols, rows, undefined))
+        ? client.terminal.open(project, '', cols, rows, undefined, layout.worktree)
+        : client.terminal.open(project, '', cols, rows, undefined))
       // The target may have exited while the bridge was starting the new shell.
       const local = inProject(project)
       const current = local.layouts.find((l) => l.id === layout.id)

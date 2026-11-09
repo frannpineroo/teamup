@@ -26,7 +26,7 @@ func (b *Bridge) setActive(workspaceID string) {
 	b.gitMu.Lock()
 	defer b.gitMu.Unlock()
 	if b.active != workspaceID {
-		b.active, b.git, b.gitFor, b.selected = workspaceID, nil, "", ""
+		b.active, b.git, b.gitFor = workspaceID, nil, ""
 	}
 }
 
@@ -40,7 +40,10 @@ func (b *Bridge) activeID() string {
 // its folder exists, else the active workspace's clone. svc is nil unless the folder is linked
 // and still a repository.
 func (b *Bridge) linked(ctx context.Context) (Folder, *gitsvc.Service, error) {
-	id := b.activeID()
+	return b.linkedFor(ctx, b.activeID())
+}
+
+func (b *Bridge) linkedFor(ctx context.Context, id string) (Folder, *gitsvc.Service, error) {
 	if id == "" {
 		return Folder{State: "none"}, nil, nil
 	}
@@ -55,11 +58,11 @@ func (b *Bridge) linked(ctx context.Context) (Folder, *gitsvc.Service, error) {
 		return Folder{Path: path, State: "missing"}, nil, nil
 	}
 	b.gitMu.Lock()
-	if b.selected != "" {
-		if _, err := os.Stat(b.selected); err == nil {
-			path = b.selected
+	if b.selected[id] != "" {
+		if _, err := os.Stat(b.selected[id]); err == nil {
+			path = b.selected[id]
 		} else {
-			b.selected = ""
+			delete(b.selected, id)
 		}
 	}
 	svc := b.git
@@ -129,10 +132,19 @@ func (b *Bridge) linkTo(ctx context.Context, workspaceID, path string) (Folder, 
 	if err != nil {
 		return Folder{}, gitError(err)
 	}
+	previous, _, err := b.store.WorkspaceFolder(ctx, workspaceID)
+	if err != nil {
+		return Folder{}, toError(err)
+	}
 	if err := b.store.SetWorkspaceFolder(ctx, workspaceID, root); err != nil {
 		return Folder{}, toError(err)
 	}
 	_ = b.store.TouchWorkspace(ctx, workspaceID, time.Now())
+	b.gitMu.Lock()
+	if previous != root {
+		delete(b.selected, workspaceID)
+	}
+	b.gitMu.Unlock()
 	if workspaceID != b.activeID() {
 		branch := ""
 		if svc, err := gitsvc.Open(ctx, root, gitsvc.Options{}); err == nil {
@@ -141,7 +153,7 @@ func (b *Bridge) linkTo(ctx context.Context, workspaceID, path string) (Folder, 
 		return Folder{Path: root, State: "linked", Branch: branch}, nil
 	}
 	b.gitMu.Lock()
-	b.git, b.gitFor, b.selected = nil, "", ""
+	b.git, b.gitFor = nil, ""
 	b.gitMu.Unlock()
 	f, _, err := b.linked(ctx)
 	return f, toError(err)
@@ -185,7 +197,7 @@ func writeGit(b *Bridge, fn func(context.Context, *gitsvc.Service) error) error 
 func (b *Bridge) GitSync() (gitsvc.SyncState, error) {
 	st, err := read(b, func(ctx context.Context, s *gitsvc.Service) (gitsvc.SyncState, error) { return s.Sync(ctx) })
 	if err == nil {
-		b.scanPushes()
+		b.scanPushes(b.activeID())
 	}
 	return st, err
 }
@@ -218,7 +230,7 @@ func (b *Bridge) GitPull() error {
 func (b *Bridge) GitPush() error {
 	err := writeGit(b, func(ctx context.Context, s *gitsvc.Service) error { return s.Push(ctx) })
 	if err == nil {
-		b.scanPushes()
+		b.scanPushes(b.activeID())
 	}
 	return err
 }
@@ -290,7 +302,7 @@ func (b *Bridge) GitStatus() (json.RawMessage, error) {
 		return marshal(s.Status(ctx))
 	})
 	if err == nil {
-		b.scanPushes()
+		b.scanPushes(b.activeID())
 	}
 	return out, err
 }

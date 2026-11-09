@@ -99,7 +99,7 @@ func TestLinkWorkspaceRecentAndClose(t *testing.T) {
 	if _, err := b.Snapshot("ws"); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.CloseWorkspace(); err != nil {
+	if err := b.CloseWorkspace("ws"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := b.GitStatus(); errCode(err) != "not_linked" {
@@ -260,5 +260,26 @@ func TestMyInvitationCallsHitTheServer(t *testing.T) {
 	}
 	if got := srv.OrgCalls(); !slices.Equal(got, want) {
 		t.Fatalf("calls = %q", got)
+	}
+}
+
+func TestCloseWorkspaceClosesThatOne(t *testing.T) {
+	b := gitBridge(t)
+	root := gitRepo(t, "")
+	if _, err := b.OpenWorkspace(root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Snapshot("other"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Snapshot("ws"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.CloseWorkspace("other"); err != nil {
+		t.Fatal(err)
+	}
+	f, err := b.WorkspaceFolder()
+	if err != nil || f.Path != root {
+		t.Fatalf("active = %+v, %v", f, err)
 	}
 }

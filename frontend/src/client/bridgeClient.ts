@@ -119,13 +119,13 @@ type BridgeApi = {
   InspectFolder(path: string): Promise<FolderInfo>
   CloneTo(url: string, parentDir: string): Promise<FolderInfo>
   LinkWorkspace(workspaceId: string, path: string): Promise<WorkspaceFolder>
-  CloseWorkspace(): Promise<void>
+  CloseWorkspace(workspaceId: string): Promise<void>
   UpdateMember(workspaceId: string, userId: string, role: OrgRole): Promise<OrgMember>
   RemoveMember(workspaceId: string, userId: string): Promise<void>
   DeleteWorkspace(workspaceId: string): Promise<void>
   TerminalSupported(): Promise<boolean>
   AgentCLIs(refresh: boolean): Promise<AgentClis>
-  TerminalOpen(cli: string, taskId: string, taskSeq: number, prompt: string, cols: number, rows: number, worktree: string): Promise<TerminalInfo>
+  TerminalOpen(workspaceId: string, cli: string, taskId: string, taskSeq: number, prompt: string, cols: number, rows: number, worktree: string): Promise<TerminalInfo>
   TerminalWrite(id: string, data: string): Promise<void>
   TerminalResize(id: string, cols: number, rows: number): Promise<void>
   TerminalClose(id: string): Promise<void>
@@ -140,7 +140,7 @@ type BridgeApi = {
   WorktreeLink(path: string, taskId: string): Promise<void>
   WorktreeChanges(path: string): Promise<WorktreeChanges>
   WorktreeRemove(path: string, force: boolean, seen: number): Promise<void>
-  WorktreeSelect(path: string): Promise<void>
+  WorktreeSelect(workspaceId: string, path: string): Promise<void>
 }
 
 type WailsRuntime = {
@@ -324,7 +324,7 @@ export class BridgeClient implements WorkspaceClient {
     inspectFolder: (path) => viaBridge(this.api.InspectFolder(path)),
     cloneTo: (url, parentDir) => viaBridge(this.api.CloneTo(url, parentDir)),
     link: (workspaceId, path) => viaBridge(this.api.LinkWorkspace(workspaceId, path)),
-    close: () => viaBridge(this.api.CloseWorkspace()),
+    close: (workspaceId) => viaBridge(this.api.CloseWorkspace(workspaceId)),
   }
 
   async mutate(workspaceId: string, ops: AnyOp[]): Promise<void> {
@@ -427,9 +427,9 @@ export class BridgeClient implements WorkspaceClient {
   readonly terminal: TerminalPort = {
     supported: () => viaBridge(this.api.TerminalSupported()),
     clis: (refresh = false) => viaBridge(this.api.AgentCLIs(refresh)),
-    open: (cli, cols, rows, task, worktree) => {
+    open: (workspaceId, cli, cols, rows, task, worktree) => {
       this.listenTerminal()
-      return viaBridge(this.api.TerminalOpen(cli, task?.id ?? '', task?.seq ?? 0, task?.prompt ?? '', cols, rows, worktree ?? ''))
+      return viaBridge(this.api.TerminalOpen(workspaceId, cli, task?.id ?? '', task?.seq ?? 0, task?.prompt ?? '', cols, rows, worktree ?? ''))
     },
     write: (id, data) => void this.api.TerminalWrite(id, data).catch(() => {}),
     resize: (id, cols, rows) => void this.api.TerminalResize(id, cols, rows).catch(() => {}),
@@ -476,7 +476,7 @@ export class BridgeClient implements WorkspaceClient {
     link: (path, taskId) => viaBridge(this.api.WorktreeLink(path, taskId)),
     changes: (path) => viaBridge(this.api.WorktreeChanges(path)),
     remove: (path, force, seen) => viaBridge(this.api.WorktreeRemove(path, force, seen)),
-    select: (path) => viaBridge(this.api.WorktreeSelect(path)),
+    select: (workspaceId, path) => viaBridge(this.api.WorktreeSelect(workspaceId, path)),
   }
 
   private readonly assignmentListeners = new Set<(assignment: Assignment) => void>()

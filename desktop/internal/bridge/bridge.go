@@ -72,11 +72,11 @@ type Bridge struct {
 	git    *gitsvc.Service
 	gitFor string // path git was opened from
 	// selected is the worktree that is the git context; empty is the clone.
-	selected string
+	selected map[string]string
 }
 
 func New(a *auth.Client, st localstore.Store, serverURL string, emit syncsvc.Emitter) *Bridge {
-	return &Bridge{auth: a, store: st, serverURL: serverURL, emit: emit, workspaces: map[string]*syncsvc.Workspace{},
+	return &Bridge{auth: a, store: st, serverURL: serverURL, emit: emit, workspaces: map[string]*syncsvc.Workspace{}, selected: map[string]string{},
 		Terminals: termsvc.New(emit, termsvc.Options{Agents: AgentNames()}), CLIs: &agentcli.Detector{},
 		AppInstalled: appInstalled, OpenWith: openWith}
 }

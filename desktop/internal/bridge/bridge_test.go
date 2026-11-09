@@ -491,3 +491,21 @@ func TestSyncSignedOutEmitsAuthExpired(t *testing.T) {
 		t.Fatal("bridge blocked after auth:expired")
 	}
 }
+
+func TestSnapshotAgainKeepsSyncRunning(t *testing.T) {
+	b, _ := signedInBridge(t, fakeserver.New(t), &auth.MemKeychain{})
+	for _, id := range []string{"A", "B", "A"} {
+		if _, err := b.Snapshot(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := reflect.ValueOf(b).Elem().FieldByName("workspaces").Len(); got != 2 {
+		t.Fatalf("workspace count = %d", got)
+	}
+	if err := b.CloseWorkspace("B"); err != nil {
+		t.Fatal(err)
+	}
+	if got := reflect.ValueOf(b).Elem().FieldByName("workspaces").Len(); got != 1 {
+		t.Fatalf("workspace count = %d", got)
+	}
+}

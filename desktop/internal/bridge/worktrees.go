@@ -41,7 +41,10 @@ func worktreeError(err error) error {
 
 // clone opens the active workspace's clone itself, whichever worktree is the git context.
 func (b *Bridge) clone(ctx context.Context) (workspaceID, root string, svc *gitsvc.Service, err error) {
-	workspaceID = b.activeID()
+	return b.cloneFor(ctx, b.activeID())
+}
+
+func (b *Bridge) cloneFor(ctx context.Context, workspaceID string) (string, string, *gitsvc.Service, error) {
 	if workspaceID == "" {
 		return "", "", nil, errNotLinked
 	}
@@ -57,7 +60,8 @@ func (b *Bridge) clone(ctx context.Context) (workspaceID, root string, svc *gits
 	}
 	// A clone that exists and cannot be read is not "no clone": treating it so would open an
 	// agent in it, with no worktree.
-	if svc, err = gitsvc.Open(ctx, root, gitsvc.Options{}); err != nil {
+	svc, err := gitsvc.Open(ctx, root, gitsvc.Options{})
+	if err != nil {
 		return "", "", nil, &Error{Code: "worktree_failed", Message: "could not read the repository"}
 	}
 	return workspaceID, svc.Root(), svc, nil
@@ -226,8 +230,8 @@ func (b *Bridge) saveWorktree(ctx context.Context, id string, w WorktreeDTO) err
 	return toError(b.store.SaveLocalWorktree(ctx, row))
 }
 
-func (b *Bridge) isWorktree(ctx context.Context, path string) bool {
-	id, _, svc, err := b.clone(ctx)
+func (b *Bridge) isWorktree(ctx context.Context, workspaceID, path string) bool {
+	id, _, svc, err := b.cloneFor(ctx, workspaceID)
 	if err != nil {
 		return false
 	}
@@ -240,15 +244,18 @@ func (b *Bridge) isWorktree(ctx context.Context, path string) bool {
 
 // WorktreeSelect makes path the git context: every Git* call and WorkspaceFolder read that
 // worktree until another is selected. Empty is the clone itself.
-func (b *Bridge) WorktreeSelect(path string) error {
+func (b *Bridge) WorktreeSelect(workspaceID, path string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
-	if path != "" && !b.isWorktree(ctx, path) {
+	if path != "" && !b.isWorktree(ctx, workspaceID, path) {
 		return errNoWorktree
 	}
 	b.gitMu.Lock()
 	defer b.gitMu.Unlock()
-	b.selected = path
+	if b.selected == nil {
+		b.selected = map[string]string{}
+	}
+	b.selected[workspaceID] = path
 	return nil
 }
 

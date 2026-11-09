@@ -636,7 +636,7 @@ export function WorkspaceProvider({
       let applied: string | null = null
       while (applied !== gitContextRef.current) {
         applied = gitContextRef.current
-        await client.worktrees.select(applied).catch(() => client.worktrees.select('').catch(() => {}))
+        await client.worktrees.select(workspaceIdRef.current ?? wantedId ?? '', applied).catch(() => client.worktrees.select(workspaceIdRef.current ?? wantedId ?? '', '').catch(() => {}))
       }
       selectingRef.current = false
       if (cancelledRef.current) return
@@ -646,7 +646,7 @@ export function WorkspaceProvider({
       setGitFiles({})
       reloadGit()
     })()
-  }, [gitContext, reloadGit])
+  }, [gitContext, reloadGit, wantedId])
 
   // --- publish presence when what the user is looking at, or works on, changes -----------
   // A live terminal tab opened for a task means working on it; otherwise presence follows

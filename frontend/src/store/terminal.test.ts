@@ -23,7 +23,7 @@ describe('terminal store', () => {
   it('opens a tab, makes it active and reveals it', async () => {
     const before = mod.terminal.getState().reveal
     await mod.terminal.openTab('claude', 100, 30)
-    expect(client.terminal.open).toHaveBeenCalledWith('claude', 100, 30, undefined)
+    expect(client.terminal.open).toHaveBeenCalledWith('', 'claude', 100, 30, undefined)
     const s = mod.terminal.getState()
     expect(s.tabs[0]).toMatchObject({ cli: 'claude', title: 'Claude Code' })
     expect(s.activeId).toBe(s.tabs[0].id)
@@ -71,7 +71,7 @@ describe('terminal store', () => {
     expect(mod.terminal.getState().error).toMatchObject({ message: 'nope', name: 'Fix login' })
     expect(mod.terminal.getState().reveal).toBe(reveal + 1)
     await mod.terminal.retry()
-    expect(client.terminal.open).toHaveBeenLastCalledWith('claude', 80, 24, { id: 'task-12', seq: 12 })
+    expect(client.terminal.open).toHaveBeenLastCalledWith('', 'claude', 80, 24, { id: 'task-12', seq: 12 })
     expect(mod.terminal.getState().tabs.at(-1)?.name).toBe('Fix login')
   })
 
@@ -233,7 +233,7 @@ describe('split panes', () => {
     await open('/w/b')
     mod.terminal.selectWorktree('/w/a')
     await mod.terminal.split('row', undefined, 100, 30)
-    expect(client.terminal.open).toHaveBeenLastCalledWith('', 100, 30, undefined, '/w/a')
+    expect(client.terminal.open).toHaveBeenLastCalledWith('', '', 100, 30, undefined, '/w/a')
     expect(mod.visiblePanes(mod.terminal.getState())).toEqual(['term-1', 'term-3'])
     expect(mod.groupLayouts(mod.terminal.getState(), '/w/b')[0].root).toEqual({ kind: 'pane', id: 'term-2' })
   })
@@ -252,7 +252,7 @@ describe('split panes', () => {
     mod.terminal.setWorktrees(list)
     mod.terminal.selectWorktree('/w/b')
     await mod.terminal.split('row')
-    expect(client.terminal.open).toHaveBeenLastCalledWith('', 80, 24, undefined, '/w/b')
+    expect(client.terminal.open).toHaveBeenLastCalledWith('', '', 80, 24, undefined, '/w/b')
     expect(mod.visiblePanes(mod.terminal.getState())).toEqual(['term-1'])
   })
 
@@ -429,4 +429,12 @@ describe('project views', () => {
     expect(t().getState()).toMatchObject({ views: {}, agentStates: {}, tabs: [], layouts: [] })
     expect(client.terminal.close).toHaveBeenCalledTimes(2)
   })
+})
+
+it('a Home tab opens with no workspace and a project tab uses its workspace', async () => {
+  await mod.terminal.openTab('claude')
+  expect(client.terminal.open).toHaveBeenLastCalledWith('', 'claude', 80, 24, undefined)
+  mod.terminal.setProject('P1')
+  await mod.terminal.openTab('claude')
+  expect(client.terminal.open).toHaveBeenLastCalledWith('P1', 'claude', 80, 24, undefined)
 })

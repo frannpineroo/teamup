@@ -61,7 +61,7 @@ describe('Desk', () => {
     act(() => terminal.selectWorktree('/empty'))
     expect(screen.queryByRole('tab', { name: /main terminal/ })).toBeNull()
     fireEvent.click(await screen.findByRole('button', { name: 'Shell' }))
-    await waitFor(() => expect(client.terminal.open).toHaveBeenLastCalledWith('', 80, 24, undefined, '/empty'))
+    await waitFor(() => expect(client.terminal.open).toHaveBeenLastCalledWith('', '', 80, 24, undefined, '/empty'))
     expect(terminal.getState().selected).toBe('/empty')
   })
 
