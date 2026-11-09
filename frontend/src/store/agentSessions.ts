@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from 'react'
 import { client } from '../client'
 import type { AgentSession } from '../client/types'
+import { matchSessions } from '../lib/sessionMatch'
+import { alerts, revealSession } from './alerts'
 import { subscribeTerminal, terminal } from './terminal'
 
 type State = { status: 'idle' | 'loading' | 'ready' | 'error'; list: AgentSession[]; error: string | null }
@@ -19,6 +21,34 @@ export const agentSessions = {
     set({ status: 'loading', error: null })
     try { const list = await client.agentSessions.list(); if (generation === gen) set({ status: 'ready', list }) }
     catch (err) { if (generation === gen) set({ status: 'error', error: err instanceof Error ? err.message : 'Could not load sessions' }) }
+  },
+  async open(s: AgentSession): Promise<'opened' | 'revealed' | 'confirm' | 'blocked'> {
+    const list = [s, ...state.list.filter((row) => row.id !== s.id || row.agent !== s.agent)]
+    const tabId = matchSessions(terminal.getState().tabs, list)[s.id]
+    if (tabId) { revealSession(tabId); return 'revealed' }
+    try {
+      const clis = await client.terminal.clis()
+      if (!clis.clis.some((c) => c.id === s.agent && c.installed) || (s.agent === 'claude' && !s.dirExists)) return 'blocked'
+      const modified = await client.agentSessions.modified(s.agent, s.id)
+      if (Date.now() - Date.parse(modified) < 60_000) return 'confirm'
+      return await agentSessions.openConfirmed(s)
+    } catch (err) {
+      terminal.reportError(err instanceof Error ? err.message : 'Could not resume session', s.agent)
+      return 'blocked'
+    }
+  },
+  async openConfirmed(s: AgentSession): Promise<'opened' | 'blocked'> {
+    try {
+      const current = terminal.getState().project
+      const project = await client.projects.forDir(s.dir) || current
+      const info = await client.terminal.resume(project, s.agent, s.id, s.dir, 80, 24)
+      terminal.addTab(info, project, { session: s.id })
+      if (project !== terminal.getState().project) alerts.navigate(project)
+      return 'opened'
+    } catch (err) {
+      terminal.reportError(err instanceof Error ? err.message : 'Could not resume session', s.agent)
+      return 'blocked'
+    }
   },
   start(): () => void {
     if (stop) return () => {}

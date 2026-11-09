@@ -6,8 +6,8 @@ import { AgentIcon } from './AgentIcon'
 import { AgentState } from './AgentState'
 import { MenuButton } from './MenuButton'
 
-export function SessionRow({ session: s, tabId, state, onOpen }: {
-  session: AgentSession; tabId?: string; state?: 'working' | 'waiting' | null; onOpen(s: AgentSession): void
+export function SessionRow({ session: s, tabId, state, onOpen, blockedReason }: {
+  session: AgentSession; tabId?: string; state?: 'working' | 'waiting' | null; onOpen(s: AgentSession): void; blockedReason?: string
 }) {
   const [expanded, setExpanded] = useState(false)
   return <article className="session-row" data-session-id={s.id}>
@@ -15,15 +15,16 @@ export function SessionRow({ session: s, tabId, state, onOpen }: {
       <button type="button" className="session-expand" aria-label="Expand session" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}> {expanded ? '⌄' : '›'} </button>
       <AgentIcon cli={s.agent} />
       {tabId && state && <AgentState state={state} />}
-      <button type="button" className="session-title" onClick={() => onOpen(s)}>{s.firstPrompt || s.id}</button>
+      <button type="button" className="session-title" disabled={Boolean(blockedReason)} onClick={() => onOpen(s)}>{s.firstPrompt || s.id}</button>
       <MenuButton label="Session actions" value="" display="…" options={[
-        { id: 'resume', label: 'Resume' }, { id: 'id', label: 'Copy session ID' }, { id: 'command', label: 'Copy resume command' },
+        { id: 'resume', label: 'Resume', disabled: Boolean(blockedReason) }, { id: 'id', label: 'Copy session ID' }, { id: 'command', label: 'Copy resume command' },
       ]} onChange={(action) => {
-        if (action === 'resume') onOpen(s)
+        if (action === 'resume' && !blockedReason) onOpen(s)
         if (action === 'id') void navigator.clipboard.writeText(s.id)
         if (action === 'command') void navigator.clipboard.writeText(resumeCommand(s))
       }} />
     </div>
+    {blockedReason && <div className="session-blocked mute">{blockedReason}</div>}
     <div className="session-reply">{s.lastReply}</div>
     <div className="session-meta mute">
       <span>{s.messages} {s.messages === 1 ? 'message' : 'messages'}</span>

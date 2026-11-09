@@ -438,3 +438,10 @@ it('a Home tab opens with no workspace and a project tab uses its workspace', as
   await mod.terminal.openTab('claude')
   expect(client.terminal.open).toHaveBeenLastCalledWith('P1', 'claude', 80, 24, undefined)
 })
+
+it('a resumed tab in a new project remains selected when its worktrees first load', () => {
+  mod.terminal.addTab({ id: 'resumed', cli: 'claude', title: 'Claude Code', active: true, worktree: '/w/b' }, 'P1', { session: 'abc' })
+  mod.terminal.setProject('P1')
+  mod.terminal.setWorktrees(list, 'P1')
+  expect(mod.terminal.getState()).toMatchObject({ selected: '/w/b', activeId: 'resumed' })
+})

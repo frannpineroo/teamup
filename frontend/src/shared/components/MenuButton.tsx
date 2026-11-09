@@ -6,7 +6,7 @@ import { icons } from './ui'
 export function MenuButton<T extends string>({ label, value, options, onChange, display }: {
   label: string
   value: T | T[]
-  options: { id: T; label: string; hint?: ReactNode }[]
+  options: { id: T; label: string; hint?: ReactNode; disabled?: boolean }[]
   onChange(next: T | T[]): void
   display: string
 }) {
@@ -74,7 +74,7 @@ export function MenuButton<T extends string>({ label, value, options, onChange, 
             if (event.key === 'Tab') { setOpen(false); return }
             if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
             event.preventDefault()
-            const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button')]
+            const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not([disabled])')]
             const current = items.indexOf(document.activeElement as HTMLButtonElement)
             const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
               : (current + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
@@ -89,6 +89,7 @@ export function MenuButton<T extends string>({ label, value, options, onChange, 
               className="menu-item"
               role={multi ? 'menuitemcheckbox' : 'menuitemradio'}
               aria-checked={checked(option.id)}
+              disabled={option.disabled}
               onClick={() => {
                 if (Array.isArray(value)) {
                   onChange(checked(option.id) ? value.filter(id => id !== option.id) : [...value, option.id])

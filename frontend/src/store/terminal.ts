@@ -297,6 +297,9 @@ export const terminal = {
       if (!activeBy[group] || local.activeBy[group] === layout.id) activeBy[group] = layout.id
     }
     let selected = local.selected
+    // A resumed session can arrive before this project's worktrees are first loaded.
+    const previousLayout = activeLayout(local)
+    if (local.known.length === 0 && known.length > 0 && previousLayout) selected = groupOf(next, previousLayout.worktree)
     if (known.length === 0) selected = ''
     else if (!known.includes(selected) && !(selected === OTHER_TERMINALS && activeBy[OTHER_TERMINALS])) selected = known[0]
     setFor(project, { known, selected, activeBy })
@@ -391,6 +394,10 @@ export const terminal = {
     if (!state.tabs.some((t) => t.id === id)) return
     removeSession(id)
     void client.terminal.close(id).catch(() => {})
+  },
+
+  reportError(message: string, cli: string) {
+    set({ error: { message, cli }, reveal: state.reveal + 1 })
   },
 
   dismissError() {

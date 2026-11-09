@@ -55,3 +55,46 @@ it('Refresh reloads', async () => {
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Refresh' })))
   await waitFor(() => expect(client.agentSessions.list).toHaveBeenCalledTimes(2))
 })
+
+it('an open session shows its live state and a closed session has none', async () => {
+  const { alerts } = await import('../../store/alerts')
+  const stop = alerts.start()
+  terminal.addTab({ id: 'live', cli: 'claude', title: 'Claude Code', active: true, worktree: '/repo' }, '', { session: 'abc' })
+  render(<SessionsPanel />); await screen.findByText('Question abc')
+  act(() => client.terminal.emitState('live', 'working'))
+  expect(screen.getByRole('img', { name: 'Working' })).toBeTruthy()
+  act(() => terminal.exited('live'))
+  expect(screen.queryByRole('img', { name: 'Working' })).toBeNull(); stop()
+})
+it('Folder deleted and Codex not installed rows do not open', async () => {
+  client.agentSessions.stored = [sample('gone', { dirExists: false }), sample('codex', { agent: 'codex' })]
+  render(<SessionsPanel />)
+  await screen.findByText('Folder deleted'); await screen.findByText('Codex not installed')
+  expect(screen.getByRole('button', { name: 'Question gone' })).toHaveProperty('disabled', true)
+  expect(screen.getByRole('button', { name: 'Question codex' })).toHaveProperty('disabled', true)
+  expect(client.terminal.resume).not.toHaveBeenCalled()
+})
+it('confirming Resume opens the tab and the menu uses the same action', async () => {
+  client.agentSessions.modifiedDates['claude:abc'] = new Date().toISOString()
+  render(<SessionsPanel />); await screen.findByText('Question abc')
+  fireEvent.click(screen.getByRole('button', { name: 'Session actions' }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Resume' }))
+  expect(await screen.findByText('This session changed less than a minute ago and may be open in another terminal. Resume it anyway?')).toBeTruthy()
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Resume' })))
+  expect(client.terminal.resume).toHaveBeenCalledWith('', 'claude', 'abc', '/repo', 80, 24)
+  expect(client.terminal.close).not.toHaveBeenCalled()
+})
+
+it('Other terminals selected opens on All', async () => {
+  await terminal.openTab('', 80, 24, undefined, undefined, '/unrelated')
+  render(<SessionsPanel />)
+  await screen.findByText('Question abc')
+  expect(screen.getByRole('button', { name: 'All' }).getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getByRole('button', { name: 'Worktree' })).toHaveProperty('disabled', true)
+})
+it('a row shows plural message and subagent counts', async () => {
+  client.agentSessions.stored = [sample('abc', { messages: 3, subagents: 2 })]
+  render(<SessionsPanel />)
+  expect(await screen.findByText('3 messages')).toBeTruthy()
+  expect(screen.getByText('2 subagents')).toBeTruthy()
+})
