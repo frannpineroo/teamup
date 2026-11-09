@@ -23,6 +23,7 @@ type sink struct {
 	exits   map[string]int
 	sizes   []int
 	waiting []termsvc.Waiting
+	states  []termsvc.State
 }
 
 func newSink() *sink { return &sink{out: map[string]*bytes.Buffer{}, exits: map[string]int{}} }
@@ -39,6 +40,8 @@ func (s *sink) Emit(name string, data any) {
 		s.sizes = append(s.sizes, len(d.Data))
 	case termsvc.Exit:
 		s.exits[d.ID] = d.Code
+	case termsvc.State:
+		s.states = append(s.states, d)
 	case termsvc.Waiting:
 		s.waiting = append(s.waiting, d)
 	}
@@ -372,5 +375,86 @@ func TestOpenKeepsTheTask(t *testing.T) {
 	list := s.List()
 	if len(list) != 1 || list[0].TaskID != "task-12" || list[0].Title != "#12 · Claude Code" {
 		t.Fatalf("list = %+v", list)
+	}
+}
+
+func (s *sink) agentStates() []termsvc.State {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]termsvc.State(nil), s.states...)
+}
+func TestAgentStartsWaiting(t *testing.T) {
+	fakeProgram(t, "fakeagent")
+	em := newSink()
+	s := service(t, em, waitingOptions())
+	info := open(t, s, termsvc.OpenOptions{Input: "fakeagent\r"})
+	eventually(t, "waiting state", func() bool {
+		for _, e := range em.agentStates() {
+			if e.ID == info.ID && e.State == "waiting" {
+				return true
+			}
+		}
+		return false
+	})
+	if len(em.waits()) != 0 {
+		t.Fatal("unarmed agent notified")
+	}
+	s.Write(info.ID, "done\r")
+	eventually(t, "shell state", func() bool {
+		events := em.agentStates()
+		return len(events) > 1 && events[len(events)-1].State == ""
+	})
+}
+func TestWorkingThenWaiting(t *testing.T) {
+	fakeProgram(t, "fakeagent")
+	em := newSink()
+	s := service(t, em, waitingOptions())
+	info := open(t, s, termsvc.OpenOptions{})
+	s.Write(info.ID, "fakeagent\r")
+	eventually(t, "finished turn", func() bool { return len(em.waits()) == 1 })
+	states := em.agentStates()
+	if len(states) != 2 || states[0].State != "working" || states[1].State != "waiting" {
+		t.Fatalf("states = %+v", states)
+	}
+	time.Sleep(500 * time.Millisecond)
+	if len(em.agentStates()) != 2 {
+		t.Fatal("state emitted twice")
+	}
+}
+
+func TestInterruptedTurnEndsWorking(t *testing.T) {
+	fakeProgram(t, "fakeagent")
+	em := newSink()
+	s := service(t, em, waitingOptions())
+	info := open(t, s, termsvc.OpenOptions{})
+	s.Write(info.ID, "fakeagent\r")
+	eventually(t, "working", func() bool {
+		for _, e := range em.agentStates() {
+			if e.State == "working" {
+				return true
+			}
+		}
+		return false
+	})
+	eventually(t, "last agent output", func() bool { return strings.Count(em.text(info.ID), "line") >= 8 })
+	s.Write(info.ID, "x") // short input and echo interrupt a turn without minWork
+	eventually(t, "waiting after interruption", func() bool {
+		events := em.agentStates()
+		return len(events) > 1 && events[len(events)-1].State == "waiting"
+	})
+	if len(em.waits()) != 0 {
+		t.Fatal("interruption emitted a turn-complete notice")
+	}
+}
+func TestShellOutputHasNoState(t *testing.T) {
+	fakeProgram(t, "slowprint")
+	em := newSink()
+	s := service(t, em, waitingOptions())
+	info := open(t, s, termsvc.OpenOptions{})
+	s.Write(info.ID, "slowprint\r")
+	eventually(t, "shell output", func() bool { return strings.Contains(em.text(info.ID), "line") })
+	time.Sleep(time.Second)
+	if len(em.agentStates()) != 0 {
+		t.Fatal("shell output emitted agent state")
 	}
 }

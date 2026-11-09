@@ -153,3 +153,40 @@ func TestAgentIsTheProgramNotAnArgument(t *testing.T) {
 		t.Errorf("a pipeline: got %q, %v", got, ok)
 	}
 }
+
+func TestBeganWorkAfterMinWork(t *testing.T) {
+	tr := &turn{}
+	tr.input([]byte("x"), t0)
+	tr.output([]byte("echo"), t0.Add(500*time.Millisecond))
+	if tr.beganWork(t0.Add(500*time.Millisecond), time.Second) {
+		t.Fatal("echo counted")
+	}
+	tr.output([]byte("work"), t0.Add(1200*time.Millisecond))
+	if !tr.beganWork(t0.Add(1200*time.Millisecond), time.Second) {
+		t.Fatal("missing work")
+	}
+	if tr.beganWork(t0.Add(2*time.Second), time.Second) {
+		t.Fatal("probed twice")
+	}
+}
+func TestTypingIsNotWork(t *testing.T) {
+	tr := &turn{}
+	for at := time.Duration(0); at < 3*time.Second; at += 200 * time.Millisecond {
+		tr.input([]byte("x"), t0.Add(at))
+		tr.output([]byte("x"), t0.Add(at+10*time.Millisecond))
+		if tr.beganWork(t0.Add(at+10*time.Millisecond), time.Second) {
+			t.Fatal("typing counted")
+		}
+	}
+}
+func TestQuietOncePerSilence(t *testing.T) {
+	tr := &turn{}
+	tr.output([]byte("x"), t0)
+	if !tr.quiet(t0.Add(5*time.Second), 5*time.Second) || tr.quiet(t0.Add(6*time.Second), 5*time.Second) {
+		t.Fatal("quiet repeated")
+	}
+	tr.output([]byte("x"), t0.Add(7*time.Second))
+	if !tr.quiet(t0.Add(12*time.Second), 5*time.Second) {
+		t.Fatal("quiet not reset")
+	}
+}

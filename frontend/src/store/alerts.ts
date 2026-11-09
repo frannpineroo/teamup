@@ -98,6 +98,7 @@ export const alerts = {
     followTerminalMarks()
     const onFocus = () => terminal.windowFocused()
     const stops = [
+      client.terminal.onState(({ id, state }) => terminal.setAgentState(id, state)),
       client.terminal.onWaiting(onWaiting),
       client.notifications.onOpen(openTarget),
       subscribeTerminal(followTerminalMarks),

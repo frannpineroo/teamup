@@ -227,6 +227,7 @@ export type TerminalPort = {
   onData(id: string, cb: (data: Uint8Array) => void): () => void
   onExit(id: string, cb: (code: number) => void): () => void
   /** An agent in some tab finished its turn. `cli` is its display name. */
+  onState(cb: (e: { id: string; state: 'working' | 'waiting' | '' }) => void): () => void
   onWaiting(cb: (waiting: { id: string; cli: string }) => void): () => void
 }
 

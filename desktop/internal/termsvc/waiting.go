@@ -17,7 +17,14 @@ type Waiting struct {
 // turn decides when a tab is waiting for the user. It looks only at the terminal, never at
 // a particular CLI: work is output that goes on for a while after the user's input, and the
 // end of it is silence or a bell.
+type State struct {
+	ID    string `json:"id"`
+	State string `json:"state"`
+}
+
 type turn struct {
+	probed    bool
+	quieted   bool
 	armed     bool // the user sent something since the last notice
 	lastInput time.Time
 	lastOut   time.Time
@@ -39,18 +46,35 @@ func (t *turn) input(b []byte, now time.Time) {
 		return
 	}
 	t.armed = true
+	t.probed = false
 	t.lastInput = now
 }
 
 // output returns true when b rings the bell during an armed turn.
 func (t *turn) output(b []byte, now time.Time) bool {
 	t.lastOut = now
+	t.quieted = false
 	return t.bells.scan(b) && t.armed
 }
 
 // silent requires minWork of output after the input, so the echo of typing is not work.
 func (t *turn) silent(now time.Time, silence, minWork time.Duration) bool {
 	return t.armed && t.lastOut.Sub(t.lastInput) >= minWork && now.Sub(t.lastOut) >= silence
+}
+
+func (t *turn) beganWork(now time.Time, minWork time.Duration) bool {
+	if !t.armed || t.probed || t.lastOut.Before(t.lastInput.Add(minWork)) || now.Before(t.lastOut) {
+		return false
+	}
+	t.probed = true
+	return true
+}
+func (t *turn) quiet(now time.Time, silence time.Duration) bool {
+	if t.quieted || t.lastOut.IsZero() || now.Sub(t.lastOut) < silence {
+		return false
+	}
+	t.quieted = true
+	return true
 }
 
 const (

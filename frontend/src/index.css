@@ -4643,3 +4643,9 @@ button.team-worktree:hover {
   background: transparent;
   border: 1.5px solid var(--blue);
 }
+
+.agent-state { display: inline-block; flex: none; border-radius: 50%; box-sizing: border-box; }
+.agent-state.working { width: 8px; height: 8px; border: 1.5px solid var(--text-2); border-top-color: transparent; animation: agent-working 1s linear infinite; }
+.agent-state.waiting { width: 6px; height: 6px; border: 1.5px solid var(--text-3); }
+@keyframes agent-working { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .agent-state.working { animation: none; } }

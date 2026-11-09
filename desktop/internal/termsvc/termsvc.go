@@ -194,28 +194,44 @@ type session struct {
 
 	turnMu   sync.Mutex
 	turn     turn
+	state    string
 	checking atomic.Bool // a look at the foreground process is under way
 }
 
 // checkWaiting emits terminal:waiting if an agent holds the terminal's foreground. It looks
 // on its own goroutine, one at a time, so a program ringing the bell cannot slow the output.
 // With anything else in the foreground the turn stays armed.
-func (s *Service) checkWaiting(sess *session) {
+func (s *Service) checkWaiting(sess *session) { s.checkAgent(sess, "waiting", true) }
+
+func (s *Service) checkAgent(sess *session, desired string, notify bool) {
 	if len(s.opts.Agents) == 0 || !sess.checking.CompareAndSwap(false, true) {
 		return
 	}
+	sess.turnMu.Lock()
+	input := sess.turn.lastInput
+	sess.turnMu.Unlock()
 	go func() {
 		defer sess.checking.Store(false)
 		cli, ok := agentIn(sess.proc.foregroundArgs(), s.opts.Agents)
-		if !ok {
+		sess.turnMu.Lock()
+		defer sess.turnMu.Unlock()
+		if !sess.turn.lastInput.Equal(input) {
 			return
 		}
-		sess.turnMu.Lock()
-		armed := sess.turn.armed
-		sess.turn.armed = false
-		sess.turnMu.Unlock()
-		if armed {
-			s.emit.Emit("terminal:waiting", Waiting{ID: sess.info.ID, CLI: cli})
+		next := ""
+		if ok {
+			next = desired
+		}
+		if sess.state != next {
+			sess.state = next
+			s.emit.Emit("terminal:state", State{ID: sess.info.ID, State: next})
+		}
+		if desired == "waiting" && ok {
+			armed := sess.turn.armed
+			sess.turn.armed = false
+			if armed && notify {
+				s.emit.Emit("terminal:waiting", Waiting{ID: sess.info.ID, CLI: cli})
+			}
 		}
 	}()
 }
@@ -269,11 +285,15 @@ func (s *Service) pump(sess *session) {
 				return
 			}
 			sess.turnMu.Lock()
-			rang := sess.turn.output(b, time.Now())
+			now := time.Now()
+			rang := sess.turn.output(b, now)
+			working := sess.turn.beganWork(now, s.opts.MinWork)
 			sess.turnMu.Unlock()
 			silence.Reset(s.opts.Silence)
 			if rang {
 				s.checkWaiting(sess)
+			} else if working {
+				s.checkAgent(sess, "working", false)
 			}
 			if len(pending) == 0 {
 				timer.Reset(s.opts.Flush)
@@ -286,10 +306,12 @@ func (s *Service) pump(sess *session) {
 			flush()
 		case <-silence.C:
 			sess.turnMu.Lock()
-			quiet := sess.turn.silent(time.Now(), s.opts.Silence, s.opts.MinWork)
+			now := time.Now()
+			quiet := sess.turn.quiet(now, s.opts.Silence)
+			notify := sess.turn.silent(now, s.opts.Silence, s.opts.MinWork)
 			sess.turnMu.Unlock()
 			if quiet {
-				s.checkWaiting(sess)
+				s.checkAgent(sess, "waiting", notify)
 			}
 		}
 	}

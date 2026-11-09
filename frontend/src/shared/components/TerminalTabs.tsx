@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { groupLayouts, terminal, useTerminal, type TerminalTab } from '../../store/terminal'
+import { AgentState } from './AgentState'
 import { AgentIcon } from './AgentIcon'
 import { tabTitle } from '../../lib/tabTitle'
 import { paneIds } from '../../lib/panes'
@@ -61,6 +62,7 @@ export function TerminalTabs({ group, worktreeName, taskTitle, onClose, start }:
                 onDoubleClick={() => setEditing(tab.id)}
               >
                 {marked && <i className="tab-waiting" aria-hidden />}
+                {state.agentStates[tab.id] && <AgentState state={state.agentStates[tab.id]} />}
                 <AgentIcon cli={tab.cli} />
                 <TerminalName tab={tab} title={title} editing={editing === tab.id} onDone={() => setEditing(null)} />
               </button>

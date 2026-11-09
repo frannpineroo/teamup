@@ -284,6 +284,7 @@ export class FakeClient implements WorkspaceClient {
       { id: 'codex', name: 'Codex', installed: false, installCommand: 'npm install -g @openai/codex' },
     ],
   }
+  private terminalStates = new Set<(e: { id: string; state: 'working' | 'waiting' | '' }) => void>()
   private terminalSeq = 0
   private terminalWaiting = new Set<(waiting: { id: string; cli: string }) => void>()
   terminal = {
@@ -301,6 +302,8 @@ export class FakeClient implements WorkspaceClient {
     list: vi.fn(async (): Promise<TerminalInfo[]> => []),
     onData: (id: string, cb: (b: Uint8Array) => void) => this.terminalRouter.onData(id, cb),
     onExit: (id: string, cb: (code: number) => void) => this.terminalRouter.onExit(id, cb),
+    onState: (cb: (e: { id: string; state: 'working' | 'waiting' | '' }) => void) => { this.terminalStates.add(cb); return () => { this.terminalStates.delete(cb) } },
+    emitState: (id: string, state: 'working' | 'waiting' | '') => this.terminalStates.forEach((cb) => cb({ id, state })),
     onWaiting: (cb: (waiting: { id: string; cli: string }) => void) => {
       this.terminalWaiting.add(cb)
       return () => void this.terminalWaiting.delete(cb)

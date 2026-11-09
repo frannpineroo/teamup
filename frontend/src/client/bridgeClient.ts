@@ -404,6 +404,7 @@ export class BridgeClient implements WorkspaceClient {
 
   private readonly terminalRouter = createTerminalRouter()
   private terminalEventsOn = false
+  private readonly terminalStates = new Set<(e: { id: string; state: 'working' | 'waiting' | '' }) => void>()
   private readonly terminalWaiting = new Set<(waiting: { id: string; cli: string }) => void>()
 
   /** One listener per event for the app's lifetime; the router fans out by session id. */
@@ -417,6 +418,10 @@ export class BridgeClient implements WorkspaceClient {
     window.wails.Events.On('terminal:exit', (event) => {
       const frame = payloadOf<{ id: string; code: number }>(event)
       if (frame) this.terminalRouter.exit(frame.id, frame.code)
+    })
+    window.wails.Events.On('terminal:state', (event) => {
+      const frame = payloadOf<{ id: string; state: 'working' | 'waiting' | '' }>(event)
+      if (frame) this.terminalStates.forEach((cb) => cb(frame))
     })
     window.wails.Events.On('terminal:waiting', (event) => {
       const frame = payloadOf<{ id: string; cli: string }>(event)
@@ -440,6 +445,7 @@ export class BridgeClient implements WorkspaceClient {
     list: () => viaBridge(this.api.TerminalList()),
     onData: (id, cb) => this.terminalRouter.onData(id, cb),
     onExit: (id, cb) => this.terminalRouter.onExit(id, cb),
+    onState: (cb) => { this.listenTerminal(); this.terminalStates.add(cb); return () => { this.terminalStates.delete(cb) } },
     onWaiting: (cb) => {
       this.listenTerminal()
       this.terminalWaiting.add(cb)
