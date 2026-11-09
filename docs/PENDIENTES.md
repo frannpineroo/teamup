@@ -380,3 +380,15 @@ Pendiente de evidencia adicional:
 - [ ] Algunas sesiones importadas de Codex se mostraron con id y `0 messages`, aunque el CLI
       reanudó su conversación. El parser implementa los `event_msg` del plan; queda comprobar
       la cobertura de formatos importados antes de acreditar todos los contadores/textos reales.
+
+
+## Revisión y QA de integración a main (2026-11-09)
+
+- [ ] Resolver los cinco hallazgos del [review](reviews/2026-11-09-varios-proyectos-qa.md):
+      aperturas/Resume que sobreviven a sign-out, exit anterior al montaje, Resume duplicado y
+      mensajes importados de Codex. Las regresiones QA quedan activas, sin skip ni xfail.
+- [ ] Ejecutar las suites solo por pedido explícito. En este cambio se agregaron pruebas y CI,
+      pero no se ejecutaron localmente; no se acredita verde ni se recomienda integrar todavía.
+- [ ] Hacer obligatorio `Main QA gate` en la protección remota cuando GitHub lo permita.
+      La consulta respondió 403 por las capacidades de la cuenta/repositorio; no se cambiaron.
+      El hook local de pre-push protege destinos main en los clones que habilitan `.githooks`.
