@@ -7,10 +7,9 @@ import { Button } from './Button'
 /** Keeps alerts listening while there is a session. Root calls it, not the shells: a project's
  * boot screen shows neither, and what arrives meanwhile must not be lost. */
 export function useAlertsRunning() {
-  const { session, screen, openProject } = useSession()
-  const project = screen.kind === 'project' ? (session?.workspaces.find((w) => w.id === screen.id)?.name ?? null) : null
-  useEffect(() => alerts.setProject(project), [project])
-  useEffect(() => alerts.setOpenProject(openProject), [openProject])
+  const { session, openProject, goHome } = useSession()
+  useEffect(() => alerts.setProjectName((key) => session.workspaces.find((w) => w.id === key)?.name ?? null), [session])
+  useEffect(() => alerts.setNavigate((key) => key ? openProject(key) : goHome()), [openProject, goHome])
   useEffect(() => alerts.start(), [])
   useEffect(() => assignments.start(), [])
 }

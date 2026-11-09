@@ -37,15 +37,14 @@ tiene un panel "Historial de sesiones de agentes" que el usuario usa y tomó com
 
 ### Terminales que sobreviven
 
-- Cambiar de proyecto, ir a Home o "Close project" **no cierra ninguna terminal** ni pide
+- Cambiar de proyecto o ir a Home **no cierra ninguna terminal** ni pide
   confirmación. Los agentes de los proyectos que no se están viendo siguen corriendo.
 - Una terminal solo muere cuando el usuario cierra su pestaña o sale de teamup. Al salir se
   mantiene el aviso de confirmación que existe hoy, contando las pestañas vivas de **todos** los
   proyectos.
 - Cerrar sesión (sign out) o perder la sesión sí cierra todas las terminales de todos los
-  proyectos, con la confirmación de hoy: sin usuario no hay proyectos. **[decisión mía]**
-- "Close project" pasa a ser lo mismo que ir a Home (deja de mostrar el proyecto, no mata nada).
-  Si queda redundante con Home en el menú, se quita. **[decisión mía]**
+  proyectos. Sign out confirma contando todas las pestañas; perder la sesión no confirma: sin usuario no hay proyectos. **[decisión mía]**
+- No existe una acción de menú "Close project". `closeProject()` se llama después de abandonar o borrar un proyecto: cierra solo sus terminales y su sync y vuelve a Home, sin confirmar.
 - No hay límite de proyectos abiertos a la vez. **[decisión mía]**
 
 ### Cada proyecto recuerda dónde quedaste
@@ -202,9 +201,7 @@ tiene un panel "Historial de sesiones de agentes" que el usuario usa y tomó com
 
 ## Estado actual (relevado 2026-11-08)
 
-- `frontend/src/store/session.tsx`: `openProject`, `goHome`, `closeProject`, `signOut` y `lost`
-  pasan por `leave()`, que confirma si hay pestañas vivas y llama `terminal.closeAll()` y
-  `client.projects.close()`.
+- Antes de este cambio, `openProject` y `goHome` pasan por `leave()`, que confirma y cierra todas las terminales. `signOut` no confirma; `closeProject()` solo se llama desde LeaveProject y DangerZone después de salir o borrar el proyecto. Este plan hace que navegar conserve terminales y sync, signOut confirme y closeProject cierre solo ese proyecto.
 - `frontend/src/store/terminal.ts`: pestañas, layouts, worktree seleccionado, pestaña activa y
   `waiting` viven en un store global en memoria, sin clave de proyecto; `resetTerminalStore` los
   borra.
