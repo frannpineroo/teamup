@@ -405,6 +405,23 @@ func TestAgentStartsWaiting(t *testing.T) {
 		return len(events) > 1 && events[len(events)-1].State == ""
 	})
 }
+
+// A slow agent prints nothing for longer than Silence after the user's input: that first
+// quiet is not the end of a turn and must leave the turn armed for the real one.
+func TestSlowStartingAgentStillNotifies(t *testing.T) {
+	dir := t.TempDir()
+	script := "#!/bin/sh\nsleep 0.6\nfor i in 1 2 3 4 5 6 7 8; do echo line; sleep 0.05; done\nread answer\n"
+	if err := os.WriteFile(filepath.Join(dir, "fakeagent"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	em := newSink()
+	s := service(t, em, waitingOptions())
+	info := open(t, s, termsvc.OpenOptions{})
+	s.Write(info.ID, "fakeagent\r")
+	eventually(t, "terminal:waiting", func() bool { return len(em.waits()) == 1 })
+}
+
 func TestWorkingThenWaiting(t *testing.T) {
 	fakeProgram(t, "fakeagent")
 	em := newSink()

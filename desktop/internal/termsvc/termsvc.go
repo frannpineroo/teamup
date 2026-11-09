@@ -218,6 +218,12 @@ func (s *Service) checkAgent(sess *session, desired string, notify bool) {
 		if !sess.turn.lastInput.Equal(input) {
 			return
 		}
+		// A quiet with the turn armed, no work yet (only the echo) and no turn under way is an
+		// agent still starting: neither its state nor the turn change until it works. After
+		// work, the same quiet is an interrupted turn and ends it.
+		if desired == "waiting" && ok && !notify && sess.turn.armed && sess.state != "working" {
+			return
+		}
 		next := ""
 		if ok {
 			next = desired
