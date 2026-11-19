@@ -345,6 +345,7 @@ PresenceWorktree {
   branch   string          // empty on a detached HEAD
   taskId   string?         // absent on a loose worktree
   working  bool            // an agent runs in it
+  waiting  bool            // its agents wait for input, none is working
 }
 ```
 

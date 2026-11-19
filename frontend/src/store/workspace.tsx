@@ -657,8 +657,9 @@ export function WorkspaceProvider({
   const workingActivity = working?.activity
   const myWorktrees = useWorktrees()
   const terminalTabs = useTerminal((s) => s.tabs)
+  const agentStates = useTerminal((s) => s.agentStates)
   // A string, so the effect below runs when the list changes, not on every new array.
-  const worktreesKey = JSON.stringify(presenceWorktrees(myWorktrees, terminalTabs))
+  const worktreesKey = JSON.stringify(presenceWorktrees(myWorktrees, terminalTabs, agentStates))
   useEffect(() => {
     const workspaceId = workspaceIdRef.current
     if (!workspaceId || !currentUserId) return

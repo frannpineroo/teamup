@@ -34,9 +34,24 @@ describe('presenceWorktrees', () => {
     expect(got.map((w) => w.working)).toEqual([false, true, true])
   })
 
+  it('waiting only when it has agent tabs, none working and one waiting', () => {
+    const list = [worktree('all'), worktree('mixed'), worktree('plain'), worktree('idle')]
+    const tabs = [
+      tab('all', { id: 'a1', cli: 'claude' }),
+      tab('all', { id: 'a2', cli: 'claude' }),
+      tab('mixed', { id: 'm1', cli: 'claude' }),
+      tab('mixed', { id: 'm2', cli: 'claude' }),
+      tab('plain', { id: 'p1' }),
+      tab('idle', { id: 'i1', cli: 'claude' }),
+    ]
+    const states = { a1: 'waiting', a2: 'waiting', m1: 'working', m2: 'waiting', p1: 'waiting' } as const
+    const got = presenceWorktrees(list, tabs, states)
+    expect(got.map((w) => w.waiting)).toEqual([true, false, false, false])
+  })
+
   it('carries name, branch and task, and leaves taskId out of a loose one', () => {
     const got = presenceWorktrees([worktree('a', { name: 'Login', branch: 'b1', taskId: 'task-1' }), worktree('z')], [])
-    expect(got[0]).toEqual({ name: 'Login', branch: 'b1', taskId: 'task-1', working: false })
+    expect(got[0]).toEqual({ name: 'Login', branch: 'b1', taskId: 'task-1', working: false, waiting: false })
     expect(got[1]).not.toHaveProperty('taskId')
   })
 
@@ -44,8 +59,22 @@ describe('presenceWorktrees', () => {
     const main = worktree('m', { main: true, name: 'main', branch: 'task-1-x' })
     expect(presenceWorktrees([main], [])).toEqual([])
     expect(presenceWorktrees([main], [tab('m', { cli: 'claude', taskId: 'task-1' })])).toEqual([
-      { name: 'main', branch: 'task-1-x', taskId: 'task-1', working: true },
+      { name: 'main', branch: 'task-1-x', taskId: 'task-1', working: true, waiting: false },
     ])
+  })
+})
+
+describe('teamWorktrees status', () => {
+  it('waiting when an agent runs and waits; working keeps its meaning', () => {
+    const m = member('a', {
+      worktrees: [
+        { name: 'x', branch: 'x', taskId: 'task-1', working: true, waiting: true },
+        { name: 'y', branch: 'y', taskId: 'task-2', working: true, waiting: false },
+        { name: 'z', branch: 'z', working: true },
+        { name: 'w', branch: 'w', working: false, waiting: true },
+      ],
+    })
+    expect(teamWorktrees([m]).map((w) => w.status)).toEqual(['waiting', 'working', 'working', 'loose'])
   })
 })
 

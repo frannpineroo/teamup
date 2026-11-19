@@ -336,7 +336,8 @@ func parseWorktrees(raw any) []domain.PresenceWorktree {
 		}
 		branch, _ := entry["branch"].(string)
 		working, _ := entry["working"].(bool)
-		w := domain.PresenceWorktree{Name: truncate(name), Branch: truncate(branch), Working: working}
+		waiting, _ := entry["waiting"].(bool)
+		w := domain.PresenceWorktree{Name: truncate(name), Branch: truncate(branch), Working: working, Waiting: waiting}
 		if taskID, _ := entry["taskId"].(string); taskID != "" {
 			w.TaskID = domain.Ptr(truncate(taskID))
 		}

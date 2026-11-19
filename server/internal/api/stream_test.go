@@ -332,6 +332,18 @@ func TestPresenceCarriesWorktrees(t *testing.T) {
 	}
 }
 
+func TestPresenceCarriesWaiting(t *testing.T) {
+	entry := presenceEntry(t, map[string]any{"worktrees": []any{
+		map[string]any{"name": "a", "working": true, "waiting": true},
+		map[string]any{"name": "b", "working": true},
+	}})
+	list := entry["worktrees"].([]any)
+	a, b := list[0].(map[string]any), list[1].(map[string]any)
+	if a["waiting"] != true || b["waiting"] != false {
+		t.Fatalf("waiting = %v, %v", a, b)
+	}
+}
+
 func TestPresenceWithoutWorktreesStillWorks(t *testing.T) {
 	entry := presenceEntry(t, map[string]any{})
 	if _, has := entry["worktrees"]; has || entry["state"] != "active" {

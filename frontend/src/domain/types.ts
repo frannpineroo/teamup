@@ -81,7 +81,7 @@ export type Integration = {
  * persisted server-side. Anything durable about an actor belongs on `User` or `Agent`.
  */
 /** One of a user's worktrees, as their presence tells it. `working`: an agent runs in it. */
-export type PresenceWorktree = { name: string; branch: string; taskId?: Id; working: boolean }
+export type PresenceWorktree = { name: string; branch: string; taskId?: Id; working: boolean; waiting?: boolean }
 
 export type Presence = {
   workspaceId: Id

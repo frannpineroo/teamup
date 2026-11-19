@@ -522,7 +522,7 @@ Client to server:
 { "type": "mutate", "ops": [ Op... ] }
 { "type": "presence", "state": "working", "activity": "Editing payment.service.ts",
   "currentTaskId": "task-x", "filePath": "src/...", "progress": null,
-  "worktrees": [ { "name": "login", "branch": "task-42-login", "taskId": "task-x", "working": true } ] }
+  "worktrees": [ { "name": "login", "branch": "task-42-login", "taskId": "task-x", "working": true, "waiting": false } ] }
 { "type": "typing", "threadId": "thread-x" }
 { "type": "ping" }
 ```
@@ -556,7 +556,7 @@ Rules:
   status, and when it is marked `stale` (`generatedAt` is the last generation, or `null`).
   It carries no content: the client refetches `GET /summaries`.
 - `worktrees` lists the sender's worktrees on their device, so teammates only see those of whoever
-  is connected. `working` means an agent runs in it, and one person can be working on several
+  is connected. `working` means an agent runs in it, `waiting` (false when absent) that its agents wait for input and none is working, and one person can be working on several
   tasks at once; `currentTaskId` stays for older clients. The server keeps up to 20 well-formed
   entries, with `name`, `branch` and `taskId` cut to 200 bytes, and drops the rest.
 - Presence heartbeat every 5 s; entries expire 15 s after `updatedAt`. Presence is never

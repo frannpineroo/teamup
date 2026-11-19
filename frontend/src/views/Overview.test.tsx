@@ -69,6 +69,12 @@ describe('Team worktrees', () => {
     expect(rows[2]).toContain('Same task')
   })
 
+  it('says Agent waiting when the agent waits for input', async () => {
+    const { client } = await boot()
+    act(() => client.handlers?.onPresence([presence('user-2', [{ name: 'hers', branch: 'b', taskId: 'task-42', working: true, waiting: true }])]))
+    expect(section().getByRole('listitem').textContent).toContain('Agent waiting')
+  })
+
   it("a teammate's row is read-only", async () => {
     const { client } = await boot()
     act(() => client.handlers?.onPresence([presence('user-2', [{ name: 'hers', branch: 'b', taskId: 'task-42', working: false }])]))

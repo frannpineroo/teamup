@@ -416,12 +416,13 @@ type Presence struct {
 	ExpiresAt time.Time          `json:"expiresAt"`
 }
 
-// PresenceWorktree is one worktree in a presence entry. Working means an agent runs in it.
+// PresenceWorktree is one worktree in a presence entry. Working means an agent runs in it; Waiting, that its agents wait for input and none is working.
 type PresenceWorktree struct {
 	Name    string  `json:"name"`
 	Branch  string  `json:"branch"`
 	TaskID  *string `json:"taskId,omitempty"`
 	Working bool    `json:"working"`
+	Waiting bool    `json:"waiting"`
 }
 
 // Ptr is a convenience for the many nullable columns in this model.
