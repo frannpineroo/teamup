@@ -11,6 +11,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // DevJWTSecret and DevEncryptionKey are used only when the operator has not configured
@@ -39,6 +40,14 @@ type SMTPConfig struct {
 // Configured reports whether a mail server is set; without one messages are logged.
 func (c SMTPConfig) Configured() bool { return c.Host != "" }
 
+// LLMConfig is the model provider for AI summaries. An empty Provider disables them.
+type LLMConfig struct {
+	Provider string
+	APIKey   string
+	Model    string
+	SendCode bool // whether code excerpts may be sent to the provider
+}
+
 type Config struct {
 	Addr          string
 	DatabaseURL   string
@@ -49,6 +58,9 @@ type Config struct {
 	PublicURL     string
 	CORSOrigins   []string
 	SMTP          SMTPConfig
+	LLM           LLMConfig
+	// SummaryDebounce is how long to wait after the last change before regenerating a summary.
+	SummaryDebounce time.Duration
 
 	usingDevJWTSecret     bool
 	usingDevEncryptionKey bool
@@ -121,6 +133,30 @@ func Load() (*Config, error) {
 	}
 	if cfg.SMTP.Configured() && cfg.SMTP.From == "" {
 		return nil, fmt.Errorf("TEAMUP_SMTP_FROM is required when TEAMUP_SMTP_HOST is set")
+	}
+
+	cfg.LLM = LLMConfig{
+		Provider: os.Getenv("TEAMUP_LLM_PROVIDER"),
+		APIKey:   os.Getenv("TEAMUP_LLM_API_KEY"),
+		Model:    envOr("TEAMUP_LLM_MODEL", "claude-opus-5-5"),
+	}
+	if v := os.Getenv("TEAMUP_LLM_SEND_CODE"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return nil, fmt.Errorf("TEAMUP_LLM_SEND_CODE: %w", err)
+		}
+		cfg.LLM.SendCode = b
+	}
+	if cfg.LLM.Provider == "anthropic" && cfg.LLM.APIKey == "" {
+		return nil, fmt.Errorf("TEAMUP_LLM_API_KEY is required when TEAMUP_LLM_PROVIDER is anthropic")
+	}
+	cfg.SummaryDebounce = 30 * time.Second
+	if v := os.Getenv("TEAMUP_SUMMARY_DEBOUNCE"); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil {
+			return nil, fmt.Errorf("TEAMUP_SUMMARY_DEBOUNCE: %w", err)
+		}
+		cfg.SummaryDebounce = d
 	}
 
 	cfg.CORSOrigins = splitList(envOr("TEAMUP_CORS_ORIGINS",
