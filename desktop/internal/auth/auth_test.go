@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -22,6 +23,21 @@ func newClient(srv *fakeserver.Server, kc auth.Keychain) *auth.Client {
 		DeviceID:     "dev-test",
 		DeviceName:   "test machine",
 		LoginTimeout: 5 * time.Second,
+	}
+}
+
+// browser returns an OpenBrowser that follows the redirect in the background. The test
+// waits for it before finishing, so a late failure is reported instead of panicking.
+func browser(t *testing.T) func(string) error {
+	var wg sync.WaitGroup
+	t.Cleanup(wg.Wait)
+	return func(u string) error {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			followRedirect(t, u)
+		}()
+		return nil
 	}
 }
 
@@ -51,7 +67,7 @@ func followRedirect(t *testing.T, startURL string) {
 func signIn(t *testing.T, srv *fakeserver.Server, kc auth.Keychain) *auth.Client {
 	t.Helper()
 	c := newClient(srv, kc)
-	c.OpenBrowser = func(u string) error { go followRedirect(t, u); return nil }
+	c.OpenBrowser = browser(t)
 	if err := c.SignIn(ctx, "github"); err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +91,7 @@ func TestSignInRejectsStateMismatch(t *testing.T) {
 	srv.SetTamperState(true)
 	kc := &auth.MemKeychain{}
 	c := newClient(srv, kc)
-	c.OpenBrowser = func(u string) error { go followRedirect(t, u); return nil }
+	c.OpenBrowser = browser(t)
 	err := c.SignIn(ctx, "github")
 	var he *auth.HTTPError
 	if !errors.As(err, &he) || he.Code != "bad_request" {

@@ -45,7 +45,13 @@ func (c *Client) SignIn(ctx context.Context, provider string) error {
 	results := make(chan callback, 1)
 	srv := &http.Server{Handler: loopbackHandler(results), ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = srv.Serve(ln) }()
-	defer srv.Close()
+	// Shutdown, not Close: the handler hands over the callback before it answers the
+	// browser, so Close could cut that answer off when sign-in fails right away.
+	defer func() {
+		sctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(sctx)
+	}()
 
 	redirectURI := fmt.Sprintf("http://%s/callback", ln.Addr().String())
 	start := c.BaseURL + "/v1/auth/" + url.PathEscape(provider) + "/start?" + url.Values{
