@@ -3,6 +3,7 @@ package summaries
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"sort"
 	"sync"
 	"testing"
@@ -626,5 +627,69 @@ func TestBackfillWithNothingCurrent(t *testing.T) {
 	se.backfill()
 	if n := se.pendingRegens(); n != 0 {
 		t.Fatalf("second Backfill armed %d regenerations", n)
+	}
+}
+
+type failingProvider struct{}
+
+func (failingProvider) Summarize(context.Context, Request) (Result, error) {
+	return Result{}, errors.New("provider down")
+}
+
+func TestBackfillTeamFinishesWhenSubjectsFail(t *testing.T) {
+	se := newSchedEnv(t, failingProvider{})
+	se.start()
+	se.task("t1", "feat/a")
+	se.op(domain.OpTaskUpdate, "t1", map[string]any{"title": "one"})
+	se.backfill()
+	se.advance(30 * time.Second) // subjects fail, the team is still scheduled
+	se.advance(30 * time.Second)
+	if s := se.summary(teamKey); s.Status == domain.SummaryStale {
+		t.Fatalf("team stuck stale: %+v", s)
+	}
+	if n := se.pendingRegens(); n != 0 {
+		t.Fatalf("armed regenerations = %d", n)
+	}
+}
+
+func TestBackfillTeamFinishesWhenSubjectsUnchanged(t *testing.T) {
+	se := newSchedEnv(t, nil)
+	se.start()
+	se.task("t1", "feat/a")
+	se.op(domain.OpTaskUpdate, "t1", map[string]any{"title": "one"})
+	se.regen(branchKey("feat/a")) // fresh with a matching hash, no team row
+	se.backfill()
+	se.advance(30 * time.Second)
+	se.advance(30 * time.Second)
+	if s := se.summary(teamKey); s.Status != domain.SummaryFresh || s.GeneratedAt == nil {
+		t.Fatalf("team = %+v", s)
+	}
+}
+
+// failOnce fails the first ListAgentRuns call.
+type failOnce struct {
+	store.Store
+	failed bool
+}
+
+func (f *failOnce) ListAgentRuns(ctx context.Context, ws string) ([]domain.AgentRun, error) {
+	if !f.failed {
+		f.failed = true
+		return nil, errors.New("transient")
+	}
+	return f.Store.ListAgentRuns(ctx, ws)
+}
+
+func TestBackfillRetriesAfterStoreError(t *testing.T) {
+	se := newSchedEnv(t, nil)
+	se.start()
+	se.sched.st = &failOnce{Store: se.st}
+	se.backfill()
+	if _, err := se.st.GetSummary(bg, ws, teamKey); err == nil {
+		t.Fatal("team marked despite the store error")
+	}
+	se.backfill()
+	if s := se.summary(teamKey); s.Status != domain.SummaryStale {
+		t.Fatalf("second Backfill did not run: %+v", s)
 	}
 }

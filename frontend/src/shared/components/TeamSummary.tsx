@@ -34,6 +34,12 @@ function agentState(agent: Summary, targets: Record<string, AgentRunTarget | nul
   return ''
 }
 
+function emptyText(status: Summary['status'] | undefined): string {
+  if (status === 'stale') return 'Writing the first summary…'
+  if (status === 'failed') return "Couldn't write the first summary"
+  return 'Start an agent or link a task to a branch to see a summary'
+}
+
 export function TeamSummary({ workspaceId }: { workspaceId: string }) {
   const { data } = useSummaries(workspaceId)
   const { workspace, index, channels, openTask, openPr, openChannel, openView } = useDomain()
@@ -144,7 +150,7 @@ export function TeamSummary({ workspaceId }: { workspaceId: string }) {
         {team?.status === 'stale' && <span>updating…</span>}
         {team?.status === 'failed' && <span>couldn't update</span>}
       </header>
-      {noActivity ? <p>{team?.status === 'stale' ? 'Writing the first summary…' : 'Start an agent or link a task to a branch to see a summary'}</p> : <>
+      {noActivity ? <p>{emptyText(team?.status)}</p> : <>
         {team.headline && <p>{team.headline}</p>}
         {team.bullets.length > 0 && <ul>{renderBullets(team, summaries.agents)}</ul>}
         <section aria-label="Needs attention">

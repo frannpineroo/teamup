@@ -162,21 +162,30 @@ func (s *Scheduler) Backfill(workspaceID string) {
 
 func (s *Scheduler) backfill(ctx context.Context, ws string) {
 	log := s.svc.d.Log
+	// A transient store error lets a later read try again.
+	retry := func() {
+		s.mu.Lock()
+		delete(s.backfilled, ws)
+		s.mu.Unlock()
+	}
 	team := store.SummaryKey{Scope: domain.SummaryScopeTeam, SubjectID: ws}
 	if _, err := s.st.GetSummary(ctx, ws, team); err == nil {
 		return
 	} else if !errors.Is(err, store.ErrNotFound) {
 		log.Warn("summary: backfill: read team", "workspace", ws, "error", err)
+		retry()
 		return
 	}
 	runs, err := s.st.ListAgentRuns(ctx, ws)
 	if err != nil {
 		log.Warn("summary: backfill: list runs", "workspace", ws, "error", err)
+		retry()
 		return
 	}
 	facts, err := s.st.SummaryFacts(ctx, ws)
 	if err != nil {
 		log.Warn("summary: backfill: read facts", "workspace", ws, "error", err)
+		retry()
 		return
 	}
 	now := s.clock.Now()
@@ -185,6 +194,7 @@ func (s *Scheduler) backfill(ctx context.Context, ws string) {
 	changed, err := s.st.MarkSummariesStale(ctx, ws, keys, now)
 	if err != nil {
 		log.Warn("summary: backfill: mark stale", "workspace", ws, "error", err)
+		retry()
 		return
 	}
 	if s.OnStale != nil && len(changed) > 0 {
@@ -307,13 +317,22 @@ func (s *Scheduler) regenerate(ctx context.Context, k schedKey) {
 	<-s.sem
 	if err != nil {
 		s.svc.d.Log.Warn("summary: regenerate", "workspace", k.ws, "scope", k.key.Scope, "subject", k.key.SubjectID, "error", err)
-		return
 	}
 	if k.key.Scope == domain.SummaryScopeTeam {
-		s.armWake(ctx, k.ws)
-	} else if o.ContentChanged {
+		if err == nil {
+			s.armWake(ctx, k.ws)
+		}
+	} else if o.ContentChanged || s.teamUnwritten(ctx, k.ws) {
 		s.markTeam(ctx, k.ws)
 	}
+}
+
+// teamUnwritten reports whether the team row is stale and was never generated, as left by
+// Backfill. Whatever happens to the subjects (failed, unchanged), the team must run once
+// so the card does not stay on "Writing the first summary…".
+func (s *Scheduler) teamUnwritten(ctx context.Context, ws string) bool {
+	sum, err := s.st.GetSummary(ctx, ws, store.SummaryKey{Scope: domain.SummaryScopeTeam, SubjectID: ws})
+	return err == nil && sum.Status == domain.SummaryStale && sum.GeneratedAt == nil
 }
 
 // armWake replaces ws's wake-up with one at the next signal threshold, if any. When it

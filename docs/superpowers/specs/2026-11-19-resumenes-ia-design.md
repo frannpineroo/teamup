@@ -339,7 +339,7 @@ Los textos siguen en inglés, como el resto de la UI. **[decisión mía]**
   ese mensaje; rama → el worktree de esa rama en Desk si existe localmente, si no la tarea;
   agent run → su pestaña de terminal si es local, si no la tarea.
 - Sin resumen de equipo generado, el cuerpo dice "Writing the first summary…" si el equipo está
-  `stale` (generación inicial en curso) y "Start an agent or link a task to a branch to see a
+  `stale` (generación inicial en curso), "Couldn't write the first summary" si está `failed` y "Start an agent or link a task to a branch to see a
   summary" si no.
 - Con los resúmenes apagados en el servidor la tarjeta no aparece.
 - Se actualiza sola con `teamup:summary`, sin recargar.

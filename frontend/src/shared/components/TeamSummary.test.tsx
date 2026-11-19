@@ -158,6 +158,13 @@ describe('TeamSummary', () => {
     expect(screen.queryByText('Start an agent or link a task to a branch to see a summary')).toBeNull()
   })
 
+  it('shows Couldn\'t write the first summary when the team failed and never generated', async () => {
+    await boot(undefined, response({ team: { ...summary('team', 'ws-1', ''), status: 'failed', generatedAt: null } }))
+    expect(screen.getByText("Couldn't write the first summary")).toBeTruthy()
+    expect(screen.getByText("couldn't update")).toBeTruthy()
+    expect(screen.queryByText('Start an agent or link a task to a branch to see a summary')).toBeNull()
+  })
+
   it('source links open tasks, PRs, messages, local branches and matching local agent tabs', async () => {
     const data = response({
       attention: [

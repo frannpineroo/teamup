@@ -44,7 +44,7 @@ tarea; es normativa junto con `shared/api.md` y `shared/entities.md`).
 3. El proveedor falla o tarda (timeout 60 s): el resumen queda `failed`, la UI sigue mostrando la
    última versión buena con "couldn't update".
 4. `agent.run.update` con el id de un run de otro workspace: se rechaza con `ErrInvalid`.
-5. Workspace sin ramas ni agentes: no se llama al modelo y la tarjeta muestra "No activity yet".
+5. Workspace sin ramas ni agentes: no se llama al modelo y la tarjeta muestra "Start an agent or link a task to a branch to see a summary" (con el equipo `stale`: "Writing the first summary…"; `failed`: "Couldn't write the first summary").
 
 Cada punto tiene su test en la tarea dueña (marcado **[foco N]**).
 
@@ -280,11 +280,11 @@ arriba de todo; lo demás sin cambios) y su test.
 **Interfaces:**
 - Consume: `client.summaries`, `client.onSummary` (Tarea 8); navegación existente de `useUi`.
 - Produce: `useSummaries(workspaceId): {data: SummariesResponse | null, loading: boolean}` (pide al montar y en cada `teamup:summary` del workspace).
-- Copy exacta: `Team summary`, `Needs attention`, `Branches`, `Agents`, `generated {relative}` (tooltip con hora local exacta), `updating…`, `couldn't update`, `No activity yet`. Estados de agente: `Working`, `Waiting for you`, `Blocked`, `Done`, `Closed`.
+- Copy exacta: `Team summary`, `Needs attention`, `Branches`, `Agents`, `generated {relative}` (tooltip con hora local exacta), `updating…`, `couldn't update`, `Start an agent or link a task to a branch to see a summary`, `Writing the first summary…`, `Couldn't write the first summary`. Estados de agente: `Working`, `Waiting for you`, `Blocked`, `Done`, `Closed`.
 - Enlaces por tipo de fuente según la spec (sección Overview).
 - Con `enabled: false` en la respuesta la tarjeta no se renderiza.
 
-- [ ] **Paso 1: tests:** `renders attention before branches and agents`, `shows generated time with exact tooltip`, `stale shows updating…`, `failed keeps last text and shows couldn't update`, `source links navigate` (task, pr, message, branch, agent_run), `refetches on summary event without reload`, `hidden when summaries disabled`, `No activity yet` **[foco 5]**.
+- [ ] **Paso 1: tests:** `renders attention before branches and agents`, `shows generated time with exact tooltip`, `stale shows updating…`, `failed keeps last text and shows couldn't update`, `source links navigate` (task, pr, message, branch, agent_run), `refetches on summary event without reload`, `hidden when summaries disabled`, `empty states` **[foco 5]**.
 - [ ] **Paso 2:** `npm test -- TeamSummary Overview summaries` → FAIL. **Paso 3:** implementar con componentes y tokens existentes de `shared/components`. **Paso 4:** `npm test` en verde.
 - [ ] **Paso 5:** commit `feat(overview): team summary card`.
 
