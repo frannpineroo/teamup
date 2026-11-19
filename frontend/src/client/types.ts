@@ -34,7 +34,7 @@ import type {
   WorkEvent,
   WorkspaceMeta,
 } from '../domain/types'
-import type { SummariesResponse, SummaryEvent } from '../types'
+import type { AgentRunTarget, SummariesResponse, SummaryEvent } from '../types'
 
 export type AuthProvider = 'github' | 'google'
 export type AuthMethod = 'email' | AuthProvider
@@ -399,6 +399,8 @@ export type WorkspaceClient = {
   listAgents(orgId: string): Promise<Agent[]>
   /** The AI summaries of a project; the Go side serves its last stored answer when offline. */
   summaries(workspaceId: string): Promise<SummariesResponse>
+  /** Looks up this device's terminal/task and the actual status for a local agent run. */
+  agentRunTarget(runId: string): Promise<AgentRunTarget | null>
   /** Bridge event teamup:summary: a summary changed or started generating. */
   onSummary(cb: (event: SummaryEvent) => void): () => void
   createAgent(orgId: string, input: AgentInput): Promise<Agent>

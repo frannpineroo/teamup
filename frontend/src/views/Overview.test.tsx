@@ -96,3 +96,18 @@ describe('Team worktrees', () => {
     expect(await screen.findByRole('dialog', { name: 'New worktree' })).toBeTruthy()
   })
 })
+
+describe('Overview team summary', () => {
+  it('places Team summary before Team worktrees and leaves existing sections in order', async () => {
+    await boot((client) => {
+      client.summariesResponse = {
+        enabled: true,
+        team: { scope: 'team', subjectId: 'ws-1', headline: 'Team activity', bullets: [], status: 'fresh', generatedAt: '2026-11-19T10:00:00Z', model: null },
+        attention: [], branches: [], agents: [],
+      }
+    })
+    await vi.waitFor(() => expect(screen.getByRole('region', { name: 'Team summary' })).toBeTruthy())
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
+    expect(headings).toEqual(['Team summary', 'Team worktrees', 'My tasks', 'Due soon', 'In motion'])
+  })
+})

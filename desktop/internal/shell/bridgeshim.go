@@ -13,7 +13,7 @@ var Methods = []string{"Session", "SignIn", "SignOut", "Snapshot", "Mutate", "Pu
 	"AuthMethods", "EmailSend", "EmailVerify", "CancelSignIn", "SignedOutReason",
 	"ListMyInvitations", "AcceptInvitationByID", "DeclineInvitation",
 	"EditorList", "EditorOpen", "GitListFiles", "Typing", "Resume", "GitTree", "GitFile", "GitDiff", "GitStatus", "GitBranches", "GitHead",
-	"OpenWorkspace", "PickWorkspaceFolder", "WorkspaceFolder", "CloneWorkspace", "ListMembers", "ListAgents", "CreateAgent", "Summaries",
+	"OpenWorkspace", "PickWorkspaceFolder", "WorkspaceFolder", "CloneWorkspace", "ListMembers", "ListAgents", "CreateAgent", "Summaries", "AgentRunTarget",
 	"CreateInvitation", "AcceptInvitation",
 	"AgentSessions", "AgentSessionModified", "WorkspaceForDir", "TerminalResume", "TerminalSupported", "AgentCLIs", "TerminalOpen", "TerminalWrite", "TerminalResize", "TerminalClose", "TerminalList", "Notify",
 	"UnseenAssignments", "SeeAssignment", "CheckAssignments",

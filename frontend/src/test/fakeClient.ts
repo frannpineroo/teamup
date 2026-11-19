@@ -42,7 +42,7 @@ import type {
 } from '../client/types'
 import type { AnyOp } from '../domain/ops'
 import type { Agent, OrgRole } from '../domain/types'
-import type { SummariesResponse, SummaryEvent } from '../types'
+import type { AgentRunTarget, SummariesResponse, SummaryEvent } from '../types'
 import { session, snapshotDTO, user } from './builders'
 
 export class FakeClient implements WorkspaceClient {
@@ -111,6 +111,10 @@ export class FakeClient implements WorkspaceClient {
   summariesResponse: SummariesResponse = { enabled: false, team: null, attention: [], branches: [], agents: [] }
   async summaries(_workspaceId: string): Promise<SummariesResponse> {
     return this.summariesResponse
+  }
+  agentRunTargets: Record<string, AgentRunTarget | null> = {}
+  async agentRunTarget(runId: string): Promise<AgentRunTarget | null> {
+    return this.agentRunTargets[runId] ?? null
   }
   private summaryListeners = new Set<(event: SummaryEvent) => void>()
   onSummary(cb: (event: SummaryEvent) => void) {

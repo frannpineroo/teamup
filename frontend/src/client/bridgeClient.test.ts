@@ -348,4 +348,12 @@ describe('BridgeClient summaries', () => {
     expect(unsubscribe).toBe(off)
     delete (window as { wails?: unknown }).wails
   })
+
+  it('looks up the local terminal, task and current run status by agent-run ID', async () => {
+    const target = { terminalId: 'terminal-1', taskId: 'task-42', status: 'paused' }
+    const api = { AgentRunTarget: vi.fn(async (_runId: string) => target) }
+    Object.assign(window, { teamup: api, wails: { Events: { On: () => () => {} } } })
+    expect(await new BridgeClient().agentRunTarget('run-1')).toEqual(target)
+    expect(api.AgentRunTarget).toHaveBeenCalledWith('run-1')
+  })
 })

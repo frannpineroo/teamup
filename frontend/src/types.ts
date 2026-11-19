@@ -225,6 +225,10 @@ export type Summary = {
   status: string
   generatedAt: string | null
   model: string | null
+  /** Present on agent summaries; sourced from the persisted AgentRun. */
+  agentStatus?: 'queued' | 'running' | 'paused' | 'succeeded' | 'failed' | 'cancelled' | null
+  /** Present on agent summaries; null when the run has no associated task. */
+  taskId?: string | null
 }
 export type AttentionItem = {
   kind: string
@@ -248,3 +252,5 @@ export type SummaryEvent = {
   status: string
   generatedAt: string | null
 }
+/** Local desktop link and current AgentRunStatus for one run ID. */
+export type AgentRunTarget = { terminalId: string; taskId: string; status: string }

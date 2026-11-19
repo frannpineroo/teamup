@@ -341,6 +341,12 @@ when `TEAMUP_LLM_PROVIDER` is set; otherwise `enabled` is `false`.
 was never generated (marked stale before its first run) has `headline: ""`, `bullets: []`
 and `generatedAt: null`.
 
+Agent summaries also include `agentStatus` and `taskId`, read from the persisted `AgentRun`:
+`agentStatus` is `queued`, `running`, `paused`, `succeeded`, `failed` or `cancelled` (or `null`
+if the run record is missing); `taskId` is the associated task id or `null`. These fields are
+included in both the `agents` array and the individual agent-summary endpoint. They describe
+the run itself and are independent of the summary's freshness `status`.
+
 ### `GET /v1/workspaces/{id}/summaries`
 
 ```json
@@ -348,8 +354,10 @@ and `generatedAt: null`.
   "team": Summary | null,
   "attention": [ { "kind": "agent_waiting", "reason": "...", "severity": "high",
                    "source": { "type": "agent_run", "id": "run-1" }, "createdAt": "..." } ],
-  "branches": [ Summary ], "agents": [ Summary ] }
+  "branches": [ Summary ], "agents": [ AgentSummary ] }
 ```
+
+`AgentSummary` is `Summary` plus `agentStatus` and `taskId` as described above.
 
 `attention` holds the open items, highest severity first. With summaries off the response is
 `{ "enabled": false, "team": null, "attention": [], "branches": [], "agents": [] }`.

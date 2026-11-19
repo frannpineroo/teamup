@@ -57,6 +57,16 @@ type agentRuns struct {
 
 	mu   sync.Mutex
 	runs map[string]*agentRun // by terminal id
+	// targets survive run completion so the Overview can still reach a finished terminal.
+	targetsByRun map[string]AgentRunTarget
+	runsByTerm   map[string]string
+}
+
+// AgentRunTarget is the local, read-only link from a server run to its terminal and task.
+type AgentRunTarget struct {
+	TerminalID string `json:"terminalId"`
+	TaskID     string `json:"taskId"`
+	Status     string `json:"status"`
 }
 
 type agentRun struct {
@@ -79,18 +89,52 @@ type agentRun struct {
 
 func newAgentRuns(b *Bridge) *agentRuns {
 	return &agentRuns{
-		workspace: b.syncingWorkspace,
-		locate:    b.runWorktree,
-		taskKnown: b.localTask,
-		actor:     b.userID,
-		now:       time.Now,
-		diffstat:  gitsvc.Diffstat,
-		patch:     gitsvc.Patch,
-		every:     runRefreshEvery,
-		after:     time.After,
-		gone:      func(id string) (bool, error) { return b.Terminals.AgentGone(id) },
-		runs:      map[string]*agentRun{},
+		workspace:    b.syncingWorkspace,
+		locate:       b.runWorktree,
+		taskKnown:    b.localTask,
+		actor:        b.userID,
+		now:          time.Now,
+		diffstat:     gitsvc.Diffstat,
+		patch:        gitsvc.Patch,
+		every:        runRefreshEvery,
+		after:        time.After,
+		gone:         func(id string) (bool, error) { return b.Terminals.AgentGone(id) },
+		runs:         map[string]*agentRun{},
+		targetsByRun: map[string]AgentRunTarget{},
+		runsByTerm:   map[string]string{},
 	}
+}
+
+// AgentRunTarget looks up the local terminal associated with an agent run. Completed runs
+// stay addressable while their terminal remains open; closing that terminal clears the link.
+func (b *Bridge) AgentRunTarget(runID string) (*AgentRunTarget, error) {
+	if runID == "" {
+		return nil, nil
+	}
+	b.runs.mu.Lock()
+	target, found := b.runs.targetsByRun[runID]
+	b.runs.mu.Unlock()
+	if !found {
+		return nil, nil
+	}
+	return &target, nil
+}
+
+func (r *agentRuns) syncTarget(run *agentRun) {
+	r.mu.Lock()
+	if _, found := r.targetsByRun[run.id]; found {
+		r.targetsByRun[run.id] = AgentRunTarget{TerminalID: run.termID, TaskID: run.taskID, Status: run.status}
+	}
+	r.mu.Unlock()
+}
+
+func (r *agentRuns) clearTarget(termID string) {
+	r.mu.Lock()
+	if runID := r.runsByTerm[termID]; runID != "" {
+		delete(r.targetsByRun, runID)
+		delete(r.runsByTerm, termID)
+	}
+	r.mu.Unlock()
 }
 
 // wireRuns makes the current Terminals report to the reporter.
@@ -196,6 +240,8 @@ func (r *agentRuns) open(termID, workspaceID, cli, taskID, dir string, linkTask 
 		linkTask: linkTask, signal: make(chan struct{}, 1)}
 	r.mu.Lock()
 	r.runs[termID] = run
+	r.runsByTerm[termID] = run.id
+	r.targetsByRun[run.id] = AgentRunTarget{TerminalID: termID, TaskID: taskID, Status: "queued"}
 	r.mu.Unlock()
 	run.push(func() { r.start(run) })
 	go r.loop(termID, run)
@@ -273,6 +319,7 @@ func (r *agentRuns) exit(termID string, code int) {
 func (r *agentRuns) closed(termID string) {
 	run := r.get(termID)
 	if run == nil {
+		r.clearTarget(termID)
 		return
 	}
 	done := make(chan struct{})
@@ -284,6 +331,7 @@ func (r *agentRuns) closed(termID string) {
 	case <-done:
 	case <-time.After(runCloseWait):
 	}
+	r.clearTarget(termID)
 }
 
 // refresh reads a running agent's diffstat again; the run's ticker calls it.
@@ -372,6 +420,7 @@ func (r *agentRuns) start(run *agentRun) {
 	}
 	if r.send(ctx, ws, run, "agent.run.start", payload) {
 		run.ws, run.status = ws, "running"
+		r.syncTarget(run)
 	}
 }
 
@@ -380,6 +429,7 @@ func (r *agentRuns) change(run *agentRun, status string) {
 		return
 	}
 	run.status = status
+	r.syncTarget(run)
 	r.update(run)
 }
 
@@ -388,10 +438,11 @@ func (r *agentRuns) finish(run *agentRun, status string) {
 		return
 	}
 	run.finished = true
+	run.status = status
+	r.syncTarget(run)
 	if run.ws == nil {
 		return
 	}
-	run.status = status
 	r.update(run)
 }
 

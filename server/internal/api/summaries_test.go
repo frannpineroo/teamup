@@ -75,6 +75,13 @@ func TestGetSummariesShape(t *testing.T) {
 	tok := h.tokenFor(testfixture.DefaultUserID)
 	gen := time.Date(2026, 11, 19, 10, 0, 0, 0, time.UTC)
 	model := "fake"
+	h.expect(h.do("POST", "/v1/workspaces/"+testfixture.WorkspaceID+"/mutations", tok, map[string]any{
+		"clientId": "web",
+		"ops": []any{
+			map[string]any{"id": "op-summary-task", "op": "task.create", "entityId": "task-summary", "payload": map[string]any{"title": "Summary task"}},
+			map[string]any{"id": "op-summary-run", "op": "agent.run.start", "entityId": "run-1", "payload": map[string]any{"cli": "claude", "taskId": "task-summary"}},
+		},
+	}), 200)
 	putSummary(t, h, domain.Summary{Scope: domain.SummaryScopeTeam, SubjectID: testfixture.WorkspaceID,
 		Headline: "Team is fine", Status: domain.SummaryFresh, GeneratedAt: &gen, Model: &model,
 		Bullets: []domain.SummaryBullet{{Text: "b1", Source: domain.SummarySource{Type: "task", ID: "t1"}}}})
@@ -107,6 +114,11 @@ func TestGetSummariesShape(t *testing.T) {
 	}
 	if agents, _ := res.body["agents"].([]any); len(agents) != 1 {
 		t.Fatalf("agents = %v", res.body["agents"])
+	} else {
+		agent := agents[0].(map[string]any)
+		if agent["agentStatus"] != "running" || agent["taskId"] != "task-summary" {
+			t.Fatalf("agent metadata = %v", agent)
+		}
 	}
 	if att, ok := res.body["attention"].([]any); !ok {
 		t.Fatalf("attention = %#v", res.body["attention"])

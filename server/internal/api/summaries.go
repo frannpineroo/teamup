@@ -22,6 +22,12 @@ type summaryBody struct {
 	Model       *string                `json:"model"`
 }
 
+type agentSummaryBody struct {
+	summaryBody
+	AgentStatus *domain.AgentRunStatus `json:"agentStatus"`
+	TaskID      *string                `json:"taskId"`
+}
+
 type attentionBody struct {
 	Kind      domain.AttentionKind `json:"kind"`
 	Reason    string               `json:"reason"`
@@ -52,6 +58,15 @@ func toSummaryBody(s domain.Summary) summaryBody {
 	return b
 }
 
+func toAgentSummaryBody(s domain.Summary, run *domain.AgentRun) agentSummaryBody {
+	body := agentSummaryBody{summaryBody: toSummaryBody(s)}
+	if run != nil {
+		body.AgentStatus = &run.Status
+		body.TaskID = run.TaskID
+	}
+	return body
+}
+
 // SummaryFrame is the WS frame announcing that a summary changed; the client refetches.
 func SummaryFrame(s domain.Summary) map[string]any {
 	var gen any
@@ -68,12 +83,12 @@ func (s *Server) handleSummaries(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := struct {
-		Enabled   bool            `json:"enabled"`
-		Team      *summaryBody    `json:"team"`
-		Attention []attentionBody `json:"attention"`
-		Branches  []summaryBody   `json:"branches"`
-		Agents    []summaryBody   `json:"agents"`
-	}{Enabled: s.summaries, Attention: []attentionBody{}, Branches: []summaryBody{}, Agents: []summaryBody{}}
+		Enabled   bool               `json:"enabled"`
+		Team      *summaryBody       `json:"team"`
+		Attention []attentionBody    `json:"attention"`
+		Branches  []summaryBody      `json:"branches"`
+		Agents    []agentSummaryBody `json:"agents"`
+	}{Enabled: s.summaries, Attention: []attentionBody{}, Branches: []summaryBody{}, Agents: []agentSummaryBody{}}
 	if !s.summaries {
 		writeJSON(w, http.StatusOK, out)
 		return
@@ -82,6 +97,15 @@ func (s *Server) handleSummaries(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.internal(w, r, err)
 		return
+	}
+	runs, err := s.store.ListAgentRuns(r.Context(), id)
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	runsByID := make(map[string]*domain.AgentRun, len(runs))
+	for i := range runs {
+		runsByID[runs[i].ID] = &runs[i]
 	}
 	for _, sum := range list {
 		b := toSummaryBody(sum)
@@ -93,7 +117,7 @@ func (s *Server) handleSummaries(w http.ResponseWriter, r *http.Request) {
 		case domain.SummaryScopeBranch:
 			out.Branches = append(out.Branches, b)
 		case domain.SummaryScopeAgent:
-			out.Agents = append(out.Agents, b)
+			out.Agents = append(out.Agents, toAgentSummaryBody(sum, runsByID[sum.SubjectID]))
 		}
 	}
 	items, err := s.store.ListOpenAttention(r.Context(), id)
@@ -134,8 +158,37 @@ func (s *Server) handleTeamSummary(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAgentSummary(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
 	run := chi.URLParam(r, "runId")
-	s.writeOneSummary(w, r, domain.SummaryScopeAgent, func(string) string { return run })
+	if _, ok := s.workspaceAccess(w, r, id); !ok {
+		return
+	}
+	if !s.summaries {
+		writeError(w, http.StatusNotFound, CodeNotFound, "summaries are not enabled")
+		return
+	}
+	sum, err := s.store.GetSummary(r.Context(), id, store.SummaryKey{Scope: domain.SummaryScopeAgent, SubjectID: run})
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, CodeNotFound, "summary not found")
+		return
+	}
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	runs, err := s.store.ListAgentRuns(r.Context(), id)
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	var found *domain.AgentRun
+	for i := range runs {
+		if runs[i].ID == run {
+			found = &runs[i]
+			break
+		}
+	}
+	writeJSON(w, http.StatusOK, toAgentSummaryBody(*sum, found))
 }
 
 // handleBranchSummary takes the rest of the path as the branch name, so both feat/sync and
