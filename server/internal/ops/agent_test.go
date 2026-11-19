@@ -90,6 +90,7 @@ func TestAgentRunUpdateDiffstat(t *testing.T) {
 	}
 }
 
+// Pins store-level workspace isolation of GetAgentRun: a run of another workspace is unknown here.
 func TestAgentRunUpdateOtherWorkspace(t *testing.T) {
 	st := withTask(t)
 	ctx := context.Background()
@@ -120,7 +121,7 @@ func TestAgentRunUpdatePatchNotStored(t *testing.T) {
 	apply(t, st, owner, op("op-u", domain.OpAgentRunUpdate, "run-1",
 		`{"status":"running","patch":"diff --git a/x b/x\n+secret"}`))
 	r := runOf(t, st, "run-1")
-	if fmt.Sprintf("%+v", r) == "" || strings.Contains(fmt.Sprintf("%+v", r), "secret") {
+	if strings.Contains(fmt.Sprintf("%+v", r), "secret") {
 		t.Fatalf("patch leaked into run: %+v", r)
 	}
 	if r.LastActivityAt == nil {

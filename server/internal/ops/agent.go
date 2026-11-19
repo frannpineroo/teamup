@@ -81,13 +81,6 @@ func applyAgentRunUpdate(ctx context.Context, tx store.Tx, op *domain.Op, now ti
 		}
 		return err
 	}
-	ws, err := tx.Workspace(ctx)
-	if err != nil {
-		return err
-	}
-	if run.WorkspaceID != ws.ID {
-		return fmt.Errorf("%w: unknown agent run", ErrInvalid)
-	}
 	var p agentUpdatePayload
 	if err := decode(*op, &p); err != nil {
 		return err
