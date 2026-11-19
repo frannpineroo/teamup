@@ -107,7 +107,7 @@ func TestMethodSetMatchesBridgeApi(t *testing.T) {
 		"GitFile", "GitHead", "GitIsMerged", "GitListFiles", "GitPull", "GitPush", "GitRecentBranches", "GitSchema", "GitStatus", "GitSync", "GitTree",
 		"InspectFolder", "LinkWorkspace", "ListAgents", "ListInvitations", "ListMembers", "ListMyInvitations", "ListWorkspaceMembers",
 		"Mutate", "Notify", "OpenWorkspace", "PickWorkspaceFolder", "PublishPresence", "RecentWorkspaces", "RemoveMember", "Resume", "RevokeInvitation",
-		"SeeAssignment", "Session", "SignIn", "SignOut", "SignedOutReason", "Snapshot",
+		"SeeAssignment", "Session", "SignIn", "SignOut", "SignedOutReason", "Snapshot", "Summaries",
 		"TerminalClose", "TerminalList", "TerminalOpen", "TerminalResize", "TerminalResume", "TerminalSupported", "TerminalWrite",
 		"Typing", "UnseenAssignments", "UpdateMember", "UpdateWorkspace", "WorkspaceFolder", "WorkspaceForDir",
 		"WorktreeChanges", "WorktreeCreate", "WorktreeLink", "WorktreeList", "WorktreeRemove", "WorktreeRename", "WorktreeSelect"}

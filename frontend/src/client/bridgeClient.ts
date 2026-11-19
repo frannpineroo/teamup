@@ -10,6 +10,7 @@
 
 import type { AnyOp } from '../domain/ops'
 import type { Agent, OrgRole, Presence } from '../domain/types'
+import type { SummariesResponse, SummaryEvent } from '../types'
 import { createTerminalRouter, decodeBase64 } from './terminalEvents'
 import {
   ApiError,
@@ -105,6 +106,7 @@ type BridgeApi = {
   PickWorkspaceFolder(): Promise<string>
   ListMembers(orgId: string): Promise<{ members: OrgMember[] }>
   ListAgents(orgId: string): Promise<{ agents: Agent[] }>
+  Summaries(workspaceId: string): Promise<SummariesResponse>
   CreateAgent(orgId: string, inputJson: string): Promise<{ agent: Agent }>
   CreateWorkspace(inputJson: string): Promise<SessionWorkspace>
   UpdateWorkspace(workspaceId: string, patchJson: string): Promise<SessionWorkspace>
@@ -251,6 +253,19 @@ export class BridgeClient implements WorkspaceClient {
 
   async listMembers(orgId: string): Promise<OrgMember[]> {
     return (await this.api.ListMembers(orgId)).members
+  }
+
+  summaries(workspaceId: string): Promise<SummariesResponse> {
+    return viaBridge(this.api.Summaries(workspaceId))
+  }
+
+  onSummary(cb: (event: SummaryEvent) => void): () => void {
+    const runtime = window.wails
+    if (!runtime) return () => {}
+    return runtime.Events.On('teamup:summary', (event) => {
+      const payload = payloadOf<SummaryEvent>(event)
+      if (payload) cb(payload)
+    })
   }
 
   async listAgents(orgId: string): Promise<Agent[]> {

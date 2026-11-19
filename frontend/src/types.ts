@@ -213,3 +213,38 @@ export type Workspace = {
   integrations: Integration[]
   license: TeamLicense
 }
+
+/** shared/api.md GET /v1/workspaces/{id}/summaries. */
+export type SummarySource = { type: string; id: string }
+export type SummaryBullet = { text: string; source: SummarySource }
+export type Summary = {
+  scope: string
+  subjectId: string
+  headline: string
+  bullets: SummaryBullet[]
+  status: string
+  generatedAt: string | null
+  model: string | null
+}
+export type AttentionItem = {
+  kind: string
+  reason: string
+  severity: string
+  source: SummarySource
+  createdAt: string
+}
+export type SummariesResponse = {
+  enabled: boolean
+  team: Summary | null
+  attention: AttentionItem[]
+  branches: Summary[]
+  agents: Summary[]
+}
+/** Bridge event teamup:summary, from the stream's summary frame. */
+export type SummaryEvent = {
+  workspaceId: string
+  scope: string
+  subjectId: string
+  status: string
+  generatedAt: string | null
+}

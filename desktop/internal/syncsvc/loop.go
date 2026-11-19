@@ -54,8 +54,13 @@ type frame struct {
 	Entries  json.RawMessage   `json:"entries"`  // presence
 	ThreadID string            `json:"threadId"`
 	ActorID  string            `json:"actorId"`
-	Code     string            `json:"code"`
-	Message  string            `json:"message"`
+	// summary frame
+	Scope       string `json:"scope"`
+	SubjectID   string `json:"subjectId"`
+	SummaryStat string `json:"status"`
+	GeneratedAt any    `json:"generatedAt"`
+	Code        string `json:"code"`
+	Message     string `json:"message"`
 }
 
 // errRevoked ends the loop for good: the server took this user's access away.
@@ -197,6 +202,11 @@ func (w *Workspace) connectAndStream(ctx context.Context) error {
 				w.cfg.Emit.Emit(EventPresence, f.Entries)
 			case "typing":
 				w.cfg.Emit.Emit(EventTyping, map[string]string{"threadId": f.ThreadID, "actorId": f.ActorID})
+			case "summary":
+				w.cfg.Emit.Emit(EventSummary, map[string]any{
+					"workspaceId": w.cfg.WorkspaceID, "scope": f.Scope, "subjectId": f.SubjectID,
+					"status": f.SummaryStat, "generatedAt": f.GeneratedAt,
+				})
 			case "error":
 				w.status(Status{Status: "error", Detail: f.Message})
 			}

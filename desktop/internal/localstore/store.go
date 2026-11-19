@@ -108,6 +108,11 @@ type Store interface {
 	SaveLocalWorktree(ctx context.Context, w LocalWorktree) error
 	DeleteLocalWorktree(ctx context.Context, workspaceID, path string) error
 
+	// SaveSummaries stores the last GET /v1/workspaces/{id}/summaries answer; Summaries
+	// returns it (false when none).
+	SaveSummaries(ctx context.Context, workspaceID string, body json.RawMessage) error
+	Summaries(ctx context.Context, workspaceID string) (json.RawMessage, bool, error)
+
 	// AssignmentCursor returns the last op seq read looking for assignments in a workspace;
 	// false when it has not been read yet.
 	AssignmentCursor(ctx context.Context, workspaceID string) (int64, bool, error)

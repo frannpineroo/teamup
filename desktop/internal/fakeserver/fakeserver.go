@@ -126,6 +126,7 @@ func New(t *testing.T) *Server {
 	mux.HandleFunc("POST /v1/workspaces", s.authorized(s.handleOrg))
 	mux.HandleFunc("PATCH /v1/workspaces/{id}", s.authorized(s.handleOrg))
 	mux.HandleFunc("GET /v1/workspaces/{id}/members", s.authorized(s.handleOrg))
+	mux.HandleFunc("GET /v1/workspaces/{id}/summaries", s.authorized(s.handleOrg))
 	mux.HandleFunc("POST /v1/workspaces/{id}/invitations", s.authorized(s.handleOrg))
 	mux.HandleFunc("GET /v1/workspaces/{id}/invitations", s.authorized(s.handleOrg))
 	mux.HandleFunc("DELETE /v1/workspaces/{id}/invitations/{invitationId}", s.authorized(s.handleOrg))

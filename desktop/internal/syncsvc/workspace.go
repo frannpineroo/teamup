@@ -21,6 +21,7 @@ const (
 	EventPresence = "teamup:presence"
 	EventTyping   = "teamup:typing"
 	EventStatus   = "teamup:status"
+	EventSummary  = "teamup:summary"
 )
 
 // API is the slice of auth.Client the sync loop uses.

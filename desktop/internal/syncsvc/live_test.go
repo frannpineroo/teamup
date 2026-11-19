@@ -2,6 +2,7 @@ package syncsvc_test
 
 import (
 	"net/http"
+	"reflect"
 	"testing"
 	"time"
 
@@ -213,5 +214,17 @@ func TestWelcomeFeaturesAreKept(t *testing.T) {
 	rec.waitStatus(t, "live")
 	if f := w.Features(); !f.Summaries || !f.SummarySendCode {
 		t.Fatalf("features after welcome = %+v", f)
+	}
+}
+
+func TestSummaryFrameEmitsEvent(t *testing.T) {
+	srv, w, rec, _ := setup(t)
+	must(t, w.Resume(ctx, 0))
+	rec.waitStatus(t, "live")
+	srv.SendFrame(map[string]any{"type": "summary", "scope": "branch", "subjectId": "feat/x", "status": "ready", "generatedAt": "2026-11-19T10:00:00Z"})
+	got := rec.waitEvent(t, syncsvc.EventSummary)
+	want := map[string]any{"workspaceId": "ws", "scope": "branch", "subjectId": "feat/x", "status": "ready", "generatedAt": "2026-11-19T10:00:00Z"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("summary event = %#v, want %#v", got, want)
 	}
 }
