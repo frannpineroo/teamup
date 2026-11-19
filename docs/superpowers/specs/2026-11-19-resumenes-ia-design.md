@@ -285,6 +285,8 @@ superposición escriben en la misma tabla con su propio `kind`. **[decisión mí
 
 `Summary` = `{scope, subjectId, headline, bullets, status, generatedAt, model}`. Lo puede leer
 cualquier miembro del workspace.
+El `Summary` de un agente trae además `agentStatus` y `taskId`, leídos del `AgentRun` (ver
+`shared/api.md`).
 
 Frame WS servidor → cliente: `{"type": "summary", "scope", "subjectId", "status", "generatedAt"}`.
 Se envía cuando un resumen se guarda con otro contenido o cambia de estado. El cliente vuelve a

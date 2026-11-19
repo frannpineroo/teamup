@@ -46,9 +46,9 @@ func UseRuns(b *Bridge, c RunsConfig) {
 	b.wireRuns()
 }
 
-func RunState(b *Bridge, termID, state string)   { b.runs.state(termID, state) }
-func RunRefresh(b *Bridge, termID string)        { b.runs.refresh(termID) }
-func RunFlush(b *Bridge, termID string)          { b.runs.flush(termID) }
+func RunState(b *Bridge, termID, state string) { b.runs.state(termID, state) }
+func RunRefresh(b *Bridge, termID string)      { b.runs.refresh(termID) }
+func RunFlush(b *Bridge, termID string)        { b.runs.flush(termID) }
 
 // SetLocalData stores a snapshot body and the ops after it, as sync would have.
 func SetLocalData(b *Bridge, workspaceID, snapshot string, ops ...string) error {

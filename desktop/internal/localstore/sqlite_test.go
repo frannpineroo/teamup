@@ -137,6 +137,7 @@ func TestClaimOwnerWipesAnotherUsersData(t *testing.T) {
 	must(t, s.ReplaceSnapshot(ctx, "ws", localstore.Snapshot{Seq: 1, Body: raw(`{"seq":1}`)}))
 	must(t, s.AppendOps(ctx, "ws", []localstore.Op{{Seq: 2, Body: raw(`{"seq":2}`)}}))
 	must(t, s.Enqueue(ctx, "ws", []localstore.OutboxOp{{ID: "op-a", Body: raw(`{"id":"op-a"}`)}}))
+	must(t, s.SaveSummaries(ctx, "ws", raw(`{"enabled":true}`)))
 
 	if reset, err := s.ClaimOwner(ctx, "a"); reset || err != nil {
 		t.Fatalf("same user claim = %v, %v", reset, err)
@@ -156,6 +157,9 @@ func TestClaimOwnerWipesAnotherUsersData(t *testing.T) {
 	}
 	if pending, _ := s.Outbox(ctx, "ws", 0); len(pending) != 0 {
 		t.Fatalf("outbox survived an owner change: %s", ids(pending))
+	}
+	if _, ok, _ := s.Summaries(ctx, "ws"); ok {
+		t.Fatal("summaries cache survived an owner change")
 	}
 }
 

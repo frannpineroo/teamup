@@ -274,6 +274,19 @@ read, and a worktree with no row shows up as loose, named after its folder.
 Primary key `(workspace_id, path)`. Lives in the **local SQLite only**. The clone itself has no
 row. Signing in with another account deletes the rows.
 
+### `summaries_cache`
+
+The last successful `GET /summaries` response of each workspace, returned instead when the
+request fails with a network or server error.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `workspace_id` | text primary key | |
+| `body` | text not null | the response JSON as received |
+| `fetched_at` | text not null | RFC 3339 |
+
+Lives in the **local SQLite only**. Signing in with another account deletes the rows.
+
 ### `integrations`
 
 | Column | Type | Notes |

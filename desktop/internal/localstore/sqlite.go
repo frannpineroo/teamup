@@ -423,7 +423,7 @@ func (s *SQLite) ClaimOwner(ctx context.Context, userID string) (bool, error) {
 	}
 	reset := err == nil && current != userID
 	if reset {
-		for _, table := range []string{"snapshots", "ops", "outbox", "assignment_cursor", "unseen_assignments", "device_worktrees"} {
+		for _, table := range []string{"snapshots", "ops", "outbox", "assignment_cursor", "unseen_assignments", "device_worktrees", "summaries_cache"} {
 			if _, err := tx.ExecContext(ctx, `delete from `+table); err != nil {
 				return false, err
 			}
