@@ -176,7 +176,8 @@ Nunca el historial completo. Al guardar, `source_seq` pasa a ser el `seq` más a
 
 `input_hash` = SHA-256 del JSON canónico (claves ordenadas, sin horas de generación) de los
 hechos actuales más el `seq` de la última op relevante. Antes de llamar al modelo, si el hash es
-igual al guardado, el resumen vuelve a `fresh` sin llamar al modelo y sin avisar a la UI. Para el
+igual al guardado, el resumen vuelve a `fresh` sin llamar al modelo. El contenido no cambia;
+la UI recibe solo el cambio de estado (frame `summary`), para dejar de mostrar "updating…". Para el
 equipo, el hash es el de los resúmenes hijos vigentes y las señales.
 
 ## Qué se envía al modelo
