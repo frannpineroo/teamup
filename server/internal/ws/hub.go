@@ -22,6 +22,8 @@ type Hub struct {
 	rooms     map[string]*room
 	Now       func() time.Time
 	OldestSeq func(ctx context.Context, workspaceID string) (int64, error)
+	// OnApplied receives every committed batch Broadcast sees; it must not block.
+	OnApplied func(workspaceID string, applied []domain.Op)
 }
 
 type room struct {
@@ -62,6 +64,9 @@ func (h *Hub) oldestSeq(ctx context.Context, workspaceID string) (int64, error) 
 }
 
 func (h *Hub) Broadcast(workspaceID string, batch []domain.Op) {
+	if h.OnApplied != nil && len(batch) > 0 {
+		h.OnApplied(workspaceID, batch)
+	}
 	for _, conn := range h.conns(workspaceID) {
 		vis, err := ops.VisibleOps(context.Background(), h.store, workspaceID, conn.userID, batch)
 		if err != nil || len(vis) == 0 {
@@ -69,6 +74,13 @@ func (h *Hub) Broadcast(workspaceID string, batch []domain.Op) {
 		}
 		seq := vis[len(vis)-1].Seq
 		_ = conn.send(context.Background(), map[string]any{"type": "ops", "ops": vis, "seq": seq})
+	}
+}
+
+// BroadcastFrame sends frame to every connection of the workspace that finished hello.
+func (h *Hub) BroadcastFrame(workspaceID string, frame map[string]any) {
+	for _, conn := range h.conns(workspaceID) {
+		_ = conn.send(context.Background(), frame)
 	}
 }
 

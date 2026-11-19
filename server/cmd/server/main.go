@@ -22,10 +22,12 @@ import (
 	"github.com/frannpineroo/teamup/server/internal/auth"
 	"github.com/frannpineroo/teamup/server/internal/config"
 	"github.com/frannpineroo/teamup/server/internal/crypto"
+	"github.com/frannpineroo/teamup/server/internal/domain"
 	"github.com/frannpineroo/teamup/server/internal/mail"
 	"github.com/frannpineroo/teamup/server/internal/store"
 	"github.com/frannpineroo/teamup/server/internal/store/memstore"
 	"github.com/frannpineroo/teamup/server/internal/store/pgstore"
+	"github.com/frannpineroo/teamup/server/internal/summaries"
 	"github.com/frannpineroo/teamup/server/migrations"
 )
 
@@ -65,6 +67,7 @@ func run(log *slog.Logger) error {
 		Providers: api.ProvidersFromConfig(cfg),
 		Logger:    log,
 		Mailer:    mail.New(cfg.SMTP, log),
+		OnApplied: startSummaries(ctx, cfg, st, log),
 	})
 	if err != nil {
 		return err
@@ -95,6 +98,31 @@ func run(log *slog.Logger) error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return httpServer.Shutdown(shutdownCtx)
+}
+
+// summaryMaxWait bounds how long a busy summary waits for its debounce.
+const summaryMaxWait = 2 * time.Minute
+
+// startSummaries runs the summary scheduler when TEAMUP_LLM_PROVIDER names a known
+// provider and returns its Notify; otherwise summaries stay disabled and it returns nil.
+func startSummaries(ctx context.Context, cfg *config.Config, st store.Store, log *slog.Logger) func(string, []domain.Op) {
+	var provider summaries.Summarizer
+	switch cfg.LLM.Provider {
+	case "":
+		return nil
+	case "fake":
+		provider = summaries.NewFake()
+	case "anthropic":
+		provider = summaries.NewAnthropic(cfg.LLM.APIKey, cfg.LLM.Model)
+	default:
+		log.Warn("summaries disabled: unknown TEAMUP_LLM_PROVIDER", "provider", cfg.LLM.Provider)
+		return nil
+	}
+	svc := summaries.NewService(summaries.Deps{Store: st, Provider: provider, SendCode: cfg.LLM.SendCode, Log: log})
+	sched := summaries.NewScheduler(svc, st, summaries.SystemClock, cfg.SummaryDebounce, summaryMaxWait)
+	go func() { _ = sched.Run(ctx) }()
+	log.Info("summaries enabled", "provider", cfg.LLM.Provider)
+	return sched.Notify
 }
 
 func openStore(ctx context.Context, cfg *config.Config, log *slog.Logger) (store.Store, func(), error) {

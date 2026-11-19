@@ -2,8 +2,10 @@ package api_test
 
 import (
 	"strconv"
+	"sync"
 	"testing"
 
+	"github.com/frannpineroo/teamup/server/internal/domain"
 	"github.com/frannpineroo/teamup/server/internal/testfixture"
 )
 
@@ -121,5 +123,31 @@ func TestRateLimitMutationsHTTP(t *testing.T) {
 	}}), 429)
 	if errorCode(res) != "rate_limited" {
 		t.Fatalf("body = %v", res.body)
+	}
+}
+
+func TestMutationsCallOnApplied(t *testing.T) {
+	h := newHarness(t, false)
+	var mu sync.Mutex
+	var got []domain.Op
+	h.hub.OnApplied = func(workspaceID string, applied []domain.Op) {
+		mu.Lock()
+		defer mu.Unlock()
+		if workspaceID == testfixture.WorkspaceID {
+			got = append(got, applied...)
+		}
+	}
+	tok := h.tokenFor(testfixture.DefaultUserID)
+	h.expect(h.do("POST", "/v1/workspaces/"+testfixture.WorkspaceID+"/mutations", tok, map[string]any{
+		"clientId": "web",
+		"ops": []any{map[string]any{
+			"id": "op-applied", "op": "task.create", "entityId": "task-applied",
+			"payload": map[string]any{"title": "Applied"},
+		}},
+	}), 200)
+	mu.Lock()
+	defer mu.Unlock()
+	if len(got) != 1 || got[0].ID != "op-applied" || got[0].Seq == 0 {
+		t.Fatalf("OnApplied ops = %+v", got)
 	}
 }

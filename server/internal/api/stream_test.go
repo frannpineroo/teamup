@@ -368,3 +368,17 @@ func TestPresenceCapsWorktrees(t *testing.T) {
 		t.Fatalf("name %d, branch %d", len(first["name"].(string)), len(first["branch"].(string)))
 	}
 }
+
+func TestStreamBroadcastFrame(t *testing.T) {
+	h := newHarness(t, false)
+	c := dialStream(t, h, h.tokenFor(testfixture.DefaultUserID))
+	hello(t, c, 0)
+	h.hub.BroadcastFrame(testfixture.WorkspaceID, map[string]any{"type": "test.frame", "n": 1})
+	got := readJSON(t, c)
+	for got["type"] == "presence" {
+		got = readJSON(t, c)
+	}
+	if got["type"] != "test.frame" || got["n"] != float64(1) {
+		t.Fatalf("frame = %v", got)
+	}
+}

@@ -31,6 +31,8 @@ type Deps struct {
 	Providers map[domain.Provider]auth.Provider
 	Logger    *slog.Logger
 	Hub       *ws.Hub
+	// OnApplied, when set, becomes the hub's OnApplied: it sees every committed batch.
+	OnApplied func(workspaceID string, applied []domain.Op)
 	// Mailer sends sign-in codes and invitations; nil logs them.
 	Mailer mail.Mailer
 	// Now is the clock; tests replace it to move past TTLs.
@@ -83,6 +85,9 @@ func New(d Deps) (*Server, error) {
 	}
 	if s.hub == nil {
 		s.hub = ws.New(d.Store)
+	}
+	if d.OnApplied != nil {
+		s.hub.OnApplied = d.OnApplied
 	}
 	return s, nil
 }
