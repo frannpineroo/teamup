@@ -100,14 +100,14 @@ func assertCode(t *testing.T, err error, code string) {
 }
 
 func TestMethodSetMatchesBridgeApi(t *testing.T) {
-	want := []string{"AcceptInvitation", "AcceptInvitationByID", "AgentCLIs", "AgentSessionModified", "AgentSessions", "AuthMethods", "CancelSignIn", "CheckAssignments",
+	want := []string{"AcceptInvitation", "AcceptInvitationByID", "AgentCLIs", "AgentRunTarget", "AgentSessionModified", "AgentSessions", "AuthMethods", "CancelSignIn", "CheckAssignments",
 		"CloneTo", "CloneWorkspace", "CloseWorkspace", "CreateAgent",
 		"CreateInvitation", "CreateWorkspace", "DeclineInvitation", "DeleteWorkspace", "EditorList", "EditorOpen", "EmailSend", "EmailVerify",
 		"GitAllBranches", "GitBranches", "GitCheckout", "GitCommit", "GitCompare", "GitCreateBranch", "GitDefaultBase", "GitDiff", "GitFetch",
 		"GitFile", "GitHead", "GitIsMerged", "GitListFiles", "GitPull", "GitPush", "GitRecentBranches", "GitSchema", "GitStatus", "GitSync", "GitTree",
 		"InspectFolder", "LinkWorkspace", "ListAgents", "ListInvitations", "ListMembers", "ListMyInvitations", "ListWorkspaceMembers",
 		"Mutate", "Notify", "OpenWorkspace", "PickWorkspaceFolder", "PublishPresence", "RecentWorkspaces", "RemoveMember", "Resume", "RevokeInvitation",
-		"SeeAssignment", "Session", "SignIn", "SignOut", "SignedOutReason", "Snapshot",
+		"SeeAssignment", "Session", "SignIn", "SignOut", "SignedOutReason", "Snapshot", "Summaries",
 		"TerminalClose", "TerminalList", "TerminalOpen", "TerminalResize", "TerminalResume", "TerminalSupported", "TerminalWrite",
 		"Typing", "UnseenAssignments", "UpdateMember", "UpdateWorkspace", "WorkspaceFolder", "WorkspaceForDir",
 		"WorktreeChanges", "WorktreeCreate", "WorktreeLink", "WorktreeList", "WorktreeRemove", "WorktreeRename", "WorktreeSelect"}

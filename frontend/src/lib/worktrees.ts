@@ -8,16 +8,19 @@ export function isAgentTab(tab: TerminalTab): boolean {
   return Boolean(tab.cli || tab.taskId)
 }
 
-/** What this device tells the team: each worktree, working when one of its tabs is an agent's.
+/** What this device tells the team: each worktree, working when one of its tabs is an agent's,
+ * and waiting when its agents wait for input and none is working.
  * The primary is always there, so it only counts while it has tabs; it has no task of its own
  * and takes it from them. */
-export function presenceWorktrees(list: Worktree[], tabs: TerminalTab[]): PresenceWorktree[] {
+export function presenceWorktrees(list: Worktree[], tabs: TerminalTab[], agentStates: Record<string, 'working' | 'waiting'> = {}): PresenceWorktree[] {
   const out: PresenceWorktree[] = []
   for (const w of list) {
     const own = tabs.filter((t) => t.worktree === w.path)
     if (w.main && own.length === 0) continue
     const taskId = w.taskId ?? own.find((t) => t.taskId)?.taskId
-    out.push({ name: w.name, branch: w.branch, ...(taskId ? { taskId } : {}), working: own.some(isAgentTab) })
+    const agents = own.filter(isAgentTab)
+    const waiting = agents.length > 0 && !agents.some((t) => agentStates[t.id] === 'working') && agents.some((t) => agentStates[t.id] === 'waiting')
+    out.push({ name: w.name, branch: w.branch, ...(taskId ? { taskId } : {}), working: agents.length > 0, waiting })
   }
   return out
 }
@@ -82,13 +85,14 @@ export type TeamWorktree = {
   name: string
   branch: string
   taskId?: string
-  status: 'working' | 'idle' | 'loose'
+  status: 'working' | 'waiting' | 'idle' | 'loose'
   /** Someone else also has a worktree for this task. */
   sameTask: boolean
 }
 
 export const WORKTREE_STATUS: Record<TeamWorktree['status'], string> = {
   working: 'Agent working',
+  waiting: 'Agent waiting',
   idle: 'Idle',
   loose: 'Loose',
 }
@@ -106,7 +110,7 @@ export function teamWorktrees(members: Member[]): TeamWorktree[] {
       name: w.name,
       branch: w.branch,
       ...(w.taskId ? { taskId: w.taskId } : {}),
-      status: w.working ? ('working' as const) : w.taskId ? ('idle' as const) : ('loose' as const),
+      status: w.working ? (w.waiting ? ('waiting' as const) : ('working' as const)) : w.taskId ? ('idle' as const) : ('loose' as const),
       sameTask: w.taskId ? (people.get(w.taskId)?.size ?? 0) > 1 : false,
     })),
   )

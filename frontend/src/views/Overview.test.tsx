@@ -69,6 +69,12 @@ describe('Team worktrees', () => {
     expect(rows[2]).toContain('Same task')
   })
 
+  it('says Agent waiting when the agent waits for input', async () => {
+    const { client } = await boot()
+    act(() => client.handlers?.onPresence([presence('user-2', [{ name: 'hers', branch: 'b', taskId: 'task-42', working: true, waiting: true }])]))
+    expect(section().getByRole('listitem').textContent).toContain('Agent waiting')
+  })
+
   it("a teammate's row is read-only", async () => {
     const { client } = await boot()
     act(() => client.handlers?.onPresence([presence('user-2', [{ name: 'hers', branch: 'b', taskId: 'task-42', working: false }])]))
@@ -94,5 +100,20 @@ describe('Team worktrees', () => {
     await boot()
     fireEvent.click(section().getByRole('button', { name: 'New worktree' }))
     expect(await screen.findByRole('dialog', { name: 'New worktree' })).toBeTruthy()
+  })
+})
+
+describe('Overview team summary', () => {
+  it('places Team summary before Team worktrees and leaves existing sections in order', async () => {
+    await boot((client) => {
+      client.summariesResponse = {
+        enabled: true,
+        team: { scope: 'team', subjectId: 'ws-1', headline: 'Team activity', bullets: [], status: 'fresh', generatedAt: '2026-11-19T10:00:00Z', model: null },
+        attention: [], branches: [], agents: [],
+      }
+    })
+    await vi.waitFor(() => expect(screen.getByRole('region', { name: 'Team summary' })).toBeTruthy())
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
+    expect(headings).toEqual(['Team summary', 'Team worktrees', 'My tasks', 'Due soon', 'In motion'])
   })
 })

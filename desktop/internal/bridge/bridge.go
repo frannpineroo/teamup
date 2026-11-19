@@ -69,6 +69,8 @@ type Bridge struct {
 
 	scanMu sync.Mutex // one push scan at a time; see scanPushes
 
+	runs *agentRuns // reports agent terminals as agent runs
+
 	gitMu  sync.Mutex
 	active string // workspace the frontend last loaded a snapshot for
 	git    *gitsvc.Service
@@ -78,9 +80,12 @@ type Bridge struct {
 }
 
 func New(a *auth.Client, st localstore.Store, serverURL string, emit syncsvc.Emitter) *Bridge {
-	return &Bridge{auth: a, store: st, serverURL: serverURL, emit: emit, workspaces: map[string]*syncsvc.Workspace{}, selected: map[string]string{},
+	b := &Bridge{auth: a, store: st, serverURL: serverURL, emit: emit, workspaces: map[string]*syncsvc.Workspace{}, selected: map[string]string{},
 		Terminals: termsvc.New(emit, termsvc.Options{Agents: AgentNames()}), CLIs: &agentcli.Detector{},
 		Sessions: agentsessions.NewIndex(""), AppInstalled: appInstalled, OpenWith: openWith}
+	b.runs = newAgentRuns(b)
+	b.wireRuns()
+	return b
 }
 
 // AgentNames maps each agent CLI's binary to its display name. A function, not a method, so

@@ -42,3 +42,10 @@ it('keeps colors in the two theme blocks and removes legacy tokens', () => {
   }
   expect(css).not.toMatch(/var\(--(?:bg-[123]|accent(?:-2)?|live|rail|sidebar|context)\)/)
 })
+
+it('styles the team summary card', () => {
+  const selectors = blocks(css).map(({ selector }) => selector)
+  for (const name of ['.team-summary', '.team-summary-head']) {
+    expect(selectors.some((selector) => selector.split(',').some((item) => item.trim().split(/[\s>:]/)[0] === name)), name).toBe(true)
+  }
+})

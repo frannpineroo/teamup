@@ -22,6 +22,20 @@ type Hub struct {
 	rooms     map[string]*room
 	Now       func() time.Time
 	OldestSeq func(ctx context.Context, workspaceID string) (int64, error)
+	// OnApplied receives every committed batch Broadcast sees; it must not block.
+	OnApplied func(workspaceID string, applied []domain.Op)
+	// Features is advertised in every welcome frame.
+	Features Features
+}
+
+// Features tells a client which optional server features are on.
+type Features struct {
+	Summaries       bool `json:"summaries"`
+	SummarySendCode bool `json:"summarySendCode"`
+}
+
+func (h *Hub) featuresFrame() map[string]any {
+	return map[string]any{"summaries": h.Features.Summaries, "summarySendCode": h.Features.SummarySendCode}
 }
 
 type room struct {
@@ -62,6 +76,9 @@ func (h *Hub) oldestSeq(ctx context.Context, workspaceID string) (int64, error) 
 }
 
 func (h *Hub) Broadcast(workspaceID string, batch []domain.Op) {
+	if h.OnApplied != nil && len(batch) > 0 {
+		h.OnApplied(workspaceID, batch)
+	}
 	for _, conn := range h.conns(workspaceID) {
 		vis, err := ops.VisibleOps(context.Background(), h.store, workspaceID, conn.userID, batch)
 		if err != nil || len(vis) == 0 {
@@ -69,6 +86,13 @@ func (h *Hub) Broadcast(workspaceID string, batch []domain.Op) {
 		}
 		seq := vis[len(vis)-1].Seq
 		_ = conn.send(context.Background(), map[string]any{"type": "ops", "ops": vis, "seq": seq})
+	}
+}
+
+// BroadcastFrame sends frame to every connection of the workspace that finished hello.
+func (h *Hub) BroadcastFrame(workspaceID string, frame map[string]any) {
+	for _, conn := range h.conns(workspaceID) {
+		_ = conn.send(context.Background(), frame)
 	}
 }
 
@@ -191,13 +215,13 @@ func (h *Hub) welcome(ctx context.Context, conn *Conn, lastSeq int64) error {
 	if lastSeq < oldest {
 		return conn.send(ctx, map[string]any{
 			"type": "welcome", "seq": head, "presence": h.presenceList(conn.workspaceID),
-			"missed": false, "resync": true,
+			"missed": false, "resync": true, "features": h.featuresFrame(),
 		})
 	}
 	missed := lastSeq < head
 	if err := conn.send(ctx, map[string]any{
 		"type": "welcome", "seq": head, "presence": h.presenceList(conn.workspaceID),
-		"missed": missed,
+		"missed": missed, "features": h.featuresFrame(),
 	}); err != nil {
 		return err
 	}
@@ -312,7 +336,8 @@ func parseWorktrees(raw any) []domain.PresenceWorktree {
 		}
 		branch, _ := entry["branch"].(string)
 		working, _ := entry["working"].(bool)
-		w := domain.PresenceWorktree{Name: truncate(name), Branch: truncate(branch), Working: working}
+		waiting, _ := entry["waiting"].(bool)
+		w := domain.PresenceWorktree{Name: truncate(name), Branch: truncate(branch), Working: working, Waiting: waiting}
 		if taskID, _ := entry["taskId"].(string); taskID != "" {
 			w.TaskID = domain.Ptr(truncate(taskID))
 		}

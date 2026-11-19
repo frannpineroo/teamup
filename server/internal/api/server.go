@@ -31,6 +31,13 @@ type Deps struct {
 	Providers map[domain.Provider]auth.Provider
 	Logger    *slog.Logger
 	Hub       *ws.Hub
+	// OnApplied, when set, becomes the hub's OnApplied: it sees every committed batch.
+	OnApplied func(workspaceID string, applied []domain.Op)
+	// SummariesEnabled is true when the AI summaries feature runs on this server.
+	SummariesEnabled bool
+	// OnSummariesRead, when set, is called when a project's summaries are read and it has
+	// no team summary yet. Nil is fine.
+	OnSummariesRead func(workspaceID string)
 	// Mailer sends sign-in codes and invitations; nil logs them.
 	Mailer mail.Mailer
 	// Now is the clock; tests replace it to move past TTLs.
@@ -38,15 +45,17 @@ type Deps struct {
 }
 
 type Server struct {
-	cfg       *config.Config
-	store     store.Store
-	tokens    *auth.TokenIssuer
-	cipher    *crypto.Cipher
-	providers map[domain.Provider]auth.Provider
-	log       *slog.Logger
-	now       func() time.Time
-	hub       *ws.Hub
-	mailer    mail.Mailer
+	cfg             *config.Config
+	store           store.Store
+	tokens          *auth.TokenIssuer
+	cipher          *crypto.Cipher
+	providers       map[domain.Provider]auth.Provider
+	log             *slog.Logger
+	now             func() time.Time
+	hub             *ws.Hub
+	mailer          mail.Mailer
+	summaries       bool
+	onSummariesRead func(workspaceID string)
 	// mutationLimit applies the per-connection ops limit to POST /mutations, keyed by
 	// user and workspace.
 	mutationLimit *ws.Limiter
@@ -57,15 +66,17 @@ func New(d Deps) (*Server, error) {
 		return nil, errors.New("api: Config, Store, Tokens and Cipher are required")
 	}
 	s := &Server{
-		cfg:       d.Config,
-		store:     d.Store,
-		tokens:    d.Tokens,
-		cipher:    d.Cipher,
-		providers: d.Providers,
-		log:       d.Logger,
-		now:       d.Now,
-		hub:       d.Hub,
-		mailer:    d.Mailer,
+		cfg:             d.Config,
+		store:           d.Store,
+		tokens:          d.Tokens,
+		cipher:          d.Cipher,
+		providers:       d.Providers,
+		log:             d.Logger,
+		now:             d.Now,
+		hub:             d.Hub,
+		mailer:          d.Mailer,
+		summaries:       d.SummariesEnabled,
+		onSummariesRead: d.OnSummariesRead,
 
 		mutationLimit: ws.NewLimiter(ws.OpsPerSecond),
 	}
@@ -83,6 +94,9 @@ func New(d Deps) (*Server, error) {
 	}
 	if s.hub == nil {
 		s.hub = ws.New(d.Store)
+	}
+	if d.OnApplied != nil {
+		s.hub.OnApplied = d.OnApplied
 	}
 	return s, nil
 }
@@ -151,6 +165,10 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/workspaces/{id}/snapshot", s.handleSnapshot)
 			r.Get("/workspaces/{id}/ops", s.handleListOps)
 			r.Post("/workspaces/{id}/mutations", s.handleMutations)
+			r.Get("/workspaces/{id}/summaries", s.handleSummaries)
+			r.Get("/workspaces/{id}/summaries/team", s.handleTeamSummary)
+			r.Get("/workspaces/{id}/summaries/branches/*", s.handleBranchSummary)
+			r.Get("/workspaces/{id}/summaries/agents/{runId}", s.handleAgentSummary)
 		})
 	})
 

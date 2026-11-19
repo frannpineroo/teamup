@@ -323,3 +323,37 @@ describe('BridgeClient files and editors', () => {
     await expect(client.editors.open('cursor', 'file.txt')).rejects.toMatchObject({ code: 'editor_missing' })
   })
 })
+
+describe('BridgeClient summaries', () => {
+  it('reads the summaries through Summaries', async () => {
+    const body = { enabled: true, team: null, attention: [], branches: [], agents: [] }
+    const api = { Summaries: vi.fn(async () => body) }
+    Object.assign(window, { teamup: api, wails: { Events: { On: () => () => {} } } })
+    expect(await new BridgeClient().summaries('ws-1')).toEqual(body)
+    expect(api.Summaries).toHaveBeenCalledWith('ws-1')
+  })
+
+  it('onSummary listens to teamup:summary and unsubscribes', () => {
+    const listeners: Record<string, (e: { data: unknown }) => void> = {}
+    const off = vi.fn()
+    installBridge({})
+    Object.assign(window, {
+      wails: { Events: { On: (name: string, cb: (e: { data: unknown }) => void) => ((listeners[name] = cb), off) } },
+    })
+    const cb = vi.fn()
+    const unsubscribe = new BridgeClient().onSummary(cb)
+    const payload = { workspaceId: 'ws-1', scope: 'branch', subjectId: 'feat/x', status: 'ready', generatedAt: null }
+    listeners['teamup:summary']({ data: payload })
+    expect(cb).toHaveBeenCalledWith(payload)
+    expect(unsubscribe).toBe(off)
+    delete (window as { wails?: unknown }).wails
+  })
+
+  it('looks up the local terminal, task and current run status by agent-run ID', async () => {
+    const target = { terminalId: 'terminal-1', taskId: 'task-42', status: 'paused' }
+    const api = { AgentRunTarget: vi.fn(async (_runId: string) => target) }
+    Object.assign(window, { teamup: api, wails: { Events: { On: () => () => {} } } })
+    expect(await new BridgeClient().agentRunTarget('run-1')).toEqual(target)
+    expect(api.AgentRunTarget).toHaveBeenCalledWith('run-1')
+  })
+})

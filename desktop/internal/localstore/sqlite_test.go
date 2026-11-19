@@ -137,6 +137,7 @@ func TestClaimOwnerWipesAnotherUsersData(t *testing.T) {
 	must(t, s.ReplaceSnapshot(ctx, "ws", localstore.Snapshot{Seq: 1, Body: raw(`{"seq":1}`)}))
 	must(t, s.AppendOps(ctx, "ws", []localstore.Op{{Seq: 2, Body: raw(`{"seq":2}`)}}))
 	must(t, s.Enqueue(ctx, "ws", []localstore.OutboxOp{{ID: "op-a", Body: raw(`{"id":"op-a"}`)}}))
+	must(t, s.SaveSummaries(ctx, "ws", raw(`{"enabled":true}`)))
 
 	if reset, err := s.ClaimOwner(ctx, "a"); reset || err != nil {
 		t.Fatalf("same user claim = %v, %v", reset, err)
@@ -156,6 +157,9 @@ func TestClaimOwnerWipesAnotherUsersData(t *testing.T) {
 	}
 	if pending, _ := s.Outbox(ctx, "ws", 0); len(pending) != 0 {
 		t.Fatalf("outbox survived an owner change: %s", ids(pending))
+	}
+	if _, ok, _ := s.Summaries(ctx, "ws"); ok {
+		t.Fatal("summaries cache survived an owner change")
 	}
 }
 
@@ -431,5 +435,23 @@ func TestAnotherAccountStartsWithNoWorktrees(t *testing.T) {
 	}
 	if got, _ := st.LocalWorktrees(ctx, "ws"); len(got) != 0 {
 		t.Fatalf("the other account's rows survived: %+v", got)
+	}
+}
+
+func TestSummariesCacheRoundTrip(t *testing.T) {
+	path := tempDB(t)
+	s := open(t, path)
+	if _, ok, err := s.Summaries(ctx, "ws"); ok || err != nil {
+		t.Fatalf("empty summaries = %v, %v", ok, err)
+	}
+	must(t, s.SaveSummaries(ctx, "ws", raw(`{"enabled":true}`)))
+	must(t, s.SaveSummaries(ctx, "ws", raw(`{"enabled":false}`)))
+	must(t, s.SaveSummaries(ctx, "other", raw(`{"enabled":true}`)))
+	must(t, s.Close())
+
+	s = open(t, path)
+	got, ok, err := s.Summaries(ctx, "ws")
+	if err != nil || !ok || string(got) != `{"enabled":false}` {
+		t.Fatalf("summaries after reopen = %s, %v, %v", got, ok, err)
 	}
 }

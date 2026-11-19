@@ -73,6 +73,7 @@ type Server struct {
 	reject        map[string]int
 	failNext      []int
 	resync        bool
+	features      map[string]bool
 	snapshotCalls int
 	snapshot      func(seq int64) json.RawMessage
 	streams       map[*stream]struct{}
@@ -125,6 +126,7 @@ func New(t *testing.T) *Server {
 	mux.HandleFunc("POST /v1/workspaces", s.authorized(s.handleOrg))
 	mux.HandleFunc("PATCH /v1/workspaces/{id}", s.authorized(s.handleOrg))
 	mux.HandleFunc("GET /v1/workspaces/{id}/members", s.authorized(s.handleOrg))
+	mux.HandleFunc("GET /v1/workspaces/{id}/summaries", s.authorized(s.handleOrg))
 	mux.HandleFunc("POST /v1/workspaces/{id}/invitations", s.authorized(s.handleOrg))
 	mux.HandleFunc("GET /v1/workspaces/{id}/invitations", s.authorized(s.handleOrg))
 	mux.HandleFunc("DELETE /v1/workspaces/{id}/invitations/{invitationId}", s.authorized(s.handleOrg))
@@ -169,6 +171,9 @@ func (s *Server) SetFailNext(statuses ...int) {
 func (s *Server) SetUserID(id string) { s.mu.Lock(); s.userID = id; s.mu.Unlock() }
 
 func (s *Server) SetResync(v bool) { s.mu.Lock(); s.resync = v; s.mu.Unlock() }
+
+// SetFeatures makes every welcome carry these features (shared/api.md welcome.features).
+func (s *Server) SetFeatures(f map[string]bool) { s.mu.Lock(); s.features = f; s.mu.Unlock() }
 
 // SetNameRequired makes the email_code grant answer name_required when name is empty, as
 // the server does for an email that has no user yet.
@@ -588,12 +593,12 @@ func (s *Server) welcome(st *stream, lastSeq int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.resync {
-		st.send(map[string]any{"type": "welcome", "seq": s.seq, "presence": []any{}, "missed": false, "resync": true})
+		st.send(map[string]any{"type": "welcome", "seq": s.seq, "presence": []any{}, "missed": false, "resync": true, "features": s.features})
 		s.streams[st] = struct{}{}
 		return
 	}
 	missed := lastSeq < s.seq
-	st.send(map[string]any{"type": "welcome", "seq": s.seq, "presence": []any{}, "missed": missed})
+	st.send(map[string]any{"type": "welcome", "seq": s.seq, "presence": []any{}, "missed": missed, "features": s.features})
 	if missed {
 		var gap []json.RawMessage
 		for _, op := range s.ops {

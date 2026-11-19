@@ -39,6 +39,11 @@ JSON field names are `camelCase` on the wire and `snake_case` in SQL.
 | `ReviewDecisionKind` | `accepted`, `rejected` |
 | `PrState` | `open`, `draft`, `merged`, `closed` |
 | `AgentRunStatus` | `queued`, `running`, `paused`, `succeeded`, `failed`, `cancelled` |
+| `SummaryScope` | `agent`, `branch`, `team` |
+| `SummaryStatus` | `fresh`, `stale`, `failed` |
+| `AttentionKind` | `agent_waiting`, `agent_blocked`, `pr_unreviewed`, `task_stalled` |
+| `Severity` | `low`, `medium`, `high` |
+| `SourceType` | `agent_run`, `branch`, `pr`, `message`, `task` |
 
 ## Identity and tenancy
 
@@ -269,6 +274,19 @@ read, and a worktree with no row shows up as loose, named after its folder.
 Primary key `(workspace_id, path)`. Lives in the **local SQLite only**. The clone itself has no
 row. Signing in with another account deletes the rows.
 
+### `summaries_cache`
+
+The last successful `GET /summaries` response of each workspace, returned instead when the
+request fails with a network or server error.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `workspace_id` | text primary key | |
+| `body` | text not null | the response JSON as received |
+| `fetched_at` | text not null | RFC 3339 |
+
+Lives in the **local SQLite only**. Signing in with another account deletes the rows.
+
 ### `integrations`
 
 | Column | Type | Notes |
@@ -327,6 +345,7 @@ PresenceWorktree {
   branch   string          // empty on a detached HEAD
   taskId   string?         // absent on a loose worktree
   working  bool            // an agent runs in it
+  waiting  bool            // its agents wait for input, none is working
 }
 ```
 
@@ -572,23 +591,74 @@ Constraints: `unique (workspace_id, idempotency_key)`, `index (workspace_id, seq
 
 Clients persist `last_seq` per workspace and catch up with `?since=`.
 
-## Agent runs (phase 6 scaffolding)
+## Agent runs
 
-Defined now so the schema does not need reshaping later; unused while agents are mocked.
+One row per agent working in a worktree. It is either an agent from the `agents` table or a CLI
+(Claude Code, Codex, ...) running in a terminal, which has no `agents` row; at least one of
+`agent_id` and `cli` is set.
 
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | text pk | |
 | `workspace_id` | text fk | cascade |
-| `agent_id` | text fk -> agents.id | |
+| `agent_id` | text fk -> agents.id null | null for a CLI run |
+| `cli` | text null | `agentcli` id (`claude`, `codex`, ...) |
+| `branch` | text null | |
+| `started_by` | text fk -> users.id null | set null on delete |
 | `thread_id` | text fk -> threads.id null | |
 | `task_id` | text fk -> tasks.id null | |
 | `status` | text not null | `AgentRunStatus` |
 | `worktree_path` | text null | one git worktree per run |
 | `error` | text null | |
+| `diffstat` | jsonb null | `[{path, additions, deletions}]`, at most 200 files |
+| `last_activity_at` | timestamptz null | |
 | `started_at` / `finished_at` | timestamptz null | |
 
 `index (workspace_id, status)`, `index (agent_id)`.
+
+## Summaries
+
+AI status summaries of an agent run, a branch or the whole team.
+
+### `summaries`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | text pk | |
+| `workspace_id` | text fk | cascade |
+| `scope` | text not null | `SummaryScope` |
+| `subject_id` | text not null | run id, branch name or workspace id |
+| `headline` | text not null | empty while the row is only marked stale |
+| `content` | jsonb not null | `{bullets: [{text, source: {type, id}}]}`, `type` is a `SourceType` |
+| `status` | text not null | `SummaryStatus` |
+| `input_hash` | text null | |
+| `source_seq` | bigint not null default 0 | last oplog `seq` consumed |
+| `dirty_at` | timestamptz null | first unconsumed event |
+| `model` | text null | |
+| `tokens_in` / `tokens_out` | integer not null default 0 | |
+| `error` | text null | |
+| `generated_at` | timestamptz null | last successful generation |
+
+`unique (workspace_id, scope, subject_id)`, `index (workspace_id, status)`.
+
+### `attention_items`
+
+Things that need a person's attention. Each team regeneration replaces the open set: items that
+persist keep their id and `created_at` and take the new reason and severity, new ones are
+inserted and the ones no longer present get `resolved_at`.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | text pk | |
+| `workspace_id` | text fk | cascade |
+| `kind` | text not null | `AttentionKind` |
+| `reason` | text not null | |
+| `source_type` / `source_id` | text not null | `SourceType` and the id of the entity |
+| `severity` | text not null | `Severity` |
+| `created_at` | timestamptz not null | |
+| `resolved_at` | timestamptz null | |
+
+Partial unique index `(workspace_id, kind, source_type, source_id) where resolved_at is null`.
 
 ## Not persisted
 

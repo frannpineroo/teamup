@@ -51,6 +51,8 @@ func (d *workspaceData) copy() *workspaceData {
 		events:          append([]*domain.Event(nil), d.events...),
 		reviewDecisions: copyMap(d.reviewDecisions),
 		agentRuns:       copyMap(d.agentRuns),
+		summaries:       copyMap(d.summaries),
+		attention:       copyMap(d.attention),
 		oplog:           append([]domain.Op(nil), d.oplog...),
 		opsByID:         make(map[string]int, len(d.opsByID)),
 		seq:             d.seq,
@@ -531,12 +533,21 @@ func (t *memTx) GetAgentRun(_ context.Context, id string) (*domain.AgentRun, err
 	if !ok {
 		return nil, fmt.Errorf("agent run %q: %w", id, store.ErrNotFound)
 	}
-	return clone(r), nil
+	return cloneAgentRun(r), nil
 }
 
 func (t *memTx) PutAgentRun(_ context.Context, r *domain.AgentRun) error {
-	t.d.agentRuns[r.ID] = clone(r)
+	t.d.agentRuns[r.ID] = cloneAgentRun(r)
 	return nil
+}
+
+// cloneAgentRun also copies the diffstat slice, which clone alone would share.
+func cloneAgentRun(r *domain.AgentRun) *domain.AgentRun {
+	c := clone(r)
+	if r.Diffstat != nil {
+		c.Diffstat = append([]domain.DiffstatEntry(nil), r.Diffstat...)
+	}
+	return c
 }
 
 // --- pull requests -----------------------------------------------------------------------

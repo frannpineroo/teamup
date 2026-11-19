@@ -332,6 +332,18 @@ func TestPresenceCarriesWorktrees(t *testing.T) {
 	}
 }
 
+func TestPresenceCarriesWaiting(t *testing.T) {
+	entry := presenceEntry(t, map[string]any{"worktrees": []any{
+		map[string]any{"name": "a", "working": true, "waiting": true},
+		map[string]any{"name": "b", "working": true},
+	}})
+	list := entry["worktrees"].([]any)
+	a, b := list[0].(map[string]any), list[1].(map[string]any)
+	if a["waiting"] != true || b["waiting"] != false {
+		t.Fatalf("waiting = %v, %v", a, b)
+	}
+}
+
 func TestPresenceWithoutWorktreesStillWorks(t *testing.T) {
 	entry := presenceEntry(t, map[string]any{})
 	if _, has := entry["worktrees"]; has || entry["state"] != "active" {
@@ -366,5 +378,19 @@ func TestPresenceCapsWorktrees(t *testing.T) {
 	first := list[0].(map[string]any)
 	if len(first["name"].(string)) != 200 || len(first["branch"].(string)) != 200 {
 		t.Fatalf("name %d, branch %d", len(first["name"].(string)), len(first["branch"].(string)))
+	}
+}
+
+func TestStreamBroadcastFrame(t *testing.T) {
+	h := newHarness(t, false)
+	c := dialStream(t, h, h.tokenFor(testfixture.DefaultUserID))
+	hello(t, c, 0)
+	h.hub.BroadcastFrame(testfixture.WorkspaceID, map[string]any{"type": "test.frame", "n": 1})
+	got := readJSON(t, c)
+	for got["type"] == "presence" {
+		got = readJSON(t, c)
+	}
+	if got["type"] != "test.frame" || got["n"] != float64(1) {
+		t.Fatalf("frame = %v", got)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -37,6 +38,13 @@ func Run(t *testing.T, open Opener) {
 	t.Run("snapshot visibility", func(t *testing.T) { testSnapshotVisibility(t, open(t)) })
 	t.Run("seed", func(t *testing.T) { testSeed(t, open(t)) })
 	t.Run("pull requests", func(t *testing.T) { testPullRequests(t, open(t)) })
+	t.Run("summary upsert and get", func(t *testing.T) { testSummaryUpsertAndGet(t, open(t)) })
+	t.Run("mark stale keeps dirty_at", func(t *testing.T) { testMarkStaleCreatesAndKeepsDirtyAt(t, open(t)) })
+	t.Run("list stale across workspaces", func(t *testing.T) { testListStaleAcrossWorkspaces(t, open(t)) })
+	t.Run("replace open attention", func(t *testing.T) { testReplaceOpenAttention(t, open(t)) })
+	t.Run("agent run nullable agent", func(t *testing.T) { testAgentRunNullableAgentAndNewFields(t, open(t)) })
+	t.Run("summary facts", func(t *testing.T) { testSummaryFacts(t, open(t)) })
+	t.Run("summaries survive apply", func(t *testing.T) { testSummariesSurviveApply(t, open(t)) })
 }
 
 var ctx = context.Background()
@@ -1063,4 +1071,325 @@ func testPullRequests(t *testing.T, s store.Store) {
 		}
 		return nil
 	}))
+}
+
+func mkSummaryWorkspaces(t *testing.T, s store.Store, ids ...string) {
+	t.Helper()
+	mkOrg(t, s, "o1", domain.LicenseStandard)
+	for _, id := range ids {
+		mkWorkspace(t, s, id, "o1")
+	}
+}
+
+func testSummaryUpsertAndGet(t *testing.T, s store.Store) {
+	mkSummaryWorkspaces(t, s, "w1")
+	key := store.SummaryKey{Scope: domain.SummaryScopeAgent, SubjectID: "run1"}
+	_, err := s.GetSummary(ctx, "w1", key)
+	wantErr(t, err, store.ErrNotFound)
+
+	n := now()
+	sum := &domain.Summary{ID: "s1", WorkspaceID: "w1", Scope: domain.SummaryScopeAgent, SubjectID: "run1",
+		Headline: "Fixing login", Status: domain.SummaryFresh, InputHash: domain.Ptr("h1"), SourceSeq: 7,
+		Bullets: []domain.SummaryBullet{{Text: "edited auth.go", Source: domain.SummarySource{Type: domain.SourceAgentRun, ID: "run1"}}},
+		Model:   domain.Ptr("m1"), TokensIn: 10, TokensOut: 5, GeneratedAt: domain.Ptr(n)}
+	must(t, s.PutSummary(ctx, sum))
+	got, err := s.GetSummary(ctx, "w1", key)
+	must(t, err)
+	if got.ID != "s1" || got.Headline != "Fixing login" || got.SourceSeq != 7 || got.TokensIn != 10 || got.TokensOut != 5 ||
+		len(got.Bullets) != 1 || got.Bullets[0].Source.Type != domain.SourceAgentRun || got.Bullets[0].Source.ID != "run1" ||
+		domain.Deref(got.InputHash) != "h1" || domain.Deref(got.Model) != "m1" || got.GeneratedAt == nil || !got.GeneratedAt.Equal(n) || got.DirtyAt != nil {
+		t.Fatalf("GetSummary = %+v", got)
+	}
+
+	// Same workspace+scope+subject with another id: upsert, one row.
+	again := *sum
+	again.ID = "s2"
+	again.Headline = "Login fixed"
+	again.Bullets = nil
+	again.SourceSeq = 9
+	must(t, s.PutSummary(ctx, &again))
+	got, err = s.GetSummary(ctx, "w1", key)
+	must(t, err)
+	if got.Headline != "Login fixed" || got.SourceSeq != 9 || len(got.Bullets) != 0 {
+		t.Fatalf("after upsert = %+v", got)
+	}
+	list, err := s.ListSummaries(ctx, "w1")
+	must(t, err)
+	if len(list) != 1 {
+		t.Fatalf("ListSummaries = %+v", list)
+	}
+}
+
+func testMarkStaleCreatesAndKeepsDirtyAt(t *testing.T, s store.Store) {
+	mkSummaryWorkspaces(t, s, "w1")
+	keys := []store.SummaryKey{{Scope: domain.SummaryScopeBranch, SubjectID: "feat/a"}, {Scope: domain.SummaryScopeTeam, SubjectID: "w1"}}
+	first := now()
+	changed, err := s.MarkSummariesStale(ctx, "w1", keys, first)
+	must(t, err)
+	if len(changed) != 2 || changed[0] != keys[0] || changed[1] != keys[1] {
+		t.Fatalf("first mark changed = %v", changed)
+	}
+	// Already stale: nothing changes.
+	changed, err = s.MarkSummariesStale(ctx, "w1", keys, first.Add(time.Hour))
+	must(t, err)
+	if len(changed) != 0 {
+		t.Fatalf("second mark changed = %v", changed)
+	}
+	for _, k := range keys {
+		got, err := s.GetSummary(ctx, "w1", k)
+		must(t, err)
+		if got.Status != domain.SummaryStale || got.Headline != "" || got.DirtyAt == nil || !got.DirtyAt.Equal(first) {
+			t.Fatalf("stale %v = %+v", k, got)
+		}
+	}
+	// A fresh summary marked stale keeps its content and gets a dirty_at.
+	fresh := &domain.Summary{ID: "s9", WorkspaceID: "w1", Scope: domain.SummaryScopeAgent, SubjectID: "run1", Headline: "H", Status: domain.SummaryFresh}
+	must(t, s.PutSummary(ctx, fresh))
+	at := first.Add(2 * time.Hour)
+	run1 := store.SummaryKey{Scope: domain.SummaryScopeAgent, SubjectID: "run1"}
+	changed, err = s.MarkSummariesStale(ctx, "w1", []store.SummaryKey{run1, keys[0]}, at)
+	must(t, err)
+	if len(changed) != 1 || changed[0] != run1 {
+		t.Fatalf("fresh+stale mark changed = %v", changed)
+	}
+	got, err := s.GetSummary(ctx, "w1", store.SummaryKey{Scope: domain.SummaryScopeAgent, SubjectID: "run1"})
+	must(t, err)
+	if got.Headline != "H" || got.Status != domain.SummaryStale || got.DirtyAt == nil || !got.DirtyAt.Equal(at) {
+		t.Fatalf("fresh then stale = %+v", got)
+	}
+}
+
+func testListStaleAcrossWorkspaces(t *testing.T, s store.Store) {
+	mkSummaryWorkspaces(t, s, "w1", "w2")
+	n := now()
+	_, err := s.MarkSummariesStale(ctx, "w1", []store.SummaryKey{{Scope: domain.SummaryScopeTeam, SubjectID: "w1"}}, n)
+	must(t, err)
+	_, err = s.MarkSummariesStale(ctx, "w2", []store.SummaryKey{{Scope: domain.SummaryScopeTeam, SubjectID: "w2"}}, n)
+	must(t, err)
+	must(t, s.PutSummary(ctx, &domain.Summary{ID: "sf", WorkspaceID: "w1", Scope: domain.SummaryScopeAgent, SubjectID: "r1", Headline: "x", Status: domain.SummaryFresh}))
+	stale, err := s.ListStaleSummaries(ctx)
+	must(t, err)
+	if len(stale) != 2 {
+		t.Fatalf("ListStaleSummaries = %+v", stale)
+	}
+	seen := map[string]bool{}
+	for _, x := range stale {
+		if x.Status != domain.SummaryStale {
+			t.Fatalf("not stale: %+v", x)
+		}
+		seen[x.WorkspaceID] = true
+	}
+	if !seen["w1"] || !seen["w2"] {
+		t.Fatalf("workspaces = %v", seen)
+	}
+}
+
+func testReplaceOpenAttention(t *testing.T, s store.Store) {
+	mkSummaryWorkspaces(t, s, "w1")
+	t0 := now()
+	item := func(id string, kind domain.AttentionKind, src string, sev domain.Severity, at time.Time) domain.AttentionItem {
+		return domain.AttentionItem{ID: id, WorkspaceID: "w1", Kind: kind, Reason: "r " + id,
+			Source: domain.SummarySource{Type: domain.SourceAgentRun, ID: src}, Severity: sev, CreatedAt: at}
+	}
+	a := item("a", domain.AttentionAgentWaiting, "ra", domain.SeverityLow, t0)
+	b := item("b", domain.AttentionAgentBlocked, "rb", domain.SeverityHigh, t0)
+	must(t, s.ReplaceOpenAttention(ctx, "w1", []domain.AttentionItem{a, b}, t0))
+	open, err := s.ListOpenAttention(ctx, "w1")
+	must(t, err)
+	if len(open) != 2 || open[0].ID != "b" || open[1].ID != "a" {
+		t.Fatalf("open = %+v", open)
+	}
+
+	t1 := t0.Add(time.Hour)
+	b2 := item("b-new-id", domain.AttentionAgentBlocked, "rb", domain.SeverityMedium, t1)
+	b2.Reason = "updated"
+	c := item("c", domain.AttentionTaskStalled, "tc", domain.SeverityLow, t1)
+	must(t, s.ReplaceOpenAttention(ctx, "w1", []domain.AttentionItem{b2, c}, t1))
+	open, err = s.ListOpenAttention(ctx, "w1")
+	must(t, err)
+	if len(open) != 2 {
+		t.Fatalf("open = %+v", open)
+	}
+	byID := map[string]domain.AttentionItem{}
+	for _, o := range open {
+		byID[o.ID] = o
+	}
+	gb, gc := byID["b"], byID["c"]
+	if gb.ID == "" || !gb.CreatedAt.Equal(t0) || gb.Reason != "updated" || gb.Severity != domain.SeverityMedium || gb.ResolvedAt != nil {
+		t.Fatalf("b = %+v", gb)
+	}
+	if gc.ID == "" || !gc.CreatedAt.Equal(t1) {
+		t.Fatalf("c = %+v", gc)
+	}
+	if _, ok := byID["a"]; ok {
+		t.Fatalf("a still open: %+v", open)
+	}
+	// Reopening a resolved source creates a new item.
+	must(t, s.ReplaceOpenAttention(ctx, "w1", nil, t1.Add(time.Hour)))
+	open, err = s.ListOpenAttention(ctx, "w1")
+	must(t, err)
+	if len(open) != 0 {
+		t.Fatalf("open after clear = %+v", open)
+	}
+	a3 := item("a3", domain.AttentionAgentWaiting, "ra", domain.SeverityLow, t1.Add(2*time.Hour))
+	must(t, s.ReplaceOpenAttention(ctx, "w1", []domain.AttentionItem{a3}, t1.Add(2*time.Hour)))
+	open, err = s.ListOpenAttention(ctx, "w1")
+	must(t, err)
+	if len(open) != 1 || open[0].ID != "a3" {
+		t.Fatalf("reopened = %+v", open)
+	}
+}
+
+func testAgentRunNullableAgentAndNewFields(t *testing.T, s store.Store) {
+	mkUser(t, s, "u1")
+	mkSummaryWorkspaces(t, s, "w1")
+	n := now()
+	last := n.Add(time.Minute)
+	must(t, s.Apply(ctx, "w1", func(ctx context.Context, tx store.Tx) error {
+		return tx.PutAgentRun(ctx, &domain.AgentRun{ID: "run1", WorkspaceID: "w1", Status: domain.RunRunning,
+			CLI: domain.Ptr("claude"), Branch: domain.Ptr("feat/a"), StartedBy: domain.Ptr("u1"),
+			Diffstat:       []domain.DiffstatEntry{{Path: "a.go", Additions: 3, Deletions: 1}},
+			LastActivityAt: domain.Ptr(last), StartedAt: domain.Ptr(n), CreatedAt: n, UpdatedAt: n})
+	}))
+	runs, err := s.ListAgentRuns(ctx, "w1")
+	must(t, err)
+	if len(runs) != 1 {
+		t.Fatalf("runs = %+v", runs)
+	}
+	r := runs[0]
+	if r.AgentID != nil || domain.Deref(r.CLI) != "claude" || domain.Deref(r.Branch) != "feat/a" || domain.Deref(r.StartedBy) != "u1" ||
+		len(r.Diffstat) != 1 || r.Diffstat[0] != (domain.DiffstatEntry{Path: "a.go", Additions: 3, Deletions: 1}) ||
+		r.LastActivityAt == nil || !r.LastActivityAt.Equal(last) {
+		t.Fatalf("run = %+v", r)
+	}
+	// Update path keeps working and can clear diffstat.
+	must(t, s.Apply(ctx, "w1", func(ctx context.Context, tx store.Tx) error {
+		run, err := tx.GetAgentRun(ctx, "run1")
+		if err != nil {
+			return err
+		}
+		if len(run.Diffstat) != 1 {
+			t.Fatalf("GetAgentRun diffstat = %+v", run.Diffstat)
+		}
+		run.Status = domain.RunSucceeded
+		run.Diffstat = nil
+		run.Error = domain.Ptr("boom")
+		run.LastActivityAt = domain.Ptr(last.Add(time.Minute))
+		run.FinishedAt = domain.Ptr(last.Add(time.Minute))
+		return tx.PutAgentRun(ctx, run)
+	}))
+	runs, err = s.ListAgentRuns(ctx, "w1")
+	must(t, err)
+	if runs[0].Status != domain.RunSucceeded || len(runs[0].Diffstat) != 0 || domain.Deref(runs[0].CLI) != "claude" ||
+		domain.Deref(runs[0].Error) != "boom" || runs[0].FinishedAt == nil ||
+		runs[0].LastActivityAt == nil || !runs[0].LastActivityAt.Equal(last.Add(time.Minute)) {
+		t.Fatalf("after update = %+v", runs[0])
+	}
+}
+
+func testSummaryFacts(t *testing.T, s store.Store) {
+	mkUser(t, s, "u1")
+	mkSummaryWorkspaces(t, s, "w1", "w2")
+	n := now()
+	sha := strings.Repeat("a", 40)
+	must(t, s.Apply(ctx, "w1", func(ctx context.Context, tx store.Tx) error {
+		for i, tk := range []struct {
+			id     string
+			branch *string
+		}{{"t1", domain.Ptr("feat/a")}, {"t2", nil}, {"t3", nil}} {
+			if err := tx.PutTask(ctx, &domain.Task{ID: tk.id, WorkspaceID: "w1", Seq: i + 1, Title: tk.id, Status: domain.TaskBacklog,
+				Branch: tk.branch, CreatedBy: "u1", CreatedAt: n, UpdatedAt: n}); err != nil {
+				return err
+			}
+		}
+		if err := tx.PutChecklistItem(ctx, &domain.ChecklistItem{ID: "c1", TaskID: "t1", Text: "x", Position: 0, CreatedAt: n, UpdatedAt: n}); err != nil {
+			return err
+		}
+		if err := tx.PutPullRequest(ctx, &domain.PullRequest{ID: "pr1", WorkspaceID: "w1", Number: 1, Title: "pr", State: domain.PrOpen,
+			AuthorID: "u1", TaskID: domain.Ptr("t1"), Branch: "feat/a", Base: "main", HeadSha: sha, CreatedAt: n, UpdatedAt: n}); err != nil {
+			return err
+		}
+		if err := tx.PutReviewDecision(ctx, &domain.ReviewDecision{ID: "rd1", WorkspaceID: "w1", PrID: domain.Ptr("pr1"), CommitSha: sha,
+			Decision: domain.ReviewRejected, ActorID: "u1", CreatedAt: n}); err != nil {
+			return err
+		}
+		// Only team and org task threads count: private task threads and chats never appear.
+		threads := []*domain.Thread{
+			{ID: "th-task", Kind: domain.ThreadTask, SubjectID: domain.Ptr("t1"), Visibility: domain.VisibilityTeam},
+			{ID: "th-task-org", Kind: domain.ThreadTask, SubjectID: domain.Ptr("t2"), Visibility: domain.VisibilityOrg},
+			{ID: "th-task-private", Kind: domain.ThreadTask, SubjectID: domain.Ptr("t3"), Visibility: domain.VisibilityPrivate},
+			{ID: "th-chat", Kind: domain.ThreadChat, Title: domain.Ptr("chat"), Visibility: domain.VisibilityPrivate},
+		}
+		for _, th := range threads {
+			th.WorkspaceID, th.CreatedBy, th.CreatedAt, th.UpdatedAt = "w1", "u1", n, n
+			if err := tx.PutThread(ctx, th); err != nil {
+				return err
+			}
+			if err := tx.PutMessage(ctx, &domain.Message{ID: th.ID + "-msg", ThreadID: th.ID, AuthorID: "u1",
+				AuthorKind: domain.ActorUser, Body: "hi", CreatedAt: n}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+	must(t, s.Apply(ctx, "w2", func(ctx context.Context, tx store.Tx) error {
+		return tx.PutTask(ctx, &domain.Task{ID: "tx", WorkspaceID: "w2", Seq: 1, Title: "x", Status: domain.TaskBacklog,
+			CreatedBy: "u1", CreatedAt: n, UpdatedAt: n})
+	}))
+
+	f, err := s.SummaryFacts(ctx, "w1")
+	must(t, err)
+	var tasks []string
+	for _, tk := range f.Tasks {
+		tasks = append(tasks, tk.ID)
+	}
+	if !sameIDs(tasks, []string{"t1", "t2", "t3"}) {
+		t.Fatalf("tasks = %v", tasks)
+	}
+	if len(f.ChecklistItems) != 1 || f.ChecklistItems[0].TaskID != "t1" {
+		t.Fatalf("checklist = %+v", f.ChecklistItems)
+	}
+	if len(f.PullRequests) != 1 || f.PullRequests[0].ID != "pr1" {
+		t.Fatalf("prs = %+v", f.PullRequests)
+	}
+	if len(f.ReviewDecisions) != 1 || f.ReviewDecisions[0].ID != "rd1" {
+		t.Fatalf("reviews = %+v", f.ReviewDecisions)
+	}
+	if len(f.TaskThreads) != 2 || f.TaskThreads[0].ID != "th-task" || f.TaskThreads[1].ID != "th-task-org" {
+		t.Fatalf("task threads = %+v", f.TaskThreads)
+	}
+	var msgs []string
+	for _, m := range f.TaskMessages {
+		msgs = append(msgs, m.ID)
+	}
+	sort.Strings(msgs)
+	if !sameIDs(msgs, []string{"th-task-msg", "th-task-org-msg"}) || f.TaskMessages[0].Body != "hi" {
+		t.Fatalf("task messages = %+v", f.TaskMessages)
+	}
+	if _, err := s.SummaryFacts(ctx, "nope"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("unknown workspace: %v", err)
+	}
+}
+
+func testSummariesSurviveApply(t *testing.T, s store.Store) {
+	mkUser(t, s, "u1")
+	mkSummaryWorkspaces(t, s, "w1")
+	n := now()
+	key := store.SummaryKey{Scope: domain.SummaryScopeAgent, SubjectID: "run1"}
+	must(t, s.PutSummary(ctx, &domain.Summary{ID: "s1", WorkspaceID: "w1", Scope: key.Scope, SubjectID: key.SubjectID,
+		Headline: "h", Status: domain.SummaryFresh}))
+	must(t, s.ReplaceOpenAttention(ctx, "w1", []domain.AttentionItem{{ID: "a1", Kind: domain.AttentionAgentWaiting,
+		Reason: "r", Source: domain.SummarySource{Type: domain.SourceAgentRun, ID: "run1"}, Severity: domain.SeverityHigh, CreatedAt: n}}, n))
+	must(t, s.Apply(ctx, "w1", func(ctx context.Context, tx store.Tx) error {
+		return tx.PutTask(ctx, &domain.Task{ID: "t1", WorkspaceID: "w1", Seq: 1, Title: "t", Status: domain.TaskBacklog,
+			CreatedBy: "u1", CreatedAt: n, UpdatedAt: n})
+	}))
+	if got, err := s.GetSummary(ctx, "w1", key); err != nil || got.Headline != "h" {
+		t.Fatalf("summary after apply = %+v, %v", got, err)
+	}
+	if open, err := s.ListOpenAttention(ctx, "w1"); err != nil || len(open) != 1 {
+		t.Fatalf("attention after apply = %+v, %v", open, err)
+	}
+	must(t, s.PutSummary(ctx, &domain.Summary{ID: "s2", WorkspaceID: "w1", Scope: domain.SummaryScopeTeam, SubjectID: "w1",
+		Headline: "t", Status: domain.SummaryFresh}))
 }

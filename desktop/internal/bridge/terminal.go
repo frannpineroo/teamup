@@ -118,6 +118,9 @@ func (b *Bridge) TerminalOpen(workspaceID, cli, taskID string, taskSeq int, prom
 		}
 		return termsvc.Info{}, errTerminalFailed
 	}
+	if installed && opts.Worktree != "" {
+		b.runs.open(info.ID, workspaceID, cli, taskID, opts.Worktree, false)
+	}
 	return info, nil
 }
 
@@ -193,8 +196,10 @@ func (b *Bridge) terminalDir(ctx context.Context, id string) (dir, notice string
 
 func (b *Bridge) TerminalWrite(id, data string)            { b.Terminals.Write(id, data) }
 func (b *Bridge) TerminalResize(id string, cols, rows int) { b.Terminals.Resize(id, cols, rows) }
-func (b *Bridge) TerminalClose(id string)                  { b.Terminals.Close(id) }
 func (b *Bridge) TerminalList() []termsvc.Info             { return b.Terminals.List() }
+
+// TerminalClose ends a tab. An agent still running in it is a cancelled run (see wireRuns).
+func (b *Bridge) TerminalClose(id string) { b.Terminals.Close(id) }
 
 var safeSessionID = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
 
@@ -239,5 +244,6 @@ func (b *Bridge) TerminalResume(workspaceID, agent, sessionID, dir string, cols,
 	if err != nil {
 		return termsvc.Info{}, errTerminalFailed
 	}
+	b.runs.open(info.ID, workspaceID, agent, "", dir, true)
 	return info, nil
 }

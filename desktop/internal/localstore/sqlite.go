@@ -53,6 +53,10 @@ var migrations = [][]string{
 		// shared/entities.md device_worktrees: what git does not keep about a worktree.
 		`create table device_worktrees (workspace_id text not null, path text not null, name text not null, task_id text, created_at text not null, primary key (workspace_id, path))`,
 	},
+	{
+		// Last GET /v1/workspaces/{id}/summaries answer per workspace, served when offline.
+		`create table summaries_cache (workspace_id text primary key, body text not null, fetched_at text not null)`,
+	},
 }
 
 type SQLite struct {
@@ -350,6 +354,27 @@ func (s *SQLite) Me(ctx context.Context) (json.RawMessage, bool, error) {
 	return json.RawMessage(body), true, nil
 }
 
+func (s *SQLite) SaveSummaries(ctx context.Context, workspaceID string, body json.RawMessage) error {
+	_, err := s.db.ExecContext(ctx, `
+		insert into summaries_cache (workspace_id, body, fetched_at) values (?, ?, ?)
+		on conflict (workspace_id) do update set body = excluded.body, fetched_at = excluded.fetched_at`,
+		workspaceID, string(body), time.Now().UTC().Format(time.RFC3339),
+	)
+	return err
+}
+
+func (s *SQLite) Summaries(ctx context.Context, workspaceID string) (json.RawMessage, bool, error) {
+	var body string
+	err := s.db.QueryRowContext(ctx, `select body from summaries_cache where workspace_id = ?`, workspaceID).Scan(&body)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	return json.RawMessage(body), true, nil
+}
+
 func (s *SQLite) ClearMe(ctx context.Context) error {
 	_, err := s.db.ExecContext(ctx, `delete from me`)
 	return err
@@ -398,7 +423,7 @@ func (s *SQLite) ClaimOwner(ctx context.Context, userID string) (bool, error) {
 	}
 	reset := err == nil && current != userID
 	if reset {
-		for _, table := range []string{"snapshots", "ops", "outbox", "assignment_cursor", "unseen_assignments", "device_worktrees"} {
+		for _, table := range []string{"snapshots", "ops", "outbox", "assignment_cursor", "unseen_assignments", "device_worktrees", "summaries_cache"} {
 			if _, err := tx.ExecContext(ctx, `delete from `+table); err != nil {
 				return false, err
 			}

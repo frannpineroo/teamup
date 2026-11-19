@@ -96,7 +96,8 @@ go run ./cmd/teamup                 # needs the server on TEAMUP_SERVER_URL
 go test ./...
 ```
 
-- Local data lives in `<UserConfigDir>/teamup/teamup.db` (SQLite: snapshot, oplog tail, outbox, push cursors, `assignment_cursor` and `unseen_assignments` (tasks assigned to you, read from every project's ops), `device_worktrees` (name and task of each worktree; `git worktree list` is the source of truth), and `device_workspaces`: each project's
+- Local data lives in `<UserConfigDir>/teamup/teamup.db` (SQLite: snapshot, oplog tail, outbox, push cursors, `assignment_cursor` and `unseen_assignments` (tasks assigned to you, read from every project's ops), `device_worktrees` (name and task of each worktree; `git worktree list` is the source of truth), `summaries_cache` (the last
+  `GET /summaries` response per project), and `device_workspaces`: each project's
   clone path and `last_opened_at`, which orders Recent on Home).
 - Worktrees live next to the clone, in `<repo>.worktrees/<name>`. The worktree selected in the Desk
   sidebar is the git context **for that project**: every `Git*` bridge call reads it, whether it has tabs or not.

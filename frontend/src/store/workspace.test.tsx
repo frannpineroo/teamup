@@ -754,12 +754,12 @@ describe('presence worktrees', () => {
     const spy = vi.spyOn(client, 'publishPresence')
     await bootWorkspace({ tasks: [task('task-1')] }, undefined, { client })
     await waitFor(() =>
-      expect(spy.mock.lastCall?.[1].worktrees).toEqual([{ name: 'Login', branch: 'task-1-login', taskId: 'task-1', working: false }]),
+      expect(spy.mock.lastCall?.[1].worktrees).toEqual([{ name: 'Login', branch: 'task-1-login', taskId: 'task-1', working: false, waiting: false }]),
     )
     const { terminal } = await import('./terminal')
     await act(() => terminal.openTab('claude', 80, 24, undefined, undefined, '/w/a'))
     await waitFor(() =>
-      expect(spy.mock.lastCall?.[1].worktrees).toEqual([{ name: 'Login', branch: 'task-1-login', taskId: 'task-1', working: true }]),
+      expect(spy.mock.lastCall?.[1].worktrees).toEqual([{ name: 'Login', branch: 'task-1-login', taskId: 'task-1', working: true, waiting: false }]),
     )
     terminal.closeAll()
   })

@@ -26,6 +26,51 @@ subidas. Las specs se subieron a `main` y las fases 1 y 2 de la rama se rehicier
 Sin urgencias abiertas. El título y la descripción del PR #2 ya reflejan que fases 1, 2 y 0
 están hechas (actualizado 2026-09-14).
 
+## Resúmenes con IA
+
+Fuera del alcance implementado: alertas de superposición entre ramas, sincronización de
+comentarios de GitHub, extractos de las sesiones de agentes (solo se reportan metadatos),
+gráficos nuevos y soporte para varios modelos. La tabla de atención ya permite agregar una
+futura alerta de superposición.
+
+Menores diferidos del registro de progreso de la implementación:
+
+- **Tarea 1:** `memstore` permite claves repetidas al reemplazar items de atención; paridad de
+  errores para workspaces desconocidos; `pgstore.PutAgentRun` no actualiza algunos campos al
+  hacer upsert; orden de colación; diferencia entre `nil` y slices vacíos; comentario del `Down`
+  de la migración; cobertura de stale excluyendo failed y de aislamiento por workspace.
+- **Tarea 2:** una aserción de `PatchNotStored` es vacua; un `diffstat: []` explícito borra el
+  valor guardado sin que el contrato lo documente.
+- **Tarea 3:** el SDK puede reintentar dos veces más (hasta tres esperas de 60 s); no se valida
+  un debounce negativo; un proveedor desconocido desactiva resúmenes sin aviso; `clearEnv` no
+  incluye las variables nuevas; falta documentar `TEAMUP_LLM_SEND_CODE` en `.env.example`.
+- **Tarea 4:** las ops se atribuyen a la rama actual de la tarea; `task_stalled` es aproximado;
+  `ReplaceOpenAttention` ocurre antes de `PutSummary`; el error del proveedor se devuelve como
+  `nil` y el scheduler debe conocerlo; `SummaryFacts` carga todos los cuerpos de mensajes.
+- **Tarea 5:** se crea una goroutine por lote; `lastStatus` no se elimina; un `Notify` previo a
+  `Run` usa contexto de fondo; llamar `Run` dos veces causa panic; falta cubrir el semáforo de
+  dos llamadas; no se vio fallar el test de `StreamBroadcastFrame`; `git.pushed` no tiene
+  `OpKind`; puede quedar una fila de equipo fresca sin titular cuando no hay entrada.
+- **Tarea 6:** un `BroadcastFrame` síncrono sin timeout de escritura puede bloquear el scheduler;
+  errores al leer resúmenes durante `OnStale` se convierten en `null`; `agentRunId` no se
+  desescapa; falta probar resúmenes deshabilitados para un no miembro.
+- **Tarea 7:** posible fuga de goroutine si la shell termina antes de `runs.open`; `countLines`
+  vuelve a leer archivos sin trackear grandes; el update final puede dejar ops en el outbox al
+  salir del proyecto; `closed()` puede esperar hasta 5 s en una doble llamada, la goroutine de
+  salida puede vivir hasta 10 s y el cierre al dejar el agente informa `succeeded` sin conocer
+  el código de salida.
+- **Tarea 8:** si el GET funciona pero falla la escritura de cache, se devuelve la respuesta
+  nueva igualmente.
+
+QA de punta a punta (2026-11-19): `desktop/scripts/build-frontend.sh` pasó. El servidor con
+Postgres no pudo conectarse a `127.0.0.1:5433`; el servidor memstore no pudo enlazar `:8788`.
+`go run ./cmd/teamup` compiló, pero salió porque el `teamup.db` local es de solo lectura. Por
+eso quedaron sin verificar la regeneración en vivo y al reiniciar con resúmenes stale, el cambio
+del Overview sin recargar, las capturas en claro y oscuro, y el relanzamiento del desktop con el
+frontend nuevo. `go vet` pasó; las suites completas de server y desktop quedaron bloqueadas por
+las restricciones de listeners del sandbox y de conexión local a Postgres. La suite completa de
+frontend pasó (1.056 tests; ver Task 9).
+
 ## 2. Decisiones para revisar
 
 Tomadas durante la reescritura; la spec no las fija o las cambié.

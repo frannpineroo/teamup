@@ -114,8 +114,10 @@ func deriveEvent(ctx context.Context, tx store.Tx, workspaceID string, op domain
 		if err := decode(op, &p); err != nil {
 			return nil, err
 		}
-		base.ActorID = p.AgentID
-		base.ActorKind = domain.ActorAgent
+		if p.AgentID != "" {
+			base.ActorID = p.AgentID
+			base.ActorKind = domain.ActorAgent
+		}
 		base.Verb = string(op.Op)
 		if p.TaskID != nil && *p.TaskID != "" {
 			task, err := tx.GetTask(ctx, *p.TaskID)
@@ -155,6 +157,8 @@ func deriveEvent(ctx context.Context, tx store.Tx, workspaceID string, op domain
 
 type agentStartPayload struct {
 	AgentID  string  `json:"agentId"`
+	CLI      *string `json:"cli"`
+	Branch   *string `json:"branch"`
 	TaskID   *string `json:"taskId"`
 	ThreadID *string `json:"threadId"`
 }

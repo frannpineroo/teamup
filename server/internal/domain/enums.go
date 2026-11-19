@@ -248,3 +248,91 @@ const (
 func (p Provider) Valid() bool {
 	return p == ProviderGitHub || p == ProviderGoogle || p == ProviderEmail
 }
+
+// SummaryScope is what a summary describes.
+type SummaryScope string
+
+const (
+	SummaryScopeAgent  SummaryScope = "agent"
+	SummaryScopeBranch SummaryScope = "branch"
+	SummaryScopeTeam   SummaryScope = "team"
+)
+
+func (v SummaryScope) Valid() bool {
+	switch v {
+	case SummaryScopeAgent, SummaryScopeBranch, SummaryScopeTeam:
+		return true
+	}
+	return false
+}
+
+// SummaryStatus is the freshness of a summary.
+type SummaryStatus string
+
+const (
+	SummaryFresh  SummaryStatus = "fresh"
+	SummaryStale  SummaryStatus = "stale"
+	SummaryFailed SummaryStatus = "failed"
+)
+
+func (v SummaryStatus) Valid() bool {
+	switch v {
+	case SummaryFresh, SummaryStale, SummaryFailed:
+		return true
+	}
+	return false
+}
+
+// AttentionKind is why an attention item was raised.
+type AttentionKind string
+
+const (
+	AttentionAgentWaiting AttentionKind = "agent_waiting"
+	AttentionAgentBlocked AttentionKind = "agent_blocked"
+	AttentionPrUnreviewed AttentionKind = "pr_unreviewed"
+	AttentionTaskStalled  AttentionKind = "task_stalled"
+)
+
+func (v AttentionKind) Valid() bool {
+	switch v {
+	case AttentionAgentWaiting, AttentionAgentBlocked, AttentionPrUnreviewed, AttentionTaskStalled:
+		return true
+	}
+	return false
+}
+
+// Severity ranks attention items.
+type Severity string
+
+const (
+	SeverityLow    Severity = "low"
+	SeverityMedium Severity = "medium"
+	SeverityHigh   Severity = "high"
+)
+
+func (v Severity) Valid() bool {
+	switch v {
+	case SeverityLow, SeverityMedium, SeverityHigh:
+		return true
+	}
+	return false
+}
+
+// SourceType is the kind of entity a summary bullet or attention item cites.
+type SourceType string
+
+const (
+	SourceAgentRun SourceType = "agent_run"
+	SourceBranch   SourceType = "branch"
+	SourcePr       SourceType = "pr"
+	SourceMessage  SourceType = "message"
+	SourceTask     SourceType = "task"
+)
+
+func (v SourceType) Valid() bool {
+	switch v {
+	case SourceAgentRun, SourceBranch, SourcePr, SourceMessage, SourceTask:
+		return true
+	}
+	return false
+}

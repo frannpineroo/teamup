@@ -18,14 +18,17 @@ export function TabPanes({ layout, visible }: { layout?: TabLayout; visible: boo
   const project = useTerminal((s) => s.project)
   const layouts = useTerminal((s) => s.layouts)
   const close = useCloseTerminal()
-  const positions = new Map(layouts.flatMap((l) => paneRects(l.root).map((rect) => [rect.id, { rect, layout: l }] as const)))
+  const positions = new Map(layouts.flatMap((l) => {
+    const rects = paneRects(l.root)
+    return rects.map((rect) => [rect.id, { rect, layout: l, split: rects.length > 1 }] as const)
+  }))
   return <>
     {tabs.filter((tab) => tab.project === project).map((tab) => {
       const pane = positions.get(tab.id)
       if (!pane) return null
       const onScreen = visible && pane.layout.id === layout?.id
       const focused = pane.layout.focus === tab.id
-      return <div key={tab.id} className={`pane terminal-pane${focused ? ' on' : ''}`} hidden={!onScreen}
+      return <div key={tab.id} className={`pane terminal-pane${pane.split ? ' split' : ''}${focused ? ' on' : ''}`} hidden={!onScreen}
         style={position(pane.rect)} onMouseDown={() => terminal.focusPane(tab.id)}>
         <div className="pane-actions">
           <Button variant="ghost" size="sm" iconOnly icon={icons.splitRight} aria-label="Split right" title="Split right" onClick={() => void terminal.split('row', tab.id)} />

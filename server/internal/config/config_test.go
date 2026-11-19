@@ -3,6 +3,7 @@ package config
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func clearEnv(t *testing.T) {
@@ -97,5 +98,35 @@ func TestEncryptionKeyEncodings(t *testing.T) {
 	t.Setenv("TEAMUP_ENCRYPTION_KEY", "too-short")
 	if _, err := Load(); err == nil {
 		t.Fatal("malformed key accepted")
+	}
+}
+
+func TestLoadLLMConfig(t *testing.T) {
+	clearEnv(t)
+	for _, k := range []string{"TEAMUP_LLM_PROVIDER", "TEAMUP_LLM_API_KEY", "TEAMUP_LLM_MODEL", "TEAMUP_LLM_SEND_CODE", "TEAMUP_SUMMARY_DEBOUNCE"} {
+		t.Setenv(k, "")
+	}
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.LLM.Provider != "" || cfg.LLM.Model != "claude-opus-5-5" || cfg.LLM.SendCode || cfg.SummaryDebounce != 30*time.Second {
+		t.Fatalf("defaults = %+v debounce=%v", cfg.LLM, cfg.SummaryDebounce)
+	}
+
+	t.Setenv("TEAMUP_LLM_PROVIDER", "anthropic")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "TEAMUP_LLM_API_KEY") {
+		t.Fatalf("anthropic without key: err = %v", err)
+	}
+
+	t.Setenv("TEAMUP_LLM_API_KEY", "test-key")
+	t.Setenv("TEAMUP_LLM_SEND_CODE", "true")
+	t.Setenv("TEAMUP_SUMMARY_DEBOUNCE", "5s")
+	cfg, err = Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.LLM.APIKey != "test-key" || !cfg.LLM.SendCode || cfg.SummaryDebounce != 5*time.Second {
+		t.Fatalf("configured = %+v debounce=%v", cfg.LLM, cfg.SummaryDebounce)
 	}
 }
