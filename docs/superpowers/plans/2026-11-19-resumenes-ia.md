@@ -50,7 +50,7 @@ Cada punto tiene su test en la tarea dueña (marcado **[foco N]**).
 
 ---
 
-### Tarea 1: Datos (migración, dominio, store)
+### Task 1: Datos (migración, dominio, store)
 
 **Archivos:**
 - Crear: `server/migrations/00011_summaries.sql`
@@ -85,7 +85,7 @@ Cada punto tiene su test en la tarea dueña (marcado **[foco N]**).
 - [ ] **Paso 4:** `go test ./internal/store/...` en verde, y con `TEAMUP_TEST_DB_URL` para pgstore.
 - [ ] **Paso 5:** commit `feat(summaries): add summaries, attention items and agent run fields`.
 
-### Tarea 2: Ops `agent.run.*` con los campos nuevos
+### Task 2: Ops `agent.run.*` con los campos nuevos
 
 **Archivos:** `server/internal/ops/agent.go`, `server/internal/ops/events.go`,
 `server/internal/ops/agent_test.go` (crear si no existe), `shared/api.md` (tabla de ops, líneas
@@ -103,7 +103,7 @@ Cada punto tiene su test en la tarea dueña (marcado **[foco N]**).
 - [ ] **Paso 4:** `go test ./...` en verde.
 - [ ] **Paso 5:** commit `feat(ops): agent runs from CLI terminals with diffstat`.
 
-### Tarea 3: Proveedor de modelo y config
+### Task 3: Proveedor de modelo y config
 
 **Archivos:**
 - Crear: `server/internal/summaries/provider.go`, `fake.go`, `anthropic.go`, `schema.go`,
@@ -149,7 +149,7 @@ func NewAnthropic(apiKey, model string) Summarizer
 - [ ] **Paso 4:** tests en verde; `go build ./...`.
 - [ ] **Paso 5:** commit `feat(summaries): summarizer interface, fake and Claude provider`.
 
-### Tarea 4: Regenerar un resumen (entrada, hash, validación, guardado)
+### Task 4: Regenerar un resumen (entrada, hash, validación, guardado)
 
 **Archivos:** crear `server/internal/summaries/input.go`, `signals.go`, `validate.go`,
 `service.go`, y sus `_test.go`.
@@ -192,7 +192,7 @@ type Signal struct { Kind domain.AttentionKind; Source domain.SummarySource; Sin
 - [ ] **Paso 4:** en verde.
 - [ ] **Paso 5:** commit `feat(summaries): regenerate with incremental input, hash cache and source validation`.
 
-### Tarea 5: Marcado, debounce y conexión con el servidor
+### Task 5: Marcado, debounce y conexión con el servidor
 
 **Archivos:** crear `server/internal/summaries/scheduler.go` (+ test); modificar
 `server/internal/ws/hub.go`, `server/internal/api/server.go`, `server/cmd/server/main.go`.
@@ -217,7 +217,7 @@ func (s *Scheduler) Run(ctx context.Context) error                    // resumes
 - [ ] **Paso 4:** `go test ./...` en verde; `go run ./cmd/server` arranca sin `TEAMUP_LLM_PROVIDER` igual que hoy.
 - [ ] **Paso 5:** commit `feat(summaries): debounce scheduler wired to applied ops`.
 
-### Tarea 6: Endpoints y frame WS
+### Task 6: Endpoints y frame WS
 
 **Archivos:** crear `server/internal/api/summaries.go` (+ `summaries_test.go`); modificar
 `server/internal/api/server.go` (rutas junto a `/workspaces/{id}/snapshot`), `ws/hub.go`
@@ -233,7 +233,7 @@ func (s *Scheduler) Run(ctx context.Context) error                    // resumes
 - [ ] **Paso 2:** FAIL. **Paso 3:** implementar + `shared/api.md` (endpoints, frame, `welcome.features`). **Paso 4:** `go test ./...` en verde.
 - [ ] **Paso 5:** commit `feat(api): summaries endpoints and live summary frame`.
 
-### Tarea 7: Desktop reporta agentes
+### Task 7: Desktop reporta agentes
 
 **Archivos:** crear `desktop/internal/bridge/agentruns.go` (+ test),
 `desktop/internal/gitsvc/diffstat.go` (+ test); modificar `desktop/internal/bridge/terminal.go`
@@ -253,7 +253,7 @@ salida con código), `desktop/internal/syncsvc/loop.go` (guardar `welcome.featur
 - [ ] **Paso 2:** `cd desktop && go test ./...` → FAIL. **Paso 3:** implementar. **Paso 4:** en verde.
 - [ ] **Paso 5:** commit `feat(desktop): report agent terminals as agent runs`.
 
-### Tarea 8: Desktop entrega resúmenes al frontend
+### Task 8: Desktop entrega resúmenes al frontend
 
 **Archivos:** modificar `desktop/internal/syncsvc/loop.go` (caso `summary` en el switch de
 `f.Type`, ~145), `desktop/internal/syncsvc/workspace.go` (evento `teamup:summary`),
@@ -271,7 +271,7 @@ crear `desktop/internal/bridge/summaries.go` (+ test); `frontend/src/client/brid
 - [ ] **Paso 2:** FAIL. **Paso 3:** implementar. **Paso 4:** `go test ./...` y `cd frontend && npm test` en verde.
 - [ ] **Paso 5:** commit `feat(desktop): deliver summaries to the frontend with local cache`.
 
-### Tarea 9: Tarjeta "Team summary" en el Overview
+### Task 9: Tarjeta "Team summary" en el Overview
 
 **Archivos:** crear `frontend/src/shared/components/TeamSummary.tsx` (+ `.test.tsx`),
 `frontend/src/store/summaries.ts` (+ test); modificar `frontend/src/views/Overview.tsx` (tarjeta
@@ -288,7 +288,7 @@ arriba de todo; lo demás sin cambios) y su test.
 - [ ] **Paso 2:** `npm test -- TeamSummary Overview summaries` → FAIL. **Paso 3:** implementar con componentes y tokens existentes de `shared/components`. **Paso 4:** `npm test` en verde.
 - [ ] **Paso 5:** commit `feat(overview): team summary card`.
 
-### Tarea 10: QA de punta a punta y cierre
+### Task 10: QA de punta a punta y cierre
 
 - [ ] **Paso 1:** `cd server && TEAMUP_LLM_PROVIDER=fake TEAMUP_SUMMARY_DEBOUNCE=5s go run ./cmd/server`; `desktop/scripts/build-frontend.sh`; `cd desktop && go run ./cmd/teamup`.
 - [ ] **Paso 2:** abrir un agente en un worktree con tarea; ver en el log del servidor un solo `Summarize` por ráfaga; Overview cambia sin recargar; "Waiting for you" aparece en "Needs attention" cuando el agente termina el turno. Capturas en claro y oscuro.
