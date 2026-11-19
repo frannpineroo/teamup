@@ -33,6 +33,8 @@ type Deps struct {
 	Hub       *ws.Hub
 	// OnApplied, when set, becomes the hub's OnApplied: it sees every committed batch.
 	OnApplied func(workspaceID string, applied []domain.Op)
+	// SummariesEnabled is true when the AI summaries feature runs on this server.
+	SummariesEnabled bool
 	// Mailer sends sign-in codes and invitations; nil logs them.
 	Mailer mail.Mailer
 	// Now is the clock; tests replace it to move past TTLs.
@@ -49,6 +51,7 @@ type Server struct {
 	now       func() time.Time
 	hub       *ws.Hub
 	mailer    mail.Mailer
+	summaries bool
 	// mutationLimit applies the per-connection ops limit to POST /mutations, keyed by
 	// user and workspace.
 	mutationLimit *ws.Limiter
@@ -68,6 +71,7 @@ func New(d Deps) (*Server, error) {
 		now:       d.Now,
 		hub:       d.Hub,
 		mailer:    d.Mailer,
+		summaries: d.SummariesEnabled,
 
 		mutationLimit: ws.NewLimiter(ws.OpsPerSecond),
 	}
@@ -156,6 +160,10 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/workspaces/{id}/snapshot", s.handleSnapshot)
 			r.Get("/workspaces/{id}/ops", s.handleListOps)
 			r.Post("/workspaces/{id}/mutations", s.handleMutations)
+			r.Get("/workspaces/{id}/summaries", s.handleSummaries)
+			r.Get("/workspaces/{id}/summaries/team", s.handleTeamSummary)
+			r.Get("/workspaces/{id}/summaries/branches/*", s.handleBranchSummary)
+			r.Get("/workspaces/{id}/summaries/agents/{runId}", s.handleAgentSummary)
 		})
 	})
 

@@ -24,6 +24,18 @@ type Hub struct {
 	OldestSeq func(ctx context.Context, workspaceID string) (int64, error)
 	// OnApplied receives every committed batch Broadcast sees; it must not block.
 	OnApplied func(workspaceID string, applied []domain.Op)
+	// Features is advertised in every welcome frame.
+	Features Features
+}
+
+// Features tells a client which optional server features are on.
+type Features struct {
+	Summaries       bool `json:"summaries"`
+	SummarySendCode bool `json:"summarySendCode"`
+}
+
+func (h *Hub) featuresFrame() map[string]any {
+	return map[string]any{"summaries": h.Features.Summaries, "summarySendCode": h.Features.SummarySendCode}
 }
 
 type room struct {
@@ -203,13 +215,13 @@ func (h *Hub) welcome(ctx context.Context, conn *Conn, lastSeq int64) error {
 	if lastSeq < oldest {
 		return conn.send(ctx, map[string]any{
 			"type": "welcome", "seq": head, "presence": h.presenceList(conn.workspaceID),
-			"missed": false, "resync": true,
+			"missed": false, "resync": true, "features": h.featuresFrame(),
 		})
 	}
 	missed := lastSeq < head
 	if err := conn.send(ctx, map[string]any{
 		"type": "welcome", "seq": head, "presence": h.presenceList(conn.workspaceID),
-		"missed": missed,
+		"missed": missed, "features": h.featuresFrame(),
 	}); err != nil {
 		return err
 	}
