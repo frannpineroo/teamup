@@ -359,6 +359,10 @@ the run itself and are independent of the summary's freshness `status`.
 
 `AgentSummary` is `Summary` plus `agentStatus` and `taskId` as described above.
 
+`branches` and `agents` list only current subjects: runs that are `running`, `paused` or
+`failed`, or finished within 24 h; branches with an open task or PR, or activity within 7 days.
+Older summaries stay stored and are still served by the per-key routes.
+
 `attention` holds the open items, highest severity first. With summaries off the response is
 `{ "enabled": false, "team": null, "attention": [], "branches": [], "agents": [] }`.
 `403 forbidden` for a non-member.
