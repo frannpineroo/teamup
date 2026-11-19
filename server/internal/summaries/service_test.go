@@ -129,11 +129,12 @@ func (e *env) setRunStatus(id string, status domain.AgentRunStatus) {
 	e.op(domain.OpAgentRunUpdate, id, map[string]any{"status": status})
 }
 
+// regen reports whether anything visible changed (status or content).
 func (e *env) regen(key store.SummaryKey) bool {
 	e.t.Helper()
-	changed, err := e.svc.Regenerate(bg, ws, key)
+	o, err := e.svc.Regenerate(bg, ws, key)
 	e.must(err)
-	return changed
+	return o.StatusChanged || o.ContentChanged
 }
 
 func (e *env) summary(key store.SummaryKey) *domain.Summary {
@@ -160,6 +161,44 @@ func decodeInput(t *testing.T, req Request) subjectInput {
 		t.Fatalf("input %s: %v", req.Input, err)
 	}
 	return in
+}
+
+func TestRegenerateOutcome(t *testing.T) {
+	e := newEnv(t, false)
+	e.run("run1", domain.RunRunning, "feat/a", e.now)
+	o, err := e.svc.Regenerate(bg, ws, agentKey("run1"))
+	if err != nil || !o.StatusChanged || !o.ContentChanged {
+		t.Fatalf("first: outcome=%+v err=%v", o, err)
+	}
+	// Stale with the same input: a hash hit changes the status only.
+	e.must(e.st.MarkSummariesStale(bg, ws, []store.SummaryKey{agentKey("run1")}, e.now))
+	o, err = e.svc.Regenerate(bg, ws, agentKey("run1"))
+	if err != nil || !o.StatusChanged || o.ContentChanged {
+		t.Fatalf("hash hit: outcome=%+v err=%v", o, err)
+	}
+	// A failure keeps the content.
+	e.setRunStatus("run1", domain.RunPaused)
+	e.prov.FailNext(errors.New("down"))
+	o, err = e.svc.Regenerate(bg, ws, agentKey("run1"))
+	if err != nil || !o.StatusChanged || o.ContentChanged {
+		t.Fatalf("failure: outcome=%+v err=%v", o, err)
+	}
+}
+
+func TestTeamNoInputClearsStale(t *testing.T) {
+	e := newEnv(t, false)
+	e.must(e.st.MarkSummariesStale(bg, ws, []store.SummaryKey{teamKey}, e.now))
+	o, err := e.svc.Regenerate(bg, ws, teamKey)
+	if err != nil || !o.StatusChanged || o.ContentChanged {
+		t.Fatalf("outcome=%+v err=%v", o, err)
+	}
+	if e.prov.Calls() != 0 {
+		t.Fatalf("calls = %d", e.prov.Calls())
+	}
+	s := e.summary(teamKey)
+	if s.Status != domain.SummaryFresh || s.DirtyAt != nil || s.Headline != "" || s.GeneratedAt != nil {
+		t.Fatalf("team = %+v", s)
+	}
 }
 
 func TestRegenerateSkipsModelWhenHashSame(t *testing.T) {
@@ -347,9 +386,9 @@ func TestTeamNoActivityNoCall(t *testing.T) {
 	e := newEnv(t, false)
 	// A child that never generated does not count.
 	e.must(e.st.MarkSummariesStale(bg, ws, []store.SummaryKey{agentKey("run9")}, e.now))
-	changed, err := e.svc.Regenerate(bg, ws, teamKey)
-	if err != nil || changed {
-		t.Fatalf("changed=%v err=%v", changed, err)
+	o, err := e.svc.Regenerate(bg, ws, teamKey)
+	if err != nil || o.StatusChanged || o.ContentChanged {
+		t.Fatalf("outcome=%+v err=%v", o, err)
 	}
 	if e.prov.Calls() != 0 {
 		t.Fatalf("calls = %d", e.prov.Calls())

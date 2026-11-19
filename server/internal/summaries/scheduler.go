@@ -40,9 +40,11 @@ type schedKey struct {
 
 // pending is one summary waiting to regenerate: first is the first event of its dirty
 // window, which bounds the wait at maxWait.
+// gen counts arms, so a timer that fired but lost the race with a re-arm is ignored.
 type pending struct {
 	first time.Time
 	timer Timer
+	gen   int
 }
 
 // Scheduler marks summaries stale as ops are applied and regenerates each one once,
@@ -189,14 +191,16 @@ func (s *Scheduler) schedule(ws string, key store.SummaryKey, immediate bool) {
 	if limit := p.first.Add(s.maxWait).Sub(now); limit < wait {
 		wait = max(limit, 0)
 	}
-	p.timer = s.clock.AfterFunc(wait, func() { s.fire(k, p) })
+	p.gen++
+	gen := p.gen
+	p.timer = s.clock.AfterFunc(wait, func() { s.fire(k, p, gen) })
 }
 
 // fire runs when p's timer expires; a timer replaced meanwhile does nothing.
-func (s *Scheduler) fire(k schedKey, p *pending) {
+func (s *Scheduler) fire(k schedKey, p *pending, gen int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.closed || s.pending[k] != p {
+	if s.closed || s.pending[k] != p || p.gen != gen {
 		return
 	}
 	delete(s.pending, k)
@@ -225,15 +229,28 @@ func (s *Scheduler) regenerate(ctx context.Context, k schedKey) {
 	case <-ctx.Done():
 		return
 	}
-	changed, err := s.svc.Regenerate(ctx, k.ws, k.key)
+	o, err := s.svc.Regenerate(ctx, k.ws, k.key)
 	<-s.sem
 	if err != nil {
 		s.svc.d.Log.Warn("summary: regenerate", "workspace", k.ws, "scope", k.key.Scope, "subject", k.key.SubjectID, "error", err)
 		return
 	}
-	if changed && k.key.Scope != domain.SummaryScopeTeam {
-		s.schedule(k.ws, store.SummaryKey{Scope: domain.SummaryScopeTeam, SubjectID: k.ws}, false)
+	if o.ContentChanged && k.key.Scope != domain.SummaryScopeTeam {
+		s.markTeam(ctx, k.ws)
 	}
+}
+
+// markTeam marks the team stale, so a restart resumes it, and schedules it.
+func (s *Scheduler) markTeam(ctx context.Context, ws string) {
+	team := []store.SummaryKey{{Scope: domain.SummaryScopeTeam, SubjectID: ws}}
+	if err := s.st.MarkSummariesStale(ctx, ws, team, s.clock.Now()); err != nil {
+		s.svc.d.Log.Warn("summary: mark team stale", "workspace", ws, "error", err)
+		return
+	}
+	if s.OnStale != nil {
+		s.OnStale(ws, team)
+	}
+	s.schedule(ws, team[0], false)
 }
 
 func (s *Scheduler) wsLock(ws string) chan struct{} {

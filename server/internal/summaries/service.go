@@ -45,42 +45,59 @@ func NewService(d Deps) *Service {
 	return &Service{d: d}
 }
 
+// Outcome is what a regeneration changed in the stored summary.
+type Outcome struct {
+	// StatusChanged: the status differs from the stored one (or nothing was stored).
+	StatusChanged bool
+	// ContentChanged: a generated version now exists whose headline or bullets differ
+	// from the stored one, or none was generated before.
+	ContentChanged bool
+}
+
 // Regenerate builds the input, skips the model when the hash matches, validates and saves.
-// changed reports whether headline/bullets/status differ from the stored summary.
 // A provider failure is saved as status failed and is not returned as an error.
-func (s *Service) Regenerate(ctx context.Context, workspaceID string, key store.SummaryKey) (changed bool, err error) {
+func (s *Service) Regenerate(ctx context.Context, workspaceID string, key store.SummaryKey) (Outcome, error) {
 	now := s.d.Now()
 	prev, err := s.d.Store.GetSummary(ctx, workspaceID, key)
 	if errors.Is(err, store.ErrNotFound) {
 		prev, err = nil, nil
 	}
 	if err != nil {
-		return false, err
+		return Outcome{}, err
 	}
 	b, err := newBuilder(ctx, s.d.Store, workspaceID, s.d.SendCode, now)
 	if err != nil {
-		return false, err
+		return Outcome{}, err
 	}
 
 	var in *built
 	switch key.Scope {
 	case domain.SummaryScopeTeam:
 		if key.SubjectID != workspaceID {
-			return false, fmt.Errorf("%w: team %q", ErrUnknownSubject, key.SubjectID)
+			return Outcome{}, fmt.Errorf("%w: team %q", ErrUnknownSubject, key.SubjectID)
 		}
 		if in, err = b.team(ctx); err != nil {
-			return false, err
+			return Outcome{}, err
 		}
 		if in == nil {
-			// No activity: no call and no summary; close what is still open.
-			return false, s.resolveAttention(ctx, workspaceID, now)
+			// No activity: no call; close what is still open and clear a stale mark,
+			// keeping whatever version exists.
+			if err := s.resolveAttention(ctx, workspaceID, now); err != nil {
+				return Outcome{}, err
+			}
+			if prev == nil || prev.Status == domain.SummaryFresh {
+				return Outcome{}, nil
+			}
+			next := *prev
+			next.Status, next.DirtyAt, next.Error = domain.SummaryFresh, nil, nil
+			return s.save(ctx, prev, &next)
 		}
 	case domain.SummaryScopeAgent, domain.SummaryScopeBranch:
 		if in, err = b.subject(ctx, key, prev); err != nil {
-			return false, err
+			return Outcome{}, err
 		}
 	default:
-		return false, fmt.Errorf("summaries: unknown scope %q", key.Scope)
+		return Outcome{}, fmt.Errorf("summaries: unknown scope %q", key.Scope)
 	}
 
 	if prev != nil && prev.InputHash != nil && *prev.InputHash == in.hash {
@@ -106,16 +123,16 @@ func (s *Service) Regenerate(ctx context.Context, workspaceID string, key store.
 	if key.Scope == domain.SummaryScopeTeam {
 		attention, err := attentionItems(workspaceID, items, b.signals, now)
 		if err != nil {
-			return false, err
+			return Outcome{}, err
 		}
 		if err := s.d.Store.ReplaceOpenAttention(ctx, workspaceID, attention, now); err != nil {
-			return false, err
+			return Outcome{}, err
 		}
 	}
 
 	next, err := base(workspaceID, key, prev)
 	if err != nil {
-		return false, err
+		return Outcome{}, err
 	}
 	next.Headline, next.Bullets, next.Status = out.Headline, bullets, domain.SummaryFresh
 	next.InputHash, next.SourceSeq, next.DirtyAt = domain.Ptr(in.hash), in.lastSeq, nil
@@ -126,26 +143,29 @@ func (s *Service) Regenerate(ctx context.Context, workspaceID string, key store.
 
 // fail saves the summary as failed with the error, keeping the last good version and
 // leaving its input unconsumed.
-func (s *Service) fail(ctx context.Context, ws string, key store.SummaryKey, prev *domain.Summary, cause error) (bool, error) {
+func (s *Service) fail(ctx context.Context, ws string, key store.SummaryKey, prev *domain.Summary, cause error) (Outcome, error) {
 	s.d.Log.Warn("summary: generation failed", "workspace", ws, "scope", key.Scope, "subject", key.SubjectID, "error", cause)
 	next, err := base(ws, key, prev)
 	if err != nil {
-		return false, err
+		return Outcome{}, err
 	}
 	next.Status, next.Error, next.DirtyAt = domain.SummaryFailed, domain.Ptr(cause.Error()), nil
 	return s.save(ctx, prev, next)
 }
 
-func (s *Service) save(ctx context.Context, prev, next *domain.Summary) (bool, error) {
+func (s *Service) save(ctx context.Context, prev, next *domain.Summary) (Outcome, error) {
 	if err := s.d.Store.PutSummary(ctx, next); err != nil {
-		return false, err
+		return Outcome{}, err
 	}
-	changed := prev == nil || prev.Headline != next.Headline || prev.Status != next.Status ||
-		!sameBullets(prev.Bullets, next.Bullets)
-	if changed && s.d.OnSaved != nil {
+	o := Outcome{StatusChanged: prev == nil || prev.Status != next.Status}
+	if next.GeneratedAt != nil {
+		o.ContentChanged = prev == nil || prev.GeneratedAt == nil || prev.Headline != next.Headline ||
+			!sameBullets(prev.Bullets, next.Bullets)
+	}
+	if (o.StatusChanged || o.ContentChanged) && s.d.OnSaved != nil {
 		s.d.OnSaved(next.WorkspaceID, *next)
 	}
-	return changed, nil
+	return o, nil
 }
 
 func (s *Service) resolveAttention(ctx context.Context, ws string, now time.Time) error {
