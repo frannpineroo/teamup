@@ -376,8 +376,8 @@ Op {
 | `pr.create` | pullRequest | `taskId`, `title`, `branch`, `base`, `headSha`, `draft?` |
 | `pr.update` | pullRequest | `title?`, `state?` |
 | `review.decide` | reviewDecision | `prId`, `commitSha`, `decision`, `note?` |
-| `agent.run.start` | agentRun | `agentId`, `taskId?`, `threadId?` (phase 6) |
-| `agent.run.update` | agentRun | `status`, `error?` (phase 6) |
+| `agent.run.start` | agentRun | `agentId?` or `cli?` (one is required), `taskId?` (must exist in the workspace), `threadId?`, `branch?`. `startedBy` is the op's actor |
+| `agent.run.update` | agentRun | `status`, `error?`, `diffstat?` (`[{path, additions, deletions}]`, first 200 kept), `patch?` (oplog only, never stored on the run). The run must belong to the workspace; every update sets `lastActivityAt` |
 | `git.push` | branch | `branch`, `headSha`, `commits`, `forced?`, `newBranch?` (phase 6c; sent by the desktop for each push read from the clone's reflog) |
 
 Server-side validation for every op: the actor must be a workspace member, the target must

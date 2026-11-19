@@ -1254,11 +1254,16 @@ func testAgentRunNullableAgentAndNewFields(t *testing.T, s store.Store) {
 		}
 		run.Status = domain.RunSucceeded
 		run.Diffstat = nil
+		run.Error = domain.Ptr("boom")
+		run.LastActivityAt = domain.Ptr(last.Add(time.Minute))
+		run.FinishedAt = domain.Ptr(last.Add(time.Minute))
 		return tx.PutAgentRun(ctx, run)
 	}))
 	runs, err = s.ListAgentRuns(ctx, "w1")
 	must(t, err)
-	if runs[0].Status != domain.RunSucceeded || len(runs[0].Diffstat) != 0 || domain.Deref(runs[0].CLI) != "claude" {
+	if runs[0].Status != domain.RunSucceeded || len(runs[0].Diffstat) != 0 || domain.Deref(runs[0].CLI) != "claude" ||
+		domain.Deref(runs[0].Error) != "boom" || runs[0].FinishedAt == nil ||
+		runs[0].LastActivityAt == nil || !runs[0].LastActivityAt.Equal(last.Add(time.Minute)) {
 		t.Fatalf("after update = %+v", runs[0])
 	}
 }

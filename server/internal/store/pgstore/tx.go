@@ -672,7 +672,8 @@ func (t *pgTx) PutAgentRun(ctx context.Context, r *domain.AgentRun) error {
 	}
 	return t.exec(ctx, "put agent run %q", r.ID, `insert into agent_runs (`+agentRunCols+`)
 		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
-		on conflict (id) do update set status = excluded.status, worktree_path = excluded.worktree_path,
+		on conflict (id) do update set agent_id = excluded.agent_id, cli = excluded.cli,
+			started_by = excluded.started_by, status = excluded.status, worktree_path = excluded.worktree_path,
 			error = excluded.error, diffstat = excluded.diffstat, last_activity_at = excluded.last_activity_at,
 			branch = excluded.branch, started_at = excluded.started_at, finished_at = excluded.finished_at,
 			updated_at = excluded.updated_at
