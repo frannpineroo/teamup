@@ -219,12 +219,13 @@ func (s *Store) SummaryFacts(ctx context.Context, workspaceID string) (*store.Su
 	})
 	step("task threads", func() (e error) {
 		f.TaskThreads, e = list(ctx, s.pool, scanThread, `select `+threadCols+` from threads
-			where workspace_id = $1 and kind = 'task' order by id`, workspaceID)
+			where workspace_id = $1 and kind = 'task' and visibility in ('team', 'org') order by id`, workspaceID)
 		return
 	})
 	step("task messages", func() (e error) {
 		f.TaskMessages, e = list(ctx, s.pool, scanMessage, `select `+prefixed("m", messageCols)+` from messages m
 			join threads th on th.id = m.thread_id where th.workspace_id = $1 and th.kind = 'task'
+			and th.visibility in ('team', 'org')
 			order by m.created_at, m.id`, workspaceID)
 		return
 	})

@@ -243,7 +243,7 @@ func (s *Store) SummaryFacts(_ context.Context, workspaceID string) (*store.Summ
 	sort.Slice(f.ReviewDecisions, func(i, j int) bool { return f.ReviewDecisions[i].ID < f.ReviewDecisions[j].ID })
 	taskThread := map[string]bool{}
 	for id, th := range d.threads {
-		if th.Kind == domain.ThreadTask {
+		if th.Kind == domain.ThreadTask && th.Visibility != domain.VisibilityPrivate {
 			taskThread[id] = true
 			f.TaskThreads = append(f.TaskThreads, *th)
 		}

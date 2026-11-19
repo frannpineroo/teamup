@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -1279,7 +1280,7 @@ func testSummaryFacts(t *testing.T, s store.Store) {
 		for i, tk := range []struct {
 			id     string
 			branch *string
-		}{{"t1", domain.Ptr("feat/a")}, {"t2", nil}} {
+		}{{"t1", domain.Ptr("feat/a")}, {"t2", nil}, {"t3", nil}} {
 			if err := tx.PutTask(ctx, &domain.Task{ID: tk.id, WorkspaceID: "w1", Seq: i + 1, Title: tk.id, Status: domain.TaskBacklog,
 				Branch: tk.branch, CreatedBy: "u1", CreatedAt: n, UpdatedAt: n}); err != nil {
 				return err
@@ -1296,9 +1297,11 @@ func testSummaryFacts(t *testing.T, s store.Store) {
 			Decision: domain.ReviewRejected, ActorID: "u1", CreatedAt: n}); err != nil {
 			return err
 		}
-		// A private task thread is still a task thread; the private chat must never appear.
+		// Only team and org task threads count: private task threads and chats never appear.
 		threads := []*domain.Thread{
-			{ID: "th-task", Kind: domain.ThreadTask, SubjectID: domain.Ptr("t1"), Visibility: domain.VisibilityPrivate},
+			{ID: "th-task", Kind: domain.ThreadTask, SubjectID: domain.Ptr("t1"), Visibility: domain.VisibilityTeam},
+			{ID: "th-task-org", Kind: domain.ThreadTask, SubjectID: domain.Ptr("t2"), Visibility: domain.VisibilityOrg},
+			{ID: "th-task-private", Kind: domain.ThreadTask, SubjectID: domain.Ptr("t3"), Visibility: domain.VisibilityPrivate},
 			{ID: "th-chat", Kind: domain.ThreadChat, Title: domain.Ptr("chat"), Visibility: domain.VisibilityPrivate},
 		}
 		for _, th := range threads {
@@ -1324,7 +1327,7 @@ func testSummaryFacts(t *testing.T, s store.Store) {
 	for _, tk := range f.Tasks {
 		tasks = append(tasks, tk.ID)
 	}
-	if !sameIDs(tasks, []string{"t1", "t2"}) {
+	if !sameIDs(tasks, []string{"t1", "t2", "t3"}) {
 		t.Fatalf("tasks = %v", tasks)
 	}
 	if len(f.ChecklistItems) != 1 || f.ChecklistItems[0].TaskID != "t1" {
@@ -1336,10 +1339,15 @@ func testSummaryFacts(t *testing.T, s store.Store) {
 	if len(f.ReviewDecisions) != 1 || f.ReviewDecisions[0].ID != "rd1" {
 		t.Fatalf("reviews = %+v", f.ReviewDecisions)
 	}
-	if len(f.TaskThreads) != 1 || f.TaskThreads[0].ID != "th-task" {
+	if len(f.TaskThreads) != 2 || f.TaskThreads[0].ID != "th-task" || f.TaskThreads[1].ID != "th-task-org" {
 		t.Fatalf("task threads = %+v", f.TaskThreads)
 	}
-	if len(f.TaskMessages) != 1 || f.TaskMessages[0].ID != "th-task-msg" || f.TaskMessages[0].Body != "hi" {
+	var msgs []string
+	for _, m := range f.TaskMessages {
+		msgs = append(msgs, m.ID)
+	}
+	sort.Strings(msgs)
+	if !sameIDs(msgs, []string{"th-task-msg", "th-task-org-msg"}) || f.TaskMessages[0].Body != "hi" {
 		t.Fatalf("task messages = %+v", f.TaskMessages)
 	}
 	if _, err := s.SummaryFacts(ctx, "nope"); !errors.Is(err, store.ErrNotFound) {

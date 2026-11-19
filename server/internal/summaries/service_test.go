@@ -361,3 +361,92 @@ func TestTeamNoActivityNoCall(t *testing.T) {
 		t.Fatalf("OnSaved = %+v", e.saved)
 	}
 }
+
+func TestBranchInputExcludesPrivateThread(t *testing.T) {
+	e := newEnv(t, false)
+	e.apply(func(tx store.Tx) error {
+		for i, th := range []struct {
+			id, task string
+			vis      domain.ThreadVisibility
+		}{{"th-team", "t1", domain.VisibilityTeam}, {"th-private", "t2", domain.VisibilityPrivate}} {
+			if err := tx.PutTask(bg, &domain.Task{ID: th.task, WorkspaceID: ws, Seq: i + 1, Title: th.task, Status: domain.TaskInProgress,
+				Branch: domain.Ptr("feat/a"), CreatedBy: "u1", CreatedAt: e.now, UpdatedAt: e.now}); err != nil {
+				return err
+			}
+			if err := tx.PutThread(bg, &domain.Thread{ID: th.id, WorkspaceID: ws, Kind: domain.ThreadTask, SubjectID: domain.Ptr(th.task),
+				Visibility: th.vis, CreatedBy: "u1", CreatedAt: e.now, UpdatedAt: e.now}); err != nil {
+				return err
+			}
+		}
+		if err := tx.PutMessage(bg, &domain.Message{ID: "m-team", ThreadID: "th-team", AuthorID: "u1", AuthorKind: domain.ActorUser,
+			Body: "public words", CreatedAt: e.now}); err != nil {
+			return err
+		}
+		return tx.PutMessage(bg, &domain.Message{ID: "m-private", ThreadID: "th-private", AuthorID: "u1", AuthorKind: domain.ActorUser,
+			Body: "private words", CreatedAt: e.now})
+	})
+	e.op(domain.OpMessageCreate, "m-team", map[string]any{"threadId": "th-team", "body": "public words"})
+	e.op(domain.OpMessageCreate, "m-private", map[string]any{"threadId": "th-private", "body": "private words"})
+	e.op(domain.OpMessageUpdate, "m-private", map[string]any{"body": "private edit"})
+	e.regen(branchKey("feat/a"))
+	raw := string(e.prov.last(t).Input)
+	if !strings.Contains(raw, "public words") {
+		t.Fatalf("team thread message missing: %s", raw)
+	}
+	if strings.Contains(raw, "private words") || strings.Contains(raw, "private edit") {
+		t.Fatalf("private thread reached the model: %s", raw)
+	}
+}
+
+func TestBranchInputExcludesThreadMadePrivate(t *testing.T) {
+	e := newEnv(t, false)
+	e.apply(func(tx store.Tx) error {
+		if err := tx.PutTask(bg, &domain.Task{ID: "t1", WorkspaceID: ws, Seq: 1, Title: "Login", Status: domain.TaskInProgress,
+			Branch: domain.Ptr("feat/a"), CreatedBy: "u1", CreatedAt: e.now, UpdatedAt: e.now}); err != nil {
+			return err
+		}
+		return tx.PutThread(bg, &domain.Thread{ID: "th1", WorkspaceID: ws, Kind: domain.ThreadTask, SubjectID: domain.Ptr("t1"),
+			Visibility: domain.VisibilityTeam, CreatedBy: "u1", CreatedAt: e.now, UpdatedAt: e.now})
+	})
+	e.op(domain.OpThreadCreate, "th1", map[string]any{"kind": "task", "subjectId": "t1", "visibility": "team"})
+	e.op(domain.OpMessageCreate, "m1", map[string]any{"threadId": "th1", "body": "said before going private"})
+	e.apply(func(tx store.Tx) error {
+		if err := tx.PutMessage(bg, &domain.Message{ID: "m1", ThreadID: "th1", AuthorID: "u1", AuthorKind: domain.ActorUser,
+			Body: "said before going private", CreatedAt: e.now}); err != nil {
+			return err
+		}
+		th, err := tx.GetThread(bg, "th1")
+		if err != nil {
+			return err
+		}
+		th.Visibility = domain.VisibilityPrivate
+		return tx.PutThread(bg, th)
+	})
+	e.op(domain.OpThreadUpdate, "th1", map[string]any{"visibility": "private"})
+	e.regen(branchKey("feat/a"))
+	if raw := string(e.prov.last(t).Input); strings.Contains(raw, "said before going private") {
+		t.Fatalf("message of a thread made private reached the model: %s", raw)
+	}
+}
+
+func TestOpRingKeepsLast(t *testing.T) {
+	for _, n := range []int{0, 1, maxInputOps, maxInputOps + 1, 2*maxInputOps + 7} {
+		r := newOpRing(maxInputOps)
+		for i := 1; i <= n; i++ {
+			r.add(domain.Op{Seq: int64(i)})
+		}
+		got := r.ops()
+		want := n
+		if want > maxInputOps {
+			want = maxInputOps
+		}
+		if len(got) != want || cap(r.buf) != maxInputOps {
+			t.Fatalf("n=%d: len=%d cap=%d", n, len(got), cap(r.buf))
+		}
+		for i, op := range got {
+			if op.Seq != int64(n-want+i+1) {
+				t.Fatalf("n=%d: ops[%d].seq = %d", n, i, op.Seq)
+			}
+		}
+	}
+}

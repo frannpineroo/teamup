@@ -7,8 +7,8 @@ import (
 	"github.com/frannpineroo/teamup/server/internal/store"
 )
 
-// validator knows which sources exist in the workspace. Messages count only in task
-// threads, the only threads summaries read.
+// validator knows which sources exist in the workspace. Messages count only in team or
+// org task threads, the only threads summaries read.
 type validator struct {
 	ids      map[domain.SourceType]map[string]bool
 	branches map[string]bool

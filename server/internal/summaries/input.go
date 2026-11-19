@@ -31,8 +31,10 @@ var ErrUnknownSubject = errors.New("summaries: unknown subject")
 
 // OpIndex maps op entities to the agent and branch summaries they affect, following the
 // spec's "Desactualizado" table. Build it from the current facts; Keys learns from the
-// ops it reads (a checklist.add, message.create, pr.create, agent.run.start or a task
-// thread's thread.create), so later ops on the same entities resolve too.
+// ops it reads (a checklist.add, message.create, pr.create or agent.run.start), so later
+// ops on the same entities resolve too. Task threads are known only from the facts, which
+// hold no private thread: message ops in a private thread, or one made private later,
+// resolve to nothing.
 type OpIndex struct {
 	taskBranch    map[string]string // task id -> branch
 	checklistTask map[string]string // checklist item id -> task id
@@ -94,12 +96,10 @@ func AffectedKeys(f *store.SummaryFacts, runs []domain.AgentRun, ops []domain.Op
 // Keys returns the summaries one op affects and records what the op teaches the index.
 func (x *OpIndex) Keys(op domain.Op) []store.SummaryKey {
 	var p struct {
-		Branch    *string           `json:"branch"`
-		TaskID    string            `json:"taskId"`
-		ThreadID  string            `json:"threadId"`
-		PrID      string            `json:"prId"`
-		Kind      domain.ThreadKind `json:"kind"`
-		SubjectID *string           `json:"subjectId"`
+		Branch   *string `json:"branch"`
+		TaskID   string  `json:"taskId"`
+		ThreadID string  `json:"threadId"`
+		PrID     string  `json:"prId"`
 	}
 	_ = json.Unmarshal(op.Payload, &p) // a malformed payload simply resolves nothing
 	id := op.EntityID
@@ -143,10 +143,6 @@ func (x *OpIndex) Keys(op domain.Op) []store.SummaryKey {
 		branch(x.taskBranch[p.TaskID])
 	case domain.OpChecklistUpdate, domain.OpChecklistRemove:
 		branch(x.taskBranch[x.checklistTask[id]])
-	case domain.OpThreadCreate:
-		if p.Kind == domain.ThreadTask && p.SubjectID != nil {
-			x.threadTask[id] = *p.SubjectID
-		}
 	case domain.OpMessageCreate:
 		x.messageThread[id] = p.ThreadID
 		branch(x.taskBranch[x.threadTask[p.ThreadID]])
@@ -479,7 +475,7 @@ func (b *builder) branchFacts(ctx context.Context, branch string) (branchFacts, 
 // key. lastSeq is the highest relevant seq, or since when there is none.
 func (b *builder) relevantOps(ctx context.Context, key store.SummaryKey, since int64) ([]domain.Op, int64, error) {
 	x := NewOpIndex(b.facts, b.runs)
-	var out []domain.Op
+	ring := newOpRing(maxInputOps)
 	lastSeq, cursor := since, since
 	for {
 		page, more, err := b.st.ListOps(ctx, b.ws, cursor, opsPageSize)
@@ -490,7 +486,7 @@ func (b *builder) relevantOps(ctx context.Context, key store.SummaryKey, since i
 			cursor = op.Seq
 			for _, k := range x.Keys(op) {
 				if k == key {
-					out = append(out, op)
+					ring.add(op)
 					lastSeq = op.Seq
 					break
 				}
@@ -500,10 +496,31 @@ func (b *builder) relevantOps(ctx context.Context, key store.SummaryKey, since i
 			break
 		}
 	}
-	if len(out) > maxInputOps {
-		out = out[len(out)-maxInputOps:]
+	return ring.ops(), lastSeq, nil
+}
+
+// opRing keeps the last cap ops added, so scanning a long oplog holds at most cap ops.
+type opRing struct {
+	buf  []domain.Op
+	next int // index the next op goes to once buf is full
+}
+
+func newOpRing(n int) *opRing { return &opRing{buf: make([]domain.Op, 0, n)} }
+
+func (r *opRing) add(op domain.Op) {
+	if len(r.buf) < cap(r.buf) {
+		r.buf = append(r.buf, op)
+		return
 	}
-	return out, lastSeq, nil
+	r.buf[r.next] = op
+	r.next = (r.next + 1) % len(r.buf)
+}
+
+// ops returns the kept ops, oldest first.
+func (r *opRing) ops() []domain.Op {
+	out := make([]domain.Op, 0, len(r.buf))
+	out = append(out, r.buf[r.next:]...)
+	return append(out, r.buf[:r.next]...)
 }
 
 // payload is what of an op's payload reaches the model. An agent run's patch is code:

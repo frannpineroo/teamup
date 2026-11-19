@@ -31,7 +31,7 @@ func TestFakeDeterministic(t *testing.T) {
 		t.Fatalf("calls = %d", f.Calls())
 	}
 	var out Output
-	if err := json.Unmarshal(a.Output, &out); err != nil || out.Headline == "" || len(out.Bullets) == 0 {
+	if err := json.Unmarshal(a.Output, &out); err != nil || out.Headline == "" {
 		t.Fatalf("output = %s err=%v", a.Output, err)
 	}
 }
@@ -115,5 +115,45 @@ func TestOutputSchemaBranchHasNot(t *testing.T) {
 		if _, ok := props["headline"]; !ok {
 			t.Fatal("no headline")
 		}
+	}
+}
+
+func TestFakeBulletSourceFromInput(t *testing.T) {
+	f := NewFake()
+	agent := `{"scope":"agent","facts":{"run":{"id":"run7","status":"running"},"signals":[]},"ops":[]}`
+	res, _ := summarize(t, f, domain.SummaryScopeAgent, agent)
+	var out Output
+	if err := json.Unmarshal(res.Output, &out); err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Bullets) != 1 || out.Bullets[0].Source != (domain.SummarySource{Type: domain.SourceAgentRun, ID: "run7"}) {
+		t.Fatalf("agent bullets = %+v", out.Bullets)
+	}
+	again, _ := summarize(t, f, domain.SummaryScopeAgent, agent)
+	if string(again.Output) != string(res.Output) {
+		t.Fatal("not deterministic")
+	}
+
+	branch := `{"scope":"branch","facts":{"branch":"feat/a","tasks":[],"pullRequests":[],"runs":[],"signals":[]},"ops":[]}`
+	res, _ = summarize(t, f, domain.SummaryScopeBranch, branch)
+	out = Output{}
+	_ = json.Unmarshal(res.Output, &out)
+	if len(out.Bullets) != 1 || out.Bullets[0].Source != (domain.SummarySource{Type: domain.SourceBranch, ID: "feat/a"}) {
+		t.Fatalf("branch bullets = %+v", out.Bullets)
+	}
+
+	team := `{"scope":"team","summaries":[{"scope":"agent","subjectId":"run1","headline":"h","bullets":[{"text":"x","source":{"type":"task","id":"t9"}}]}],"signals":[]}`
+	res, _ = summarize(t, f, domain.SummaryScopeTeam, team)
+	out = Output{}
+	_ = json.Unmarshal(res.Output, &out)
+	if len(out.Bullets) != 1 || out.Bullets[0].Source != (domain.SummarySource{Type: domain.SourceTask, ID: "t9"}) {
+		t.Fatalf("team bullets = %+v", out.Bullets)
+	}
+
+	res, _ = summarize(t, f, domain.SummaryScopeBranch, `{"x":1}`)
+	out = Output{}
+	_ = json.Unmarshal(res.Output, &out)
+	if len(out.Bullets) != 0 || out.Headline == "" {
+		t.Fatalf("no source: %+v", out)
 	}
 }

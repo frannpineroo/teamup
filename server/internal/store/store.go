@@ -207,13 +207,14 @@ type Store interface {
 }
 
 // SummaryFacts is the workspace state the summaries service reads. Threads are limited to
-// task threads (kind task) and messages to theirs: no member or chat thread is ever read.
+// task threads (kind task) with team or org visibility, and messages to theirs: no private
+// thread, member thread or chat is ever read, since summaries reach every member.
 type SummaryFacts struct {
 	Tasks           []domain.Task           // by seq
 	ChecklistItems  []domain.ChecklistItem  // by task, position
 	PullRequests    []domain.PullRequest    // by number
 	ReviewDecisions []domain.ReviewDecision // by id
-	TaskThreads     []domain.Thread         // by id
+	TaskThreads     []domain.Thread         // team or org task threads, by id
 	TaskMessages    []domain.Message        // oldest first
 }
 
