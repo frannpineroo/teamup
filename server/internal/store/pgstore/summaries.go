@@ -178,3 +178,58 @@ func (s *Store) ListAgentRuns(ctx context.Context, workspaceID string) ([]domain
 	}
 	return out, wrap(rows.Err(), "list agent runs %q", workspaceID)
 }
+
+func (s *Store) SummaryFacts(ctx context.Context, workspaceID string) (*store.SummaryFacts, error) {
+	if err := s.requireWorkspace(ctx, "summary facts", workspaceID); err != nil {
+		return nil, err
+	}
+	f := &store.SummaryFacts{}
+	var err error
+	step := func(name string, fn func() error) {
+		if err == nil {
+			if e := fn(); e != nil {
+				err = wrap(e, "summary facts: %s", name)
+			}
+		}
+	}
+	step("tasks", func() (e error) {
+		f.Tasks, e = list(ctx, s.pool, scanTask, `select `+taskCols+` from tasks where workspace_id = $1 order by seq`, workspaceID)
+		return
+	})
+	step("checklist items", func() (e error) {
+		f.ChecklistItems, e = list(ctx, s.pool, func(r scanner) (*domain.ChecklistItem, error) {
+			var c domain.ChecklistItem
+			return &c, r.Scan(&c.ID, &c.TaskID, &c.Text, &c.Done, &c.Position, &c.CreatedAt, &c.UpdatedAt)
+		}, `select c.id, c.task_id, c.text, c.done, c.position, c.created_at, c.updated_at from task_checklist_items c
+			join tasks t on t.id = c.task_id where t.workspace_id = $1 order by c.task_id, c.position`, workspaceID)
+		return
+	})
+	step("pull requests", func() (e error) {
+		f.PullRequests, e = list(ctx, s.pool, scanPullRequest, `select `+prCols+`
+			from pull_requests where workspace_id = $1 order by number`, workspaceID)
+		return
+	})
+	step("review decisions", func() (e error) {
+		f.ReviewDecisions, e = list(ctx, s.pool, func(r scanner) (*domain.ReviewDecision, error) {
+			var d domain.ReviewDecision
+			return &d, r.Scan(&d.ID, &d.WorkspaceID, &d.PrID, &d.FilePath, &d.CommitSha, &d.Decision, &d.ActorID, &d.Note, &d.CreatedAt)
+		}, `select id, workspace_id, pr_id, file_path, commit_sha, decision, actor_id, note, created_at
+			from review_decisions where workspace_id = $1 order by id`, workspaceID)
+		return
+	})
+	step("task threads", func() (e error) {
+		f.TaskThreads, e = list(ctx, s.pool, scanThread, `select `+threadCols+` from threads
+			where workspace_id = $1 and kind = 'task' order by id`, workspaceID)
+		return
+	})
+	step("task messages", func() (e error) {
+		f.TaskMessages, e = list(ctx, s.pool, scanMessage, `select `+prefixed("m", messageCols)+` from messages m
+			join threads th on th.id = m.thread_id where th.workspace_id = $1 and th.kind = 'task'
+			order by m.created_at, m.id`, workspaceID)
+		return
+	})
+	if err != nil {
+		return nil, err
+	}
+	return f, nil
+}

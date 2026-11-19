@@ -51,6 +51,8 @@ func (d *workspaceData) copy() *workspaceData {
 		events:          append([]*domain.Event(nil), d.events...),
 		reviewDecisions: copyMap(d.reviewDecisions),
 		agentRuns:       copyMap(d.agentRuns),
+		summaries:       copyMap(d.summaries),
+		attention:       copyMap(d.attention),
 		oplog:           append([]domain.Op(nil), d.oplog...),
 		opsByID:         make(map[string]int, len(d.opsByID)),
 		seq:             d.seq,

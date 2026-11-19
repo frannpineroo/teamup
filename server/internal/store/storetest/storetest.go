@@ -42,6 +42,8 @@ func Run(t *testing.T, open Opener) {
 	t.Run("list stale across workspaces", func(t *testing.T) { testListStaleAcrossWorkspaces(t, open(t)) })
 	t.Run("replace open attention", func(t *testing.T) { testReplaceOpenAttention(t, open(t)) })
 	t.Run("agent run nullable agent", func(t *testing.T) { testAgentRunNullableAgentAndNewFields(t, open(t)) })
+	t.Run("summary facts", func(t *testing.T) { testSummaryFacts(t, open(t)) })
+	t.Run("summaries survive apply", func(t *testing.T) { testSummariesSurviveApply(t, open(t)) })
 }
 
 var ctx = context.Background()
@@ -1266,4 +1268,104 @@ func testAgentRunNullableAgentAndNewFields(t *testing.T, s store.Store) {
 		runs[0].LastActivityAt == nil || !runs[0].LastActivityAt.Equal(last.Add(time.Minute)) {
 		t.Fatalf("after update = %+v", runs[0])
 	}
+}
+
+func testSummaryFacts(t *testing.T, s store.Store) {
+	mkUser(t, s, "u1")
+	mkSummaryWorkspaces(t, s, "w1", "w2")
+	n := now()
+	sha := strings.Repeat("a", 40)
+	must(t, s.Apply(ctx, "w1", func(ctx context.Context, tx store.Tx) error {
+		for i, tk := range []struct {
+			id     string
+			branch *string
+		}{{"t1", domain.Ptr("feat/a")}, {"t2", nil}} {
+			if err := tx.PutTask(ctx, &domain.Task{ID: tk.id, WorkspaceID: "w1", Seq: i + 1, Title: tk.id, Status: domain.TaskBacklog,
+				Branch: tk.branch, CreatedBy: "u1", CreatedAt: n, UpdatedAt: n}); err != nil {
+				return err
+			}
+		}
+		if err := tx.PutChecklistItem(ctx, &domain.ChecklistItem{ID: "c1", TaskID: "t1", Text: "x", Position: 0, CreatedAt: n, UpdatedAt: n}); err != nil {
+			return err
+		}
+		if err := tx.PutPullRequest(ctx, &domain.PullRequest{ID: "pr1", WorkspaceID: "w1", Number: 1, Title: "pr", State: domain.PrOpen,
+			AuthorID: "u1", TaskID: domain.Ptr("t1"), Branch: "feat/a", Base: "main", HeadSha: sha, CreatedAt: n, UpdatedAt: n}); err != nil {
+			return err
+		}
+		if err := tx.PutReviewDecision(ctx, &domain.ReviewDecision{ID: "rd1", WorkspaceID: "w1", PrID: domain.Ptr("pr1"), CommitSha: sha,
+			Decision: domain.ReviewRejected, ActorID: "u1", CreatedAt: n}); err != nil {
+			return err
+		}
+		// A private task thread is still a task thread; the private chat must never appear.
+		threads := []*domain.Thread{
+			{ID: "th-task", Kind: domain.ThreadTask, SubjectID: domain.Ptr("t1"), Visibility: domain.VisibilityPrivate},
+			{ID: "th-chat", Kind: domain.ThreadChat, Title: domain.Ptr("chat"), Visibility: domain.VisibilityPrivate},
+		}
+		for _, th := range threads {
+			th.WorkspaceID, th.CreatedBy, th.CreatedAt, th.UpdatedAt = "w1", "u1", n, n
+			if err := tx.PutThread(ctx, th); err != nil {
+				return err
+			}
+			if err := tx.PutMessage(ctx, &domain.Message{ID: th.ID + "-msg", ThreadID: th.ID, AuthorID: "u1",
+				AuthorKind: domain.ActorUser, Body: "hi", CreatedAt: n}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+	must(t, s.Apply(ctx, "w2", func(ctx context.Context, tx store.Tx) error {
+		return tx.PutTask(ctx, &domain.Task{ID: "tx", WorkspaceID: "w2", Seq: 1, Title: "x", Status: domain.TaskBacklog,
+			CreatedBy: "u1", CreatedAt: n, UpdatedAt: n})
+	}))
+
+	f, err := s.SummaryFacts(ctx, "w1")
+	must(t, err)
+	var tasks []string
+	for _, tk := range f.Tasks {
+		tasks = append(tasks, tk.ID)
+	}
+	if !sameIDs(tasks, []string{"t1", "t2"}) {
+		t.Fatalf("tasks = %v", tasks)
+	}
+	if len(f.ChecklistItems) != 1 || f.ChecklistItems[0].TaskID != "t1" {
+		t.Fatalf("checklist = %+v", f.ChecklistItems)
+	}
+	if len(f.PullRequests) != 1 || f.PullRequests[0].ID != "pr1" {
+		t.Fatalf("prs = %+v", f.PullRequests)
+	}
+	if len(f.ReviewDecisions) != 1 || f.ReviewDecisions[0].ID != "rd1" {
+		t.Fatalf("reviews = %+v", f.ReviewDecisions)
+	}
+	if len(f.TaskThreads) != 1 || f.TaskThreads[0].ID != "th-task" {
+		t.Fatalf("task threads = %+v", f.TaskThreads)
+	}
+	if len(f.TaskMessages) != 1 || f.TaskMessages[0].ID != "th-task-msg" || f.TaskMessages[0].Body != "hi" {
+		t.Fatalf("task messages = %+v", f.TaskMessages)
+	}
+	if _, err := s.SummaryFacts(ctx, "nope"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("unknown workspace: %v", err)
+	}
+}
+
+func testSummariesSurviveApply(t *testing.T, s store.Store) {
+	mkUser(t, s, "u1")
+	mkSummaryWorkspaces(t, s, "w1")
+	n := now()
+	key := store.SummaryKey{Scope: domain.SummaryScopeAgent, SubjectID: "run1"}
+	must(t, s.PutSummary(ctx, &domain.Summary{ID: "s1", WorkspaceID: "w1", Scope: key.Scope, SubjectID: key.SubjectID,
+		Headline: "h", Status: domain.SummaryFresh}))
+	must(t, s.ReplaceOpenAttention(ctx, "w1", []domain.AttentionItem{{ID: "a1", Kind: domain.AttentionAgentWaiting,
+		Reason: "r", Source: domain.SummarySource{Type: domain.SourceAgentRun, ID: "run1"}, Severity: domain.SeverityHigh, CreatedAt: n}}, n))
+	must(t, s.Apply(ctx, "w1", func(ctx context.Context, tx store.Tx) error {
+		return tx.PutTask(ctx, &domain.Task{ID: "t1", WorkspaceID: "w1", Seq: 1, Title: "t", Status: domain.TaskBacklog,
+			CreatedBy: "u1", CreatedAt: n, UpdatedAt: n})
+	}))
+	if got, err := s.GetSummary(ctx, "w1", key); err != nil || got.Headline != "h" {
+		t.Fatalf("summary after apply = %+v, %v", got, err)
+	}
+	if open, err := s.ListOpenAttention(ctx, "w1"); err != nil || len(open) != 1 {
+		t.Fatalf("attention after apply = %+v, %v", open, err)
+	}
+	must(t, s.PutSummary(ctx, &domain.Summary{ID: "s2", WorkspaceID: "w1", Scope: domain.SummaryScopeTeam, SubjectID: "w1",
+		Headline: "t", Status: domain.SummaryFresh}))
 }

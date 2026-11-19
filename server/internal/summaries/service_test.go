@@ -1,0 +1,363 @@
+package summaries
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/frannpineroo/teamup/server/internal/domain"
+	"github.com/frannpineroo/teamup/server/internal/store"
+	"github.com/frannpineroo/teamup/server/internal/store/memstore"
+)
+
+var bg = context.Background()
+
+// recorder delegates to a Fake and keeps every request it saw.
+type recorder struct {
+	*Fake
+	mu   sync.Mutex
+	reqs []Request
+}
+
+func (r *recorder) Summarize(ctx context.Context, req Request) (Result, error) {
+	r.mu.Lock()
+	r.reqs = append(r.reqs, req)
+	r.mu.Unlock()
+	return r.Fake.Summarize(ctx, req)
+}
+
+func (r *recorder) last(t *testing.T) Request {
+	t.Helper()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.reqs) == 0 {
+		t.Fatal("no model call")
+	}
+	return r.reqs[len(r.reqs)-1]
+}
+
+type env struct {
+	t     *testing.T
+	st    *memstore.Store
+	prov  *recorder
+	svc   *Service
+	now   time.Time
+	log   *bytes.Buffer
+	saved []domain.Summary
+	opN   int
+}
+
+const ws = "w1"
+
+func newEnv(t *testing.T, sendCode bool) *env {
+	t.Helper()
+	e := &env{t: t, st: memstore.New(), prov: &recorder{Fake: NewFake()}, log: &bytes.Buffer{},
+		now: time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)}
+	n := e.now.Add(-30 * 24 * time.Hour)
+	e.must(e.st.CreateUser(bg, &domain.User{ID: "u1", Email: "ana@example.com", Name: "Ana Gómez", Initials: "AG", CreatedAt: n, UpdatedAt: n}))
+	e.must(e.st.CreateOrg(bg, &domain.Organization{ID: "o1", Name: "o1", Slug: "o1", LicenseKind: domain.LicenseStandard, CreatedAt: n, UpdatedAt: n}))
+	e.must(e.st.CreateWorkspace(bg, &domain.Workspace{ID: ws, OrgID: "o1", Name: "w1", DefaultBranch: "main", CreatedAt: n, UpdatedAt: n}))
+	e.must(e.st.PutWorkspaceMembership(bg, &domain.WorkspaceMembership{WorkspaceID: ws, UserID: "u1", Role: domain.RoleOwner, CreatedAt: n}))
+	e.svc = NewService(Deps{
+		Store: e.st, Provider: e.prov, SendCode: sendCode,
+		Log: slog.New(slog.NewTextHandler(e.log, nil)),
+		Now: func() time.Time { return e.now },
+		OnSaved: func(_ string, s domain.Summary) {
+			e.saved = append(e.saved, s)
+		},
+	})
+	return e
+}
+
+func (e *env) must(err error) {
+	e.t.Helper()
+	if err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *env) apply(fn func(tx store.Tx) error) {
+	e.t.Helper()
+	e.must(e.st.Apply(bg, ws, func(_ context.Context, tx store.Tx) error { return fn(tx) }))
+}
+
+// op appends an op to the oplog and returns its seq.
+func (e *env) op(kind domain.OpKind, entityID string, payload any) int64 {
+	e.t.Helper()
+	b, err := json.Marshal(payload)
+	e.must(err)
+	e.opN++
+	var seq int64
+	e.apply(func(tx store.Tx) error {
+		var err error
+		seq, err = tx.AppendOp(bg, &domain.Op{ID: fmt.Sprintf("op%d", e.opN), Op: kind, EntityType: kind.EntityType(),
+			EntityID: entityID, Payload: b, ActorID: "u1", ActorKind: domain.ActorUser, At: e.now})
+		return err
+	})
+	return seq
+}
+
+// run stores an agent run and its start op.
+func (e *env) run(id string, status domain.AgentRunStatus, branch string, lastActivity time.Time) {
+	e.t.Helper()
+	e.apply(func(tx store.Tx) error {
+		return tx.PutAgentRun(bg, &domain.AgentRun{ID: id, WorkspaceID: ws, CLI: domain.Ptr("claude"), Branch: domain.Ptr(branch),
+			StartedBy: domain.Ptr("u1"), Status: status, LastActivityAt: domain.Ptr(lastActivity), StartedAt: domain.Ptr(lastActivity),
+			CreatedAt: lastActivity, UpdatedAt: lastActivity})
+	})
+	e.op(domain.OpAgentRunStart, id, map[string]any{"cli": "claude", "branch": branch})
+}
+
+func (e *env) setRunStatus(id string, status domain.AgentRunStatus) {
+	e.t.Helper()
+	e.apply(func(tx store.Tx) error {
+		r, err := tx.GetAgentRun(bg, id)
+		if err != nil {
+			return err
+		}
+		r.Status = status
+		r.LastActivityAt = domain.Ptr(e.now)
+		return tx.PutAgentRun(bg, r)
+	})
+	e.op(domain.OpAgentRunUpdate, id, map[string]any{"status": status})
+}
+
+func (e *env) regen(key store.SummaryKey) bool {
+	e.t.Helper()
+	changed, err := e.svc.Regenerate(bg, ws, key)
+	e.must(err)
+	return changed
+}
+
+func (e *env) summary(key store.SummaryKey) *domain.Summary {
+	e.t.Helper()
+	s, err := e.st.GetSummary(bg, ws, key)
+	e.must(err)
+	return s
+}
+
+func agentKey(id string) store.SummaryKey {
+	return store.SummaryKey{Scope: domain.SummaryScopeAgent, SubjectID: id}
+}
+
+func branchKey(b string) store.SummaryKey {
+	return store.SummaryKey{Scope: domain.SummaryScopeBranch, SubjectID: b}
+}
+
+var teamKey = store.SummaryKey{Scope: domain.SummaryScopeTeam, SubjectID: ws}
+
+func decodeInput(t *testing.T, req Request) subjectInput {
+	t.Helper()
+	var in subjectInput
+	if err := json.Unmarshal(req.Input, &in); err != nil {
+		t.Fatalf("input %s: %v", req.Input, err)
+	}
+	return in
+}
+
+func TestRegenerateSkipsModelWhenHashSame(t *testing.T) {
+	e := newEnv(t, false)
+	e.run("run1", domain.RunRunning, "feat/a", e.now)
+	if !e.regen(agentKey("run1")) {
+		t.Fatal("first regenerate should change")
+	}
+	if e.regen(agentKey("run1")) {
+		t.Fatal("second regenerate changed")
+	}
+	if e.prov.Calls() != 1 {
+		t.Fatalf("calls = %d", e.prov.Calls())
+	}
+	s := e.summary(agentKey("run1"))
+	if s.Status != domain.SummaryFresh || s.InputHash == nil || s.GeneratedAt == nil || !s.GeneratedAt.Equal(e.now) {
+		t.Fatalf("summary = %+v", s)
+	}
+	if len(e.saved) != 1 {
+		t.Fatalf("OnSaved calls = %d", len(e.saved))
+	}
+}
+
+func TestRegenerateIncrementalInput(t *testing.T) {
+	e := newEnv(t, false)
+	e.run("run1", domain.RunRunning, "feat/a", e.now) // seq 1
+	e.setRunStatus("run1", domain.RunPaused)          // seq 2
+	n := int64(2)
+	e.must(e.st.PutSummary(bg, &domain.Summary{ID: "sum1", WorkspaceID: ws, Scope: domain.SummaryScopeAgent, SubjectID: "run1",
+		Headline: "Old headline", Bullets: []domain.SummaryBullet{{Text: "old bullet", Source: domain.SummarySource{Type: domain.SourceAgentRun, ID: "run1"}}},
+		Status: domain.SummaryStale, InputHash: domain.Ptr("old"), SourceSeq: n, GeneratedAt: domain.Ptr(e.now.Add(-time.Hour))}))
+	e.op(domain.OpTaskCreate, "unrelated", map[string]any{"title": "x"}) // seq 3, not relevant
+	e.setRunStatus("run1", domain.RunRunning)                            // seq 4
+	e.setRunStatus("run1", domain.RunSucceeded)                          // seq 5
+	e.regen(agentKey("run1"))
+
+	in := decodeInput(t, e.prov.last(t))
+	if in.Previous == nil || in.Previous.Headline != "Old headline" || len(in.Previous.Bullets) != 1 {
+		t.Fatalf("previous = %+v", in.Previous)
+	}
+	var seqs []int64
+	for _, o := range in.Ops {
+		seqs = append(seqs, o.Seq)
+	}
+	if fmt.Sprint(seqs) != "[4 5]" {
+		t.Fatalf("op seqs = %v", seqs)
+	}
+	if got := e.summary(agentKey("run1")).SourceSeq; got != 5 {
+		t.Fatalf("source seq = %d", got)
+	}
+	raw := string(e.prov.last(t).Input)
+	if strings.Contains(raw, "ana@example.com") || !strings.Contains(raw, "Ana Gómez") {
+		t.Fatalf("input must name people by display name, never email: %s", raw)
+	}
+}
+
+func TestRegenerateCapsOps(t *testing.T) {
+	e := newEnv(t, false)
+	e.run("run1", domain.RunRunning, "feat/a", e.now) // seq 1
+	var last int64
+	for i := 0; i < 249; i++ {
+		last = e.op(domain.OpAgentRunUpdate, "run1", map[string]any{"status": "running"})
+	}
+	e.regen(agentKey("run1"))
+	in := decodeInput(t, e.prov.last(t))
+	if len(in.Ops) != maxInputOps || maxInputOps != 200 {
+		t.Fatalf("ops = %d", len(in.Ops))
+	}
+	if in.Ops[0].Seq != last-199 || in.Ops[199].Seq != last {
+		t.Fatalf("ops window = %d..%d, last %d", in.Ops[0].Seq, in.Ops[199].Seq, last)
+	}
+	if got := e.summary(agentKey("run1")).SourceSeq; got != last {
+		t.Fatalf("source seq = %d, want %d", got, last)
+	}
+}
+
+func TestRegenerateProviderError(t *testing.T) {
+	e := newEnv(t, false)
+	e.run("run1", domain.RunRunning, "feat/a", e.now)
+	e.regen(agentKey("run1"))
+	good := e.summary(agentKey("run1"))
+
+	e.now = e.now.Add(time.Minute)
+	e.setRunStatus("run1", domain.RunPaused)
+	e.prov.FailNext(errors.New("provider down"))
+	if !e.regen(agentKey("run1")) {
+		t.Fatal("failure is a status change")
+	}
+	s := e.summary(agentKey("run1"))
+	if s.Status != domain.SummaryFailed || !strings.Contains(domain.Deref(s.Error), "provider down") {
+		t.Fatalf("summary = %+v", s)
+	}
+	if s.Headline != good.Headline || len(s.Bullets) != len(good.Bullets) || s.GeneratedAt == nil || !s.GeneratedAt.Equal(*good.GeneratedAt) {
+		t.Fatalf("previous version not kept: %+v vs %+v", s, good)
+	}
+	if s.SourceSeq != good.SourceSeq || domain.Deref(s.InputHash) != domain.Deref(good.InputHash) {
+		t.Fatalf("failure consumed input: %+v", s)
+	}
+}
+
+func TestTeamUsesOnlyChildSummaries(t *testing.T) {
+	e := newEnv(t, false)
+	e.apply(func(tx store.Tx) error {
+		if err := tx.PutTask(bg, &domain.Task{ID: "t1", WorkspaceID: ws, Seq: 1, Title: "Login", Status: domain.TaskInProgress,
+			Branch: domain.Ptr("feat/a"), CreatedBy: "u1", CreatedAt: e.now, UpdatedAt: e.now}); err != nil {
+			return err
+		}
+		if err := tx.PutThread(bg, &domain.Thread{ID: "th1", WorkspaceID: ws, Kind: domain.ThreadTask, SubjectID: domain.Ptr("t1"),
+			Visibility: domain.VisibilityTeam, CreatedBy: "u1", CreatedAt: e.now, UpdatedAt: e.now}); err != nil {
+			return err
+		}
+		return tx.PutMessage(bg, &domain.Message{ID: "m1", ThreadID: "th1", AuthorID: "u1", AuthorKind: domain.ActorUser,
+			Body: "secret message body xyz", CreatedAt: e.now})
+	})
+	e.op(domain.OpMessageCreate, "m1", map[string]any{"threadId": "th1", "body": "secret message body xyz"})
+	e.regen(branchKey("feat/a"))
+	if !strings.Contains(string(e.prov.last(t).Input), "secret message body xyz") {
+		t.Fatal("branch input should carry the task thread's messages")
+	}
+	branch := e.summary(branchKey("feat/a"))
+
+	e.regen(teamKey)
+	raw := string(e.prov.last(t).Input)
+	if e.prov.last(t).Scope != domain.SummaryScopeTeam {
+		t.Fatal("last call is not the team")
+	}
+	if strings.Contains(raw, "secret message body xyz") || strings.Contains(raw, "Login") {
+		t.Fatalf("team input reads raw facts: %s", raw)
+	}
+	var in teamInput
+	if err := json.Unmarshal([]byte(raw), &in); err != nil {
+		t.Fatal(err)
+	}
+	if len(in.Summaries) != 1 || in.Summaries[0].Headline != branch.Headline || in.Summaries[0].SubjectID != "feat/a" {
+		t.Fatalf("team summaries = %+v", in.Summaries)
+	}
+}
+
+func TestTeamAddsMissingWaitingAgent(t *testing.T) {
+	e := newEnv(t, false)
+	e.run("run1", domain.RunPaused, "feat/a", e.now.Add(-5*time.Minute))
+	e.run("run2", domain.RunFailed, "feat/b", e.now.Add(-time.Minute))
+	e.regen(teamKey)
+	items, err := e.st.ListOpenAttention(bg, ws)
+	e.must(err)
+	got := map[string]domain.AttentionItem{}
+	for _, it := range items {
+		got[string(it.Kind)+"|"+it.Source.ID] = it
+	}
+	w, ok := got["agent_waiting|run1"]
+	if !ok || w.Reason != "Agent is waiting for input" || w.Severity != domain.SeverityHigh || w.Source.Type != domain.SourceAgentRun {
+		t.Fatalf("items = %+v", items)
+	}
+	b, ok := got["agent_blocked|run2"]
+	if !ok || b.Reason != "Agent exited with an error" || b.Severity != domain.SeverityHigh {
+		t.Fatalf("items = %+v", items)
+	}
+	if len(items) != 2 {
+		t.Fatalf("items = %+v", items)
+	}
+	if s := e.summary(teamKey); s.Status != domain.SummaryFresh {
+		t.Fatalf("team = %+v", s)
+	}
+}
+
+func TestTeamResolvesAttention(t *testing.T) {
+	e := newEnv(t, false)
+	e.run("run1", domain.RunPaused, "feat/a", e.now.Add(-5*time.Minute))
+	e.regen(agentKey("run1"))
+	e.regen(teamKey)
+	if items, _ := e.st.ListOpenAttention(bg, ws); len(items) != 1 {
+		t.Fatalf("open = %+v", items)
+	}
+	e.setRunStatus("run1", domain.RunRunning)
+	e.regen(teamKey)
+	if items, _ := e.st.ListOpenAttention(bg, ws); len(items) != 0 {
+		t.Fatalf("still open = %+v", items)
+	}
+	if e.prov.Calls() != 3 {
+		t.Fatalf("calls = %d", e.prov.Calls())
+	}
+}
+
+func TestTeamNoActivityNoCall(t *testing.T) {
+	e := newEnv(t, false)
+	// A child that never generated does not count.
+	e.must(e.st.MarkSummariesStale(bg, ws, []store.SummaryKey{agentKey("run9")}, e.now))
+	changed, err := e.svc.Regenerate(bg, ws, teamKey)
+	if err != nil || changed {
+		t.Fatalf("changed=%v err=%v", changed, err)
+	}
+	if e.prov.Calls() != 0 {
+		t.Fatalf("calls = %d", e.prov.Calls())
+	}
+	if _, err := e.st.GetSummary(bg, ws, teamKey); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("team saved: %v", err)
+	}
+	if len(e.saved) != 0 {
+		t.Fatalf("OnSaved = %+v", e.saved)
+	}
+}

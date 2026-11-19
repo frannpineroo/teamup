@@ -199,8 +199,22 @@ type Store interface {
 	// are inserted and the rest are resolved at now.
 	ReplaceOpenAttention(ctx context.Context, workspaceID string, items []domain.AttentionItem, now time.Time) error
 	ListAgentRuns(ctx context.Context, workspaceID string) ([]domain.AgentRun, error)
+	// SummaryFacts reads, outside a transaction, the state summaries are built from.
+	// ErrNotFound when the workspace does not exist.
+	SummaryFacts(ctx context.Context, workspaceID string) (*SummaryFacts, error)
 
 	Close() error
+}
+
+// SummaryFacts is the workspace state the summaries service reads. Threads are limited to
+// task threads (kind task) and messages to theirs: no member or chat thread is ever read.
+type SummaryFacts struct {
+	Tasks           []domain.Task           // by seq
+	ChecklistItems  []domain.ChecklistItem  // by task, position
+	PullRequests    []domain.PullRequest    // by number
+	ReviewDecisions []domain.ReviewDecision // by id
+	TaskThreads     []domain.Thread         // by id
+	TaskMessages    []domain.Message        // oldest first
 }
 
 // SummaryKey identifies a summary within a workspace.

@@ -208,3 +208,57 @@ func (s *Store) ListAgentRuns(_ context.Context, workspaceID string) ([]domain.A
 	})
 	return out, nil
 }
+
+func (s *Store) SummaryFacts(_ context.Context, workspaceID string) (*store.SummaryFacts, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if _, ok := s.workspaces[workspaceID]; !ok {
+		return nil, fmt.Errorf("summary facts: workspace %q: %w", workspaceID, store.ErrNotFound)
+	}
+	f := &store.SummaryFacts{}
+	d := s.data[workspaceID]
+	if d == nil {
+		return f, nil
+	}
+	for _, t := range d.tasks {
+		f.Tasks = append(f.Tasks, *t)
+	}
+	sort.Slice(f.Tasks, func(i, j int) bool { return f.Tasks[i].Seq < f.Tasks[j].Seq })
+	for _, c := range d.checklistItems {
+		f.ChecklistItems = append(f.ChecklistItems, *c)
+	}
+	sort.Slice(f.ChecklistItems, func(i, j int) bool {
+		if f.ChecklistItems[i].TaskID != f.ChecklistItems[j].TaskID {
+			return f.ChecklistItems[i].TaskID < f.ChecklistItems[j].TaskID
+		}
+		return f.ChecklistItems[i].Position < f.ChecklistItems[j].Position
+	})
+	for _, pr := range d.pullRequests {
+		f.PullRequests = append(f.PullRequests, *pr)
+	}
+	sort.Slice(f.PullRequests, func(i, j int) bool { return f.PullRequests[i].Number < f.PullRequests[j].Number })
+	for _, rd := range d.reviewDecisions {
+		f.ReviewDecisions = append(f.ReviewDecisions, *rd)
+	}
+	sort.Slice(f.ReviewDecisions, func(i, j int) bool { return f.ReviewDecisions[i].ID < f.ReviewDecisions[j].ID })
+	taskThread := map[string]bool{}
+	for id, th := range d.threads {
+		if th.Kind == domain.ThreadTask {
+			taskThread[id] = true
+			f.TaskThreads = append(f.TaskThreads, *th)
+		}
+	}
+	sort.Slice(f.TaskThreads, func(i, j int) bool { return f.TaskThreads[i].ID < f.TaskThreads[j].ID })
+	for _, m := range d.messages {
+		if taskThread[m.ThreadID] {
+			f.TaskMessages = append(f.TaskMessages, *m)
+		}
+	}
+	sort.Slice(f.TaskMessages, func(i, j int) bool {
+		if !f.TaskMessages[i].CreatedAt.Equal(f.TaskMessages[j].CreatedAt) {
+			return f.TaskMessages[i].CreatedAt.Before(f.TaskMessages[j].CreatedAt)
+		}
+		return f.TaskMessages[i].ID < f.TaskMessages[j].ID
+	})
+	return f, nil
+}
