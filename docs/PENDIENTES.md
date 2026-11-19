@@ -28,6 +28,11 @@ están hechas (actualizado 2026-09-14).
 
 ## Resúmenes con IA
 
+**Pendiente (2026-11-19):** activar los resúmenes en la copia instalada (`/Applications/teamup.app`,
+server de launchd en `127.0.0.1:8787`). Su server arranca sin `TEAMUP_LLM_PROVIDER`, así que la
+tarjeta de resúmenes no aparece. Falta configurar el proveedor y la clave de Anthropic en el
+entorno de ese server y reinstalar con `scripts/local/install.sh`.
+
 Fuera del alcance implementado: alertas de superposición entre ramas, sincronización de
 comentarios de GitHub, extractos de las sesiones de agentes (solo se reportan metadatos),
 gráficos nuevos y soporte para varios modelos. La tabla de atención ya permite agregar una
