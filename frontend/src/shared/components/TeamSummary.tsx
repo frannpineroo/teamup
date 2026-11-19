@@ -5,7 +5,7 @@ import { useWorktrees } from '../../store/worktrees'
 import type { AgentRunTarget, Summary, SummaryBullet, SummarySource } from '../../types'
 
 function relativeTime(value: string): string {
-  const elapsed = Date.now() - new Date(value).getTime()
+  const elapsed = (Date.now() - new Date(value).getTime()) / 1000
   const units: [Intl.RelativeTimeFormatUnit, number][] = [
     ['year', 365 * 24 * 60 * 60],
     ['month', 30 * 24 * 60 * 60],
@@ -16,7 +16,7 @@ function relativeTime(value: string): string {
     ['second', 1],
   ]
   const unit = units.find(([, seconds]) => Math.abs(elapsed) >= seconds) ?? units[units.length - 1]
-  return new Intl.RelativeTimeFormat('en', { numeric: 'auto' }).format(-Math.round(elapsed / (unit[1] * 1000)), unit[0])
+  return new Intl.RelativeTimeFormat('en', { numeric: 'auto' }).format(-Math.round(elapsed / unit[1]), unit[0])
 }
 
 function agentState(agent: Summary, targets: Record<string, AgentRunTarget | null>, attention: { kind: string; source: SummarySource }[]): string {

@@ -68,6 +68,12 @@ describe('TeamSummary', () => {
     expect(time.getAttribute('title')).toBe(new Date(generatedAt).toLocaleString())
   })
 
+  it('shows generated time relative to now in the right unit', async () => {
+    const fiftyMinutesAgo = new Date(Date.now() - 50 * 60 * 1000).toISOString()
+    await boot(undefined, response({ team: { ...summary('team', 'ws-1', 'Team is moving.'), generatedAt: fiftyMinutesAgo } }))
+    expect(screen.getByText('generated 50 minutes ago')).toBeTruthy()
+  })
+
   it('shows updating while a summary is stale', async () => {
     await boot(undefined, response({ team: summary('team', 'ws-1', 'Still here', 'stale') }))
     expect(screen.getByText('updating…')).toBeTruthy()
