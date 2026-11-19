@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"sync"
 	"testing"
 	"time"
 
@@ -26,6 +27,10 @@ import (
 
 // summariesHarness is newHarness with the summaries feature switched on or off.
 func summariesHarness(t *testing.T, enabled bool) *harness {
+	return summariesHarnessOpts(t, enabled, nil)
+}
+
+func summariesHarnessOpts(t *testing.T, enabled bool, onRead func(string)) *harness {
 	t.Helper()
 	cfg := &config.Config{
 		JWTSecret:     []byte("test-secret-that-is-at-least-32-bytes!"),
@@ -46,7 +51,7 @@ func summariesHarness(t *testing.T, enabled bool) *harness {
 	h.hub.Features = ws.Features{Summaries: enabled, SummarySendCode: enabled}
 	srv, err := api.New(api.Deps{Config: cfg, Store: st, Tokens: h.tokens, Cipher: cipher,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Hub: h.hub, Mailer: h.mail,
-		SummariesEnabled: enabled})
+		SummariesEnabled: enabled, OnSummariesRead: onRead})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -296,4 +301,42 @@ func TestGetSummariesOnlyCurrent(t *testing.T) {
 	}
 	h.expect(h.do("GET", sumURL("/agents/run-old"), tok, nil), 200)
 	h.expect(h.do("GET", sumURL("/branches/feat/old"), tok, nil), 200)
+}
+
+// summariesHookHarness is summariesHarness with OnSummariesRead recording its calls.
+func summariesHookHarness(t *testing.T, enabled bool) (*harness, *[]string) {
+	t.Helper()
+	var mu sync.Mutex
+	calls := []string{}
+	h := summariesHarnessOpts(t, enabled, func(id string) {
+		mu.Lock()
+		defer mu.Unlock()
+		calls = append(calls, id)
+	})
+	return h, &calls
+}
+
+func TestSummariesReadHook(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		enabled bool
+		team    bool
+		want    int
+	}{
+		{"no team summary", true, false, 1},
+		{"team summary exists", true, true, 0},
+		{"summaries disabled", false, false, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, calls := summariesHookHarness(t, tc.enabled)
+			if tc.team {
+				putSummary(t, h, domain.Summary{Scope: domain.SummaryScopeTeam, SubjectID: testfixture.WorkspaceID,
+					Status: domain.SummaryStale})
+			}
+			h.expect(h.do("GET", sumURL(""), h.tokenFor(testfixture.DefaultUserID), nil), 200)
+			if len(*calls) != tc.want || (tc.want == 1 && (*calls)[0] != testfixture.WorkspaceID) {
+				t.Fatalf("hook calls = %v, want %d", *calls, tc.want)
+			}
+		})
+	}
 }

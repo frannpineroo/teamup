@@ -149,6 +149,12 @@ resumen de rama o agente cambia de verdad (después de regenerarse con otro cont
 
 `dirty_at` queda en la base: si el servidor se reinicia, al arrancar retoma los resúmenes `stale`.
 
+**Generación inicial:** un proyecto con historial pero sin resumen de equipo no espera a ops
+nuevas. La primera lectura de `GET /summaries` sin resumen de equipo marca `stale` los sujetos
+vigentes y el equipo, y los genera (el equipo por cascada si hay sujetos; si no hay, solo él). Es
+una vez por proyecto: la fila `stale` del equipo hace que las lecturas siguientes, también tras un
+reinicio, ya no la disparen. Costo: una tanda de generaciones por proyecto.
+
 ### Debounce
 
 - Cada resumen desactualizado se regenera **una vez** 30 segundos después del último evento que
@@ -332,6 +338,9 @@ Los textos siguen en inglés, como el resto de la UI. **[decisión mía]**
 - Cada fuente es un enlace: tarea → abre la tarea; PR → la tarea en su PR; mensaje → el hilo en
   ese mensaje; rama → el worktree de esa rama en Desk si existe localmente, si no la tarea;
   agent run → su pestaña de terminal si es local, si no la tarea.
+- Sin resumen de equipo generado, el cuerpo dice "Writing the first summary…" si el equipo está
+  `stale` (generación inicial en curso) y "Start an agent or link a task to a branch to see a
+  summary" si no.
 - Con los resúmenes apagados en el servidor la tarjeta no aparece.
 - Se actualiza sola con `teamup:summary`, sin recargar.
 

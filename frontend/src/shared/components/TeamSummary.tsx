@@ -144,7 +144,7 @@ export function TeamSummary({ workspaceId }: { workspaceId: string }) {
         {team?.status === 'stale' && <span>updating…</span>}
         {team?.status === 'failed' && <span>couldn't update</span>}
       </header>
-      {noActivity ? <p>No activity yet</p> : <>
+      {noActivity ? <p>{team?.status === 'stale' ? 'Writing the first summary…' : 'Start an agent or link a task to a branch to see a summary'}</p> : <>
         {team.headline && <p>{team.headline}</p>}
         {team.bullets.length > 0 && <ul>{renderBullets(team, summaries.agents)}</ul>}
         <section aria-label="Needs attention">

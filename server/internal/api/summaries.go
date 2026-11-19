@@ -109,6 +109,9 @@ func (s *Server) handleSummaries(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, r, err)
 		return
 	}
+	if s.onSummariesRead != nil && !hasTeamSummary(list, id) {
+		s.onSummariesRead(id)
+	}
 	current := summaries.Current(runs, facts, s.now())
 	runsByID := make(map[string]*domain.AgentRun, len(runs))
 	for i := range runs {
@@ -141,6 +144,15 @@ func (s *Server) handleSummaries(w http.ResponseWriter, r *http.Request) {
 			Severity: it.Severity, Source: it.Source, CreatedAt: it.CreatedAt.UTC().Format(time.RFC3339)})
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func hasTeamSummary(list []domain.Summary, workspaceID string) bool {
+	for _, sum := range list {
+		if sum.Scope == domain.SummaryScopeTeam && sum.SubjectID == workspaceID {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) writeOneSummary(w http.ResponseWriter, r *http.Request, scope domain.SummaryScope, subject func(workspaceID string) string) {

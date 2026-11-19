@@ -1,6 +1,7 @@
 package summaries
 
 import (
+	"sort"
 	"time"
 
 	"github.com/frannpineroo/teamup/server/internal/domain"
@@ -84,4 +85,27 @@ func (c CurrentSet) Has(key store.SummaryKey) bool {
 		return c.branches[key.SubjectID]
 	}
 	return true
+}
+
+// Keys returns the keys of every current agent and branch summary, ordered by scope and
+// then subject id so callers act on them deterministically.
+func (c CurrentSet) Keys() []store.SummaryKey {
+	var keys []store.SummaryKey
+	for id, ok := range c.runs {
+		if ok {
+			keys = append(keys, store.SummaryKey{Scope: domain.SummaryScopeAgent, SubjectID: id})
+		}
+	}
+	for b, ok := range c.branches {
+		if ok {
+			keys = append(keys, store.SummaryKey{Scope: domain.SummaryScopeBranch, SubjectID: b})
+		}
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if keys[i].Scope != keys[j].Scope {
+			return keys[i].Scope < keys[j].Scope
+		}
+		return keys[i].SubjectID < keys[j].SubjectID
+	})
+	return keys
 }

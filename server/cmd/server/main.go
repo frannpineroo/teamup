@@ -75,6 +75,7 @@ func run(log *slog.Logger) error {
 		Hub:       hub,
 
 		SummariesEnabled: sum.enabled,
+		OnSummariesRead:  sum.onRead,
 	})
 	if err != nil {
 		return err
@@ -114,6 +115,7 @@ const summaryMaxWait = 2 * time.Minute
 type summariesWiring struct {
 	enabled   bool
 	onApplied func(string, []domain.Op)
+	onRead    func(string)
 }
 
 // startSummaries runs the summary scheduler when TEAMUP_LLM_PROVIDER names a known
@@ -148,7 +150,7 @@ func startSummaries(ctx context.Context, cfg *config.Config, st store.Store, hub
 	}
 	go func() { _ = sched.Run(ctx) }()
 	log.Info("summaries enabled", "provider", cfg.LLM.Provider)
-	return summariesWiring{enabled: true, onApplied: sched.Notify}
+	return summariesWiring{enabled: true, onApplied: sched.Notify, onRead: sched.Backfill}
 }
 
 func openStore(ctx context.Context, cfg *config.Config, log *slog.Logger) (store.Store, func(), error) {

@@ -3,6 +3,7 @@ package summaries
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"sync"
 	"time"
@@ -75,6 +76,9 @@ type Scheduler struct {
 	// wakes is each workspace's armed signal wake-up: the next time a signal crosses its
 	// threshold, when the team must regenerate although no op arrived.
 	wakes map[string]*wake
+	// backfilled holds the workspaces whose initial generation was already requested by
+	// this process.
+	backfilled map[string]bool
 }
 
 type wake struct {
@@ -85,7 +89,7 @@ func NewScheduler(svc *Service, st store.Store, clock Clock, debounce, maxWait t
 	s := &Scheduler{svc: svc, st: st, clock: clock, debounce: debounce, maxWait: maxWait,
 		sem: make(chan struct{}, maxProviderCalls), started: make(chan struct{}), ctx: context.Background(),
 		pending: map[schedKey]*pending{}, lastStatus: map[string]domain.AgentRunStatus{}, wsLocks: map[string]chan struct{}{},
-		wakes: map[string]*wake{}}
+		wakes: map[string]*wake{}, backfilled: map[string]bool{}}
 	s.idleC = sync.NewCond(&s.mu)
 	return s
 }
@@ -132,6 +136,67 @@ func (s *Scheduler) Notify(workspaceID string, applied []domain.Op) {
 		defer s.done()
 		s.mark(ctx, workspaceID, relevant, now)
 	}()
+}
+
+// Backfill generates the first summaries of a workspace that has history but no team
+// summary, so a project shows something from its first open instead of waiting for new
+// ops. It runs once per workspace per process, in the background. The cost is one batch
+// of generations per project: the stale team row it creates makes the next call (also
+// after a restart) find a team summary and stop, so it happens once per project ever.
+func (s *Scheduler) Backfill(workspaceID string) {
+	s.mu.Lock()
+	if s.closed || s.backfilled[workspaceID] {
+		s.mu.Unlock()
+		return
+	}
+	s.backfilled[workspaceID] = true
+	s.inflight++
+	ctx := s.ctx
+	s.mu.Unlock()
+
+	go func() {
+		defer s.done()
+		s.backfill(ctx, workspaceID)
+	}()
+}
+
+func (s *Scheduler) backfill(ctx context.Context, ws string) {
+	log := s.svc.d.Log
+	team := store.SummaryKey{Scope: domain.SummaryScopeTeam, SubjectID: ws}
+	if _, err := s.st.GetSummary(ctx, ws, team); err == nil {
+		return
+	} else if !errors.Is(err, store.ErrNotFound) {
+		log.Warn("summary: backfill: read team", "workspace", ws, "error", err)
+		return
+	}
+	runs, err := s.st.ListAgentRuns(ctx, ws)
+	if err != nil {
+		log.Warn("summary: backfill: list runs", "workspace", ws, "error", err)
+		return
+	}
+	facts, err := s.st.SummaryFacts(ctx, ws)
+	if err != nil {
+		log.Warn("summary: backfill: read facts", "workspace", ws, "error", err)
+		return
+	}
+	now := s.clock.Now()
+	subjects := Current(runs, facts, now).Keys()
+	keys := append(append([]store.SummaryKey{}, subjects...), team)
+	changed, err := s.st.MarkSummariesStale(ctx, ws, keys, now)
+	if err != nil {
+		log.Warn("summary: backfill: mark stale", "workspace", ws, "error", err)
+		return
+	}
+	if s.OnStale != nil && len(changed) > 0 {
+		s.OnStale(ws, changed)
+	}
+	for _, k := range subjects {
+		s.schedule(ws, k, false)
+	}
+	// With subjects, the team regenerates through the cascade once they change.
+	if len(subjects) == 0 {
+		s.schedule(ws, team, false)
+	}
 }
 
 // marksSummaries reports whether an op kind can mark a summary (spec "Desactualizado").

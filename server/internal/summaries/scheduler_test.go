@@ -542,3 +542,89 @@ func (e *env) mustMark(key store.SummaryKey, at time.Time) {
 	_, err := e.st.MarkSummariesStale(bg, ws, []store.SummaryKey{key}, at)
 	e.must(err)
 }
+
+// backfill requests the initial generation and waits for the marking to finish.
+func (se *schedEnv) backfill() {
+	se.sched.Backfill(ws)
+	se.sched.idle()
+}
+
+func TestBackfillMarksCurrentAndTeamOnce(t *testing.T) {
+	se := newSchedEnv(t, nil)
+	se.start()
+	se.task("t1", "feat/a")
+	se.op(domain.OpTaskUpdate, "t1", map[string]any{"title": "one"})
+	se.run("r1", domain.RunRunning, "feat/b", se.now)
+
+	se.backfill()
+	for _, k := range []store.SummaryKey{teamKey, branchKey("feat/a"), branchKey("feat/b"), agentKey("r1")} {
+		if s := se.summary(k); s.Status != domain.SummaryStale {
+			t.Fatalf("%v not marked stale: %+v", k, s)
+		}
+	}
+	se.mu.Lock()
+	marked := len(se.stale)
+	se.mu.Unlock()
+	if marked != 1 {
+		t.Fatalf("OnStale calls = %d", marked)
+	}
+	if n := se.pendingRegens(); n != 3 {
+		t.Fatalf("armed regenerations = %d, want the 3 subjects only", n)
+	}
+
+	se.advance(30 * time.Second) // subjects regenerate, the team cascades
+	se.advance(30 * time.Second)
+	for scope, want := range map[domain.SummaryScope]int{domain.SummaryScopeAgent: 1,
+		domain.SummaryScopeBranch: 2, domain.SummaryScopeTeam: 1} {
+		if n := se.calls(scope); n != want {
+			t.Fatalf("%s calls = %d, want %d", scope, n, want)
+		}
+	}
+	if s := se.summary(teamKey); s.Status != domain.SummaryFresh {
+		t.Fatalf("team = %+v", s)
+	}
+}
+
+func TestBackfillSkipsWorkspaceWithTeamSummary(t *testing.T) {
+	se := newSchedEnv(t, nil)
+	se.start()
+	se.task("t1", "feat/a")
+	se.op(domain.OpTaskUpdate, "t1", map[string]any{"title": "one"})
+	se.mustMark(teamKey, se.now) // a team row exists, whatever its status
+	before := se.calls(domain.SummaryScopeTeam)
+
+	se.backfill()
+	se.advance(2 * time.Minute)
+	if s, err := se.st.GetSummary(bg, ws, branchKey("feat/a")); err == nil {
+		t.Fatalf("branch marked: %+v", s)
+	}
+	if n := se.pendingRegens(); n != 0 {
+		t.Fatalf("armed regenerations = %d", n)
+	}
+	if n := se.calls(domain.SummaryScopeTeam) + se.calls(domain.SummaryScopeBranch) + se.calls(domain.SummaryScopeAgent); n != before {
+		t.Fatalf("provider calls = %d, want %d", n, before)
+	}
+}
+
+func TestBackfillWithNothingCurrent(t *testing.T) {
+	se := newSchedEnv(t, nil)
+	se.start()
+	se.backfill()
+	if s := se.summary(teamKey); s.Status != domain.SummaryStale {
+		t.Fatalf("team not marked stale: %+v", s)
+	}
+	se.advance(30 * time.Second)
+	if s := se.summary(teamKey); s.Status != domain.SummaryFresh {
+		t.Fatalf("team = %+v", s)
+	}
+	if n := se.calls(domain.SummaryScopeTeam); n != 0 {
+		t.Fatalf("provider calls = %d, want none", n)
+	}
+
+	// A second call for the same workspace does nothing.
+	se.mustMark(teamKey, se.clock.Now())
+	se.backfill()
+	if n := se.pendingRegens(); n != 0 {
+		t.Fatalf("second Backfill armed %d regenerations", n)
+	}
+}

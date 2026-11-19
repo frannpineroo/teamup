@@ -145,9 +145,17 @@ describe('TeamSummary', () => {
   it.each([
     ['no team summary', null],
     ['team has no generated time', { ...summary('team', 'ws-1', 'Not generated'), generatedAt: null }],
-  ])('shows No activity yet when %s', async (_label, team) => {
+  ])('shows how to start when %s', async (_label, team) => {
     await boot(undefined, response({ team }))
-    expect(screen.getByText('No activity yet')).toBeTruthy()
+    expect(screen.getByText('Start an agent or link a task to a branch to see a summary')).toBeTruthy()
+    expect(screen.queryByText('Writing the first summary…')).toBeNull()
+  })
+
+  it('shows Writing the first summary when the team is stale and never generated', async () => {
+    await boot(undefined, response({ team: { ...summary('team', 'ws-1', ''), status: 'stale', generatedAt: null } }))
+    expect(screen.getByText('Writing the first summary…')).toBeTruthy()
+    expect(screen.getByText('updating…')).toBeTruthy()
+    expect(screen.queryByText('Start an agent or link a task to a branch to see a summary')).toBeNull()
   })
 
   it('source links open tasks, PRs, messages, local branches and matching local agent tabs', async () => {

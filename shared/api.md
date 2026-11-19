@@ -363,6 +363,10 @@ the run itself and are independent of the summary's freshness `status`.
 `failed`, or finished within 24 h; branches with an open task or PR, or activity within 7 days.
 Older summaries stay stored and are still served by the per-key routes.
 
+Si el proyecto no tiene resumen de equipo, leer la lista dispara una sola vez la generación
+inicial: el servidor marca desactualizados los sujetos vigentes y el equipo, y los genera (el
+equipo, por cascada si hay sujetos). La respuesta no cambia; llegan frames `summary`.
+
 `attention` holds the open items, highest severity first. With summaries off the response is
 `{ "enabled": false, "team": null, "attention": [], "branches": [], "agents": [] }`.
 `403 forbidden` for a non-member.
