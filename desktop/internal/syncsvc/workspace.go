@@ -74,6 +74,30 @@ type Workspace struct {
 	stopped  bool
 	live     *conn          // the stream after welcome, nil otherwise
 	presence map[string]any // last published presence frame, resent as a heartbeat
+	features Features       // from the last welcome
+}
+
+// Features is the server's welcome.features (shared/api.md): which optional features it has.
+type Features struct {
+	Summaries       bool `json:"summaries"`
+	SummarySendCode bool `json:"summarySendCode"`
+}
+
+// Features returns what the last welcome announced; all off before the first one.
+func (w *Workspace) Features() Features {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.features
+}
+
+// setFeatures keeps a welcome's features; a welcome without them means all off.
+func (w *Workspace) setFeatures(f *Features) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.features = Features{}
+	if f != nil {
+		w.features = *f
+	}
 }
 
 func New(cfg Config) *Workspace {

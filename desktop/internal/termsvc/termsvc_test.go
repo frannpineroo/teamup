@@ -475,3 +475,31 @@ func TestShellOutputHasNoState(t *testing.T) {
 		t.Fatal("shell output emitted agent state")
 	}
 }
+
+func TestCallbacksReportStateAndExitCode(t *testing.T) {
+	fakeProgram(t, "fakeagent")
+	em := newSink()
+	s := service(t, em, waitingOptions())
+	var mu sync.Mutex
+	var states []string
+	exits := map[string]int{}
+	s.OnState = func(id, state string) { mu.Lock(); states = append(states, id+":"+state); mu.Unlock() }
+	s.OnExit = func(id string, code int) { mu.Lock(); exits[id] = code; mu.Unlock() }
+	info := open(t, s, termsvc.OpenOptions{})
+	s.Write(info.ID, "fakeagent\r")
+	eventually(t, "finished turn", func() bool { return len(em.waits()) == 1 })
+	mu.Lock()
+	got := strings.Join(states, ",")
+	mu.Unlock()
+	if got != info.ID+":working,"+info.ID+":waiting" {
+		t.Fatalf("states = %s", got)
+	}
+	s.Write(info.ID, "done\r")
+	s.Write(info.ID, "exit 4\r")
+	eventually(t, "exit callback", func() bool { mu.Lock(); defer mu.Unlock(); _, ok := exits[info.ID]; return ok })
+	mu.Lock()
+	defer mu.Unlock()
+	if exits[info.ID] != 4 {
+		t.Fatalf("code = %d", exits[info.ID])
+	}
+}

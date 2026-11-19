@@ -202,3 +202,16 @@ func TestRejectedRefreshCallsOnSignedOutOnce(t *testing.T) {
 	case <-time.After(200 * time.Millisecond):
 	}
 }
+
+func TestWelcomeFeaturesAreKept(t *testing.T) {
+	srv, w, rec, _ := setup(t)
+	if f := w.Features(); f.Summaries || f.SummarySendCode {
+		t.Fatalf("features before welcome = %+v", f)
+	}
+	srv.SetFeatures(map[string]bool{"summaries": true, "summarySendCode": true})
+	must(t, w.Resume(ctx, 0))
+	rec.waitStatus(t, "live")
+	if f := w.Features(); !f.Summaries || !f.SummarySendCode {
+		t.Fatalf("features after welcome = %+v", f)
+	}
+}

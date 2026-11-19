@@ -50,6 +50,7 @@ type frame struct {
 	Resync   bool              `json:"resync"`
 	Ops      []json.RawMessage `json:"ops"`
 	Presence json.RawMessage   `json:"presence"` // welcome
+	Features *Features         `json:"features"` // welcome
 	Entries  json.RawMessage   `json:"entries"`  // presence
 	ThreadID string            `json:"threadId"`
 	ActorID  string            `json:"actorId"`
@@ -145,6 +146,7 @@ func (w *Workspace) connectAndStream(ctx context.Context) error {
 			switch f.Type {
 			case "welcome":
 				w.cfg.Backoff.Reset()
+				w.setFeatures(f.Features)
 				if len(f.Presence) > 0 {
 					w.cfg.Emit.Emit(EventPresence, f.Presence)
 				}

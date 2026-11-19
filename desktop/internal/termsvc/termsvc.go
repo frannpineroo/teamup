@@ -63,6 +63,12 @@ type Service struct {
 	emit Emitter
 	opts Options
 
+	// OnState, when set, hears every terminal:state change and OnExit every exit with its
+	// code. Set them before the first Open. They run on the terminal's own goroutines, with
+	// its locks held, so they must return at once and never call back into Service.
+	OnState func(id, state string)
+	OnExit  func(id string, code int)
+
 	mu       sync.Mutex
 	sessions map[string]*session
 }
@@ -231,6 +237,9 @@ func (s *Service) checkAgent(sess *session, desired string, notify bool) {
 		if sess.state != next {
 			sess.state = next
 			s.emit.Emit("terminal:state", State{ID: sess.info.ID, State: next})
+			if s.OnState != nil {
+				s.OnState(sess.info.ID, next)
+			}
 		}
 		if desired == "waiting" && ok {
 			armed := sess.turn.armed
@@ -285,6 +294,9 @@ func (s *Service) pump(sess *session) {
 				delete(s.sessions, sess.info.ID)
 				s.mu.Unlock()
 				s.emit.Emit("terminal:exit", Exit{ID: sess.info.ID, Code: code})
+				if s.OnExit != nil {
+					s.OnExit(sess.info.ID, code)
+				}
 				if sess.onExit != nil {
 					go sess.onExit()
 				}
