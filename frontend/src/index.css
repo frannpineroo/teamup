@@ -863,9 +863,9 @@ button.team-worktree:hover {
   overflow: hidden;
 }
 
-/* Outlines tell panes apart and mark the focused one; a single pane needs neither. */
+/* A thin line tells split panes apart. The focused pane is not outlined: the terminal
+   cursor already shows it. */
 .terminal-pane.split { box-shadow: inset 0 0 0 1px var(--line-2); }
-.terminal-pane.split.on { box-shadow: inset 0 0 0 1px var(--blue); }
 
 .pane-actions {
   position: absolute;
