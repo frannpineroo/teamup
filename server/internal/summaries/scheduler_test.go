@@ -139,6 +139,13 @@ func (se *schedEnv) advance(d time.Duration) {
 	se.sched.idle()
 }
 
+// pendingRegens counts the armed regenerations, leaving out signal wake-ups.
+func (se *schedEnv) pendingRegens() int {
+	se.sched.mu.Lock()
+	defer se.sched.mu.Unlock()
+	return len(se.sched.pending)
+}
+
 // calls counts model calls for scope.
 func (se *schedEnv) calls(scope domain.SummaryScope) int {
 	se.prov.mu.Lock()
@@ -190,8 +197,9 @@ func TestDebounceSingleRegeneration(t *testing.T) {
 	}
 	se.mu.Lock()
 	defer se.mu.Unlock()
-	// Five branch marks, then the team once the branch content changed.
-	if len(se.stale) != 6 || len(se.stale[0]) != 1 || se.stale[0][0] != branchKey("feat/a") || se.stale[5][0] != teamKey {
+	// Only real transitions to stale: the branch once (its other four marks found it
+	// already stale), then the team once the branch content changed.
+	if len(se.stale) != 2 || len(se.stale[0]) != 1 || se.stale[0][0] != branchKey("feat/a") || se.stale[1][0] != teamKey {
 		t.Fatalf("OnStale = %v", se.stale)
 	}
 }
@@ -283,8 +291,8 @@ func TestTeamCascade(t *testing.T) {
 	if n := se.calls(domain.SummaryScopeTeam); n != 1 {
 		t.Fatalf("team regenerated without a child change: %d", n)
 	}
-	if n := se.clock.pending(); n != 0 {
-		t.Fatalf("pending timers = %d", n)
+	if n := se.pendingRegens(); n != 0 {
+		t.Fatalf("pending regenerations = %d", n)
 	}
 }
 
@@ -309,7 +317,7 @@ func TestTeamNoCascadeOnHashHit(t *testing.T) {
 	if s := se.summary(branchKey("feat/a")); s.Status != domain.SummaryFresh {
 		t.Fatalf("branch status = %s", s.Status)
 	}
-	if n := se.clock.pending(); n != 0 {
+	if n := se.pendingRegens(); n != 0 {
 		t.Fatalf("team scheduled after a hash hit: %d timers", n)
 	}
 	se.advance(2 * time.Minute)
@@ -329,7 +337,7 @@ func TestRunResumesStaleTeam(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A team marked stale by a previous process.
-	se.must(se.st.MarkSummariesStale(bg, ws, []store.SummaryKey{teamKey}, se.now))
+	se.mustMark(teamKey, se.now)
 	se.start()
 	se.advance(30 * time.Second)
 	if n := se.calls(domain.SummaryScopeTeam); n != 1 {
@@ -377,7 +385,7 @@ func TestUnrelatedOpsMarkNothing(t *testing.T) {
 func TestRunResumesStaleOnStart(t *testing.T) {
 	se := newSchedEnv(t, nil)
 	se.run("r1", domain.RunRunning, "feat/a", se.now)
-	se.must(se.st.MarkSummariesStale(bg, ws, []store.SummaryKey{agentKey("r1")}, se.now.Add(-time.Hour)))
+	se.mustMark(agentKey("r1"), se.now.Add(-time.Hour))
 	se.start()
 	if n := se.clock.pending(); n != 1 {
 		t.Fatalf("pending timers after start = %d", n)
@@ -454,4 +462,83 @@ func TestOnePerWorkspace(t *testing.T) {
 	if prov.max != 1 || len(prov.scopes) != 2 || prov.scopes[0] != "agent" || prov.scopes[1] != "branch" {
 		t.Fatalf("max = %d, scopes = %v", prov.max, prov.scopes)
 	}
+}
+
+// openAttention returns the open attention items keyed by kind|source id.
+func (e *env) openAttention() map[string]domain.AttentionItem {
+	e.t.Helper()
+	items, err := e.st.ListOpenAttention(bg, ws)
+	e.must(err)
+	out := map[string]domain.AttentionItem{}
+	for _, it := range items {
+		out[string(it.Kind)+"|"+it.Source.ID] = it
+	}
+	return out
+}
+
+// A paused agent crosses agent_waiting's 2 minutes with no new op: a wake-up armed after
+// the team regenerated marks the team stale again, and the item surfaces.
+func TestWaitingAgentSurfacesAfterThreshold(t *testing.T) {
+	se := newSchedEnv(t, nil)
+	se.start()
+	se.run("r1", domain.RunRunning, "feat/a", se.now)
+	se.notify(domain.OpAgentRunStart, "r1", map[string]any{"cli": "claude", "branch": "feat/a"})
+	se.setRunStatus("r1", domain.RunPaused) // paused since se.now
+	se.notify(domain.OpAgentRunUpdate, "r1", map[string]any{"status": domain.RunPaused})
+	for i := 0; i < 3; i++ { // to 90 s: agent, branch and team settle
+		se.advance(30 * time.Second)
+	}
+	if n := se.calls(domain.SummaryScopeTeam); n == 0 {
+		t.Fatal("team never regenerated")
+	}
+	if _, ok := se.openAttention()["agent_waiting|r1"]; ok {
+		t.Fatal("agent_waiting before its threshold")
+	}
+	teamCalls := se.calls(domain.SummaryScopeTeam)
+
+	se.advance(30 * time.Second) // 2 min: the wake-up marks the team stale
+	if s := se.summary(teamKey); s.Status != domain.SummaryStale {
+		t.Fatalf("team not stale at the threshold: %s", s.Status)
+	}
+	se.advance(30 * time.Second) // the team regenerates past the threshold
+	if n := se.calls(domain.SummaryScopeTeam); n != teamCalls+1 {
+		t.Fatalf("team calls = %d, want %d", n, teamCalls+1)
+	}
+	if _, ok := se.openAttention()["agent_waiting|r1"]; !ok {
+		t.Fatalf("agent_waiting missing: %+v", se.openAttention())
+	}
+}
+
+// The next wake-up replaces the previous one, and none survives Run.
+func TestWakeRearmsAndStops(t *testing.T) {
+	se := newSchedEnv(t, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- se.sched.Run(ctx) }()
+	<-se.sched.started
+	se.run("r1", domain.RunPaused, "feat/a", se.now)
+	se.regenTeam()
+	se.regenTeam()
+	if n := se.clock.pending(); n != 1 {
+		t.Fatalf("armed wake-ups = %d, want 1", n)
+	}
+	cancel()
+	<-done
+	if n := se.clock.pending(); n != 0 {
+		t.Fatalf("timers after Run = %d", n)
+	}
+}
+
+// regenTeam regenerates the team through the scheduler's path.
+func (se *schedEnv) regenTeam() {
+	se.sched.mu.Lock()
+	se.sched.startLocked(schedKey{ws, teamKey})
+	se.sched.mu.Unlock()
+	se.sched.idle()
+}
+
+func (e *env) mustMark(key store.SummaryKey, at time.Time) {
+	e.t.Helper()
+	_, err := e.st.MarkSummariesStale(bg, ws, []store.SummaryKey{key}, at)
+	e.must(err)
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/frannpineroo/teamup/server/internal/domain"
 	"github.com/frannpineroo/teamup/server/internal/store"
+	"github.com/frannpineroo/teamup/server/internal/summaries"
 )
 
 type summaryBody struct {
@@ -103,11 +104,21 @@ func (s *Server) handleSummaries(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, r, err)
 		return
 	}
+	facts, err := s.store.SummaryFacts(r.Context(), id)
+	if err != nil {
+		s.internal(w, r, err)
+		return
+	}
+	current := summaries.Current(runs, facts, s.now())
 	runsByID := make(map[string]*domain.AgentRun, len(runs))
 	for i := range runs {
 		runsByID[runs[i].ID] = &runs[i]
 	}
 	for _, sum := range list {
+		// Only current subjects reach the card; the others stay stored.
+		if !current.Has(store.SummaryKey{Scope: sum.Scope, SubjectID: sum.SubjectID}) {
+			continue
+		}
 		b := toSummaryBody(sum)
 		switch sum.Scope {
 		case domain.SummaryScopeTeam:

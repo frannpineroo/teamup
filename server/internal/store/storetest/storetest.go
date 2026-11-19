@@ -1124,8 +1124,17 @@ func testMarkStaleCreatesAndKeepsDirtyAt(t *testing.T, s store.Store) {
 	mkSummaryWorkspaces(t, s, "w1")
 	keys := []store.SummaryKey{{Scope: domain.SummaryScopeBranch, SubjectID: "feat/a"}, {Scope: domain.SummaryScopeTeam, SubjectID: "w1"}}
 	first := now()
-	must(t, s.MarkSummariesStale(ctx, "w1", keys, first))
-	must(t, s.MarkSummariesStale(ctx, "w1", keys, first.Add(time.Hour)))
+	changed, err := s.MarkSummariesStale(ctx, "w1", keys, first)
+	must(t, err)
+	if len(changed) != 2 || changed[0] != keys[0] || changed[1] != keys[1] {
+		t.Fatalf("first mark changed = %v", changed)
+	}
+	// Already stale: nothing changes.
+	changed, err = s.MarkSummariesStale(ctx, "w1", keys, first.Add(time.Hour))
+	must(t, err)
+	if len(changed) != 0 {
+		t.Fatalf("second mark changed = %v", changed)
+	}
 	for _, k := range keys {
 		got, err := s.GetSummary(ctx, "w1", k)
 		must(t, err)
@@ -1137,7 +1146,12 @@ func testMarkStaleCreatesAndKeepsDirtyAt(t *testing.T, s store.Store) {
 	fresh := &domain.Summary{ID: "s9", WorkspaceID: "w1", Scope: domain.SummaryScopeAgent, SubjectID: "run1", Headline: "H", Status: domain.SummaryFresh}
 	must(t, s.PutSummary(ctx, fresh))
 	at := first.Add(2 * time.Hour)
-	must(t, s.MarkSummariesStale(ctx, "w1", []store.SummaryKey{{Scope: domain.SummaryScopeAgent, SubjectID: "run1"}}, at))
+	run1 := store.SummaryKey{Scope: domain.SummaryScopeAgent, SubjectID: "run1"}
+	changed, err = s.MarkSummariesStale(ctx, "w1", []store.SummaryKey{run1, keys[0]}, at)
+	must(t, err)
+	if len(changed) != 1 || changed[0] != run1 {
+		t.Fatalf("fresh+stale mark changed = %v", changed)
+	}
 	got, err := s.GetSummary(ctx, "w1", store.SummaryKey{Scope: domain.SummaryScopeAgent, SubjectID: "run1"})
 	must(t, err)
 	if got.Headline != "H" || got.Status != domain.SummaryStale || got.DirtyAt == nil || !got.DirtyAt.Equal(at) {
@@ -1148,8 +1162,10 @@ func testMarkStaleCreatesAndKeepsDirtyAt(t *testing.T, s store.Store) {
 func testListStaleAcrossWorkspaces(t *testing.T, s store.Store) {
 	mkSummaryWorkspaces(t, s, "w1", "w2")
 	n := now()
-	must(t, s.MarkSummariesStale(ctx, "w1", []store.SummaryKey{{Scope: domain.SummaryScopeTeam, SubjectID: "w1"}}, n))
-	must(t, s.MarkSummariesStale(ctx, "w2", []store.SummaryKey{{Scope: domain.SummaryScopeTeam, SubjectID: "w2"}}, n))
+	_, err := s.MarkSummariesStale(ctx, "w1", []store.SummaryKey{{Scope: domain.SummaryScopeTeam, SubjectID: "w1"}}, n)
+	must(t, err)
+	_, err = s.MarkSummariesStale(ctx, "w2", []store.SummaryKey{{Scope: domain.SummaryScopeTeam, SubjectID: "w2"}}, n)
+	must(t, err)
 	must(t, s.PutSummary(ctx, &domain.Summary{ID: "sf", WorkspaceID: "w1", Scope: domain.SummaryScopeAgent, SubjectID: "r1", Headline: "x", Status: domain.SummaryFresh}))
 	stale, err := s.ListStaleSummaries(ctx)
 	must(t, err)

@@ -72,12 +72,20 @@ type Scheduler struct {
 	lastStatus map[string]domain.AgentRunStatus
 	wsLocks    map[string]chan struct{}
 	inflight   int
+	// wakes is each workspace's armed signal wake-up: the next time a signal crosses its
+	// threshold, when the team must regenerate although no op arrived.
+	wakes map[string]*wake
+}
+
+type wake struct {
+	timer Timer
 }
 
 func NewScheduler(svc *Service, st store.Store, clock Clock, debounce, maxWait time.Duration) *Scheduler {
 	s := &Scheduler{svc: svc, st: st, clock: clock, debounce: debounce, maxWait: maxWait,
 		sem: make(chan struct{}, maxProviderCalls), started: make(chan struct{}), ctx: context.Background(),
-		pending: map[schedKey]*pending{}, lastStatus: map[string]domain.AgentRunStatus{}, wsLocks: map[string]chan struct{}{}}
+		pending: map[schedKey]*pending{}, lastStatus: map[string]domain.AgentRunStatus{}, wsLocks: map[string]chan struct{}{},
+		wakes: map[string]*wake{}}
 	s.idleC = sync.NewCond(&s.mu)
 	return s
 }
@@ -153,12 +161,13 @@ func (s *Scheduler) mark(ctx context.Context, ws string, ops []domain.Op, now ma
 	if len(keys) == 0 {
 		return
 	}
-	if err := s.st.MarkSummariesStale(ctx, ws, keys, s.clock.Now()); err != nil {
+	changed, err := s.st.MarkSummariesStale(ctx, ws, keys, s.clock.Now())
+	if err != nil {
 		log.Warn("summary: mark stale", "workspace", ws, "error", err)
 		return
 	}
-	if s.OnStale != nil {
-		s.OnStale(ws, keys)
+	if s.OnStale != nil && len(changed) > 0 {
+		s.OnStale(ws, changed)
 	}
 	for _, k := range keys {
 		s.schedule(ws, k, k.Scope == domain.SummaryScopeAgent && now[k.SubjectID])
@@ -235,20 +244,71 @@ func (s *Scheduler) regenerate(ctx context.Context, k schedKey) {
 		s.svc.d.Log.Warn("summary: regenerate", "workspace", k.ws, "scope", k.key.Scope, "subject", k.key.SubjectID, "error", err)
 		return
 	}
-	if o.ContentChanged && k.key.Scope != domain.SummaryScopeTeam {
+	if k.key.Scope == domain.SummaryScopeTeam {
+		s.armWake(ctx, k.ws)
+	} else if o.ContentChanged {
 		s.markTeam(ctx, k.ws)
 	}
+}
+
+// armWake replaces ws's wake-up with one at the next signal threshold, if any. When it
+// fires the team is marked stale and scheduled like any other change; the input hash
+// keeps that free when the signals did not change.
+func (s *Scheduler) armWake(ctx context.Context, ws string) {
+	runs, err := s.st.ListAgentRuns(ctx, ws)
+	if err != nil {
+		s.svc.d.Log.Warn("summary: wake: list runs", "workspace", ws, "error", err)
+		return
+	}
+	facts, err := s.st.SummaryFacts(ctx, ws)
+	if err != nil {
+		s.svc.d.Log.Warn("summary: wake: read facts", "workspace", ws, "error", err)
+		return
+	}
+	now := s.clock.Now()
+	at, ok := nextSignalAt(runs, facts, now)
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if old := s.wakes[ws]; old != nil {
+		old.timer.Stop()
+		delete(s.wakes, ws)
+	}
+	if s.closed || !ok {
+		return
+	}
+	w := &wake{}
+	w.timer = s.clock.AfterFunc(at.Sub(now), func() { s.fireWake(ws, w) })
+	s.wakes[ws] = w
+}
+
+// fireWake runs when w's timer expires; a wake-up replaced meanwhile does nothing.
+func (s *Scheduler) fireWake(ws string, w *wake) {
+	s.mu.Lock()
+	if s.closed || s.wakes[ws] != w {
+		s.mu.Unlock()
+		return
+	}
+	delete(s.wakes, ws)
+	s.inflight++
+	ctx := s.ctx
+	s.mu.Unlock()
+	go func() {
+		defer s.done()
+		s.markTeam(ctx, ws)
+	}()
 }
 
 // markTeam marks the team stale, so a restart resumes it, and schedules it.
 func (s *Scheduler) markTeam(ctx context.Context, ws string) {
 	team := []store.SummaryKey{{Scope: domain.SummaryScopeTeam, SubjectID: ws}}
-	if err := s.st.MarkSummariesStale(ctx, ws, team, s.clock.Now()); err != nil {
+	changed, err := s.st.MarkSummariesStale(ctx, ws, team, s.clock.Now())
+	if err != nil {
 		s.svc.d.Log.Warn("summary: mark team stale", "workspace", ws, "error", err)
 		return
 	}
-	if s.OnStale != nil {
-		s.OnStale(ws, team)
+	if s.OnStale != nil && len(changed) > 0 {
+		s.OnStale(ws, changed)
 	}
 	s.schedule(ws, team[0], false)
 }
@@ -304,6 +364,10 @@ func (s *Scheduler) Run(ctx context.Context) error {
 	for k, p := range s.pending {
 		p.timer.Stop()
 		delete(s.pending, k)
+	}
+	for ws, w := range s.wakes {
+		w.timer.Stop()
+		delete(s.wakes, ws)
 	}
 	s.mu.Unlock()
 	s.idle()

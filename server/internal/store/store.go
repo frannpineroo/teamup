@@ -189,7 +189,8 @@ type Store interface {
 	ListSummaries(ctx context.Context, workspaceID string) ([]domain.Summary, error)
 	// MarkSummariesStale sets each key's summary stale at at, creating it with an empty
 	// headline when missing. An existing dirty_at is kept: it is the first unconsumed event.
-	MarkSummariesStale(ctx context.Context, workspaceID string, keys []SummaryKey, at time.Time) error
+	// It returns the keys whose status changed: created, or not stale before, in key order.
+	MarkSummariesStale(ctx context.Context, workspaceID string, keys []SummaryKey, at time.Time) ([]SummaryKey, error)
 	// ListStaleSummaries lists the stale summaries of every workspace.
 	ListStaleSummaries(ctx context.Context) ([]domain.Summary, error)
 	// ListOpenAttention lists the unresolved items, highest severity first.

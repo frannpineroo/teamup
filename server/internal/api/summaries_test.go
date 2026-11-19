@@ -18,6 +18,7 @@ import (
 	"github.com/frannpineroo/teamup/server/internal/config"
 	"github.com/frannpineroo/teamup/server/internal/crypto"
 	"github.com/frannpineroo/teamup/server/internal/domain"
+	"github.com/frannpineroo/teamup/server/internal/store"
 	"github.com/frannpineroo/teamup/server/internal/store/memstore"
 	"github.com/frannpineroo/teamup/server/internal/testfixture"
 	"github.com/frannpineroo/teamup/server/internal/ws"
@@ -78,7 +79,7 @@ func TestGetSummariesShape(t *testing.T) {
 	h.expect(h.do("POST", "/v1/workspaces/"+testfixture.WorkspaceID+"/mutations", tok, map[string]any{
 		"clientId": "web",
 		"ops": []any{
-			map[string]any{"id": "op-summary-task", "op": "task.create", "entityId": "task-summary", "payload": map[string]any{"title": "Summary task"}},
+			map[string]any{"id": "op-summary-task", "op": "task.create", "entityId": "task-summary", "payload": map[string]any{"title": "Summary task", "branch": "feat/sync"}},
 			map[string]any{"id": "op-summary-run", "op": "agent.run.start", "entityId": "run-1", "payload": map[string]any{"cli": "claude", "taskId": "task-summary"}},
 		},
 	}), 200)
@@ -237,4 +238,62 @@ func TestWelcomeFeatures(t *testing.T) {
 			t.Fatalf("on=%v welcome = %v", on, w)
 		}
 	}
+}
+
+// The list carries only current subjects; the stored rows and the single endpoints stay.
+func TestGetSummariesOnlyCurrent(t *testing.T) {
+	h := summariesHarness(t, true)
+	tok := h.tokenFor(testfixture.DefaultUserID)
+	now := time.Now().UTC()
+	old := now.Add(-10 * 24 * time.Hour)
+	err := h.store.Apply(context.Background(), testfixture.WorkspaceID, func(ctx context.Context, tx store.Tx) error {
+		for _, r := range []domain.AgentRun{
+			{ID: "run-live", Status: domain.RunRunning},
+			{ID: "run-old", Status: domain.RunSucceeded, FinishedAt: &old},
+		} {
+			r.WorkspaceID, r.CreatedAt, r.UpdatedAt = testfixture.WorkspaceID, old, old
+			if err := tx.PutAgentRun(ctx, &r); err != nil {
+				return err
+			}
+		}
+		for i, b := range []string{"feat/live", "feat/old"} {
+			status := domain.TaskInProgress
+			if b == "feat/old" {
+				status = domain.TaskCompleted
+			}
+			if err := tx.PutTask(ctx, &domain.Task{ID: "task-" + b, WorkspaceID: testfixture.WorkspaceID, Seq: i + 1, Title: "T",
+				Status: status, Branch: &b, CreatedBy: testfixture.DefaultUserID, CreatedAt: old, UpdatedAt: old}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gen := now.Add(-time.Minute)
+	for _, s := range []domain.Summary{
+		{Scope: domain.SummaryScopeAgent, SubjectID: "run-live"}, {Scope: domain.SummaryScopeAgent, SubjectID: "run-old"},
+		{Scope: domain.SummaryScopeBranch, SubjectID: "feat/live"}, {Scope: domain.SummaryScopeBranch, SubjectID: "feat/old"},
+	} {
+		s.Headline, s.Status, s.GeneratedAt = "H", domain.SummaryFresh, &gen
+		putSummary(t, h, s)
+	}
+	res := h.expect(h.do("GET", sumURL(""), tok, nil), 200)
+	ids := func(k string) []string {
+		var out []string
+		list, _ := res.body[k].([]any)
+		for _, x := range list {
+			out = append(out, x.(map[string]any)["subjectId"].(string))
+		}
+		return out
+	}
+	if a := ids("agents"); len(a) != 1 || a[0] != "run-live" {
+		t.Fatalf("agents = %v", a)
+	}
+	if b := ids("branches"); len(b) != 1 || b[0] != "feat/live" {
+		t.Fatalf("branches = %v", b)
+	}
+	h.expect(h.do("GET", sumURL("/agents/run-old"), tok, nil), 200)
+	h.expect(h.do("GET", sumURL("/branches/feat/old"), tok, nil), 200)
 }

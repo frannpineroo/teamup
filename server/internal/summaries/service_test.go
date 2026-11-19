@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -171,7 +172,7 @@ func TestRegenerateOutcome(t *testing.T) {
 		t.Fatalf("first: outcome=%+v err=%v", o, err)
 	}
 	// Stale with the same input: a hash hit changes the status only.
-	e.must(e.st.MarkSummariesStale(bg, ws, []store.SummaryKey{agentKey("run1")}, e.now))
+	e.mustMark(agentKey("run1"), e.now)
 	o, err = e.svc.Regenerate(bg, ws, agentKey("run1"))
 	if err != nil || !o.StatusChanged || o.ContentChanged {
 		t.Fatalf("hash hit: outcome=%+v err=%v", o, err)
@@ -187,7 +188,7 @@ func TestRegenerateOutcome(t *testing.T) {
 
 func TestTeamNoInputClearsStale(t *testing.T) {
 	e := newEnv(t, false)
-	e.must(e.st.MarkSummariesStale(bg, ws, []store.SummaryKey{teamKey}, e.now))
+	e.mustMark(teamKey, e.now)
 	o, err := e.svc.Regenerate(bg, ws, teamKey)
 	if err != nil || !o.StatusChanged || o.ContentChanged {
 		t.Fatalf("outcome=%+v err=%v", o, err)
@@ -385,7 +386,7 @@ func TestTeamResolvesAttention(t *testing.T) {
 func TestTeamNoActivityNoCall(t *testing.T) {
 	e := newEnv(t, false)
 	// A child that never generated does not count.
-	e.must(e.st.MarkSummariesStale(bg, ws, []store.SummaryKey{agentKey("run9")}, e.now))
+	e.mustMark(agentKey("run9"), e.now)
 	o, err := e.svc.Regenerate(bg, ws, teamKey)
 	if err != nil || o.StatusChanged || o.ContentChanged {
 		t.Fatalf("outcome=%+v err=%v", o, err)
@@ -487,5 +488,74 @@ func TestOpRingKeepsLast(t *testing.T) {
 				t.Fatalf("n=%d: ops[%d].seq = %d", n, i, op.Seq)
 			}
 		}
+	}
+}
+
+// The team input carries only current subjects: runs running, paused or failed or
+// finished within 24 h; branches with an open task or PR or activity within 7 days.
+func TestTeamInputOnlyCurrentSubjects(t *testing.T) {
+	e := newEnv(t, false)
+	old := e.now.Add(-10 * 24 * time.Hour)
+	e.apply(func(tx store.Tx) error {
+		runs := []domain.AgentRun{
+			{ID: "r-running", Status: domain.RunRunning, UpdatedAt: old},
+			{ID: "r-paused", Status: domain.RunPaused, UpdatedAt: old},
+			{ID: "r-failed", Status: domain.RunFailed, UpdatedAt: old},
+			{ID: "r-recent", Status: domain.RunSucceeded, FinishedAt: domain.Ptr(e.now.Add(-time.Hour)), UpdatedAt: e.now.Add(-time.Hour)},
+			{ID: "r-old", Status: domain.RunSucceeded, FinishedAt: domain.Ptr(e.now.Add(-25 * time.Hour)), UpdatedAt: e.now.Add(-25 * time.Hour)},
+			{ID: "r-cancelled", Status: domain.RunCancelled, FinishedAt: domain.Ptr(e.now.Add(-48 * time.Hour)), UpdatedAt: e.now.Add(-48 * time.Hour)},
+		}
+		for i := range runs {
+			runs[i].WorkspaceID, runs[i].CreatedAt = ws, old
+			if err := tx.PutAgentRun(bg, &runs[i]); err != nil {
+				return err
+			}
+		}
+		tasks := []domain.Task{
+			{ID: "t-open", Seq: 1, Status: domain.TaskBacklog, Branch: domain.Ptr("feat/open-task"), UpdatedAt: old},
+			{ID: "t-done-recent", Seq: 2, Status: domain.TaskCompleted, Branch: domain.Ptr("feat/recent"), UpdatedAt: e.now.Add(-6 * 24 * time.Hour)},
+			{ID: "t-done-old", Seq: 3, Status: domain.TaskCompleted, Branch: domain.Ptr("feat/old"), UpdatedAt: old},
+			{ID: "t-pr", Seq: 4, Status: domain.TaskCompleted, Branch: domain.Ptr("feat/open-pr"), UpdatedAt: old},
+		}
+		for i := range tasks {
+			tasks[i].WorkspaceID, tasks[i].Title, tasks[i].CreatedBy, tasks[i].CreatedAt = ws, "T", "u1", old
+			if err := tx.PutTask(bg, &tasks[i]); err != nil {
+				return err
+			}
+		}
+		return tx.PutPullRequest(bg, &domain.PullRequest{ID: "pr1", WorkspaceID: ws, Number: 1, Title: "PR", Branch: "feat/open-pr",
+			Base: "main", State: domain.PrOpen, AuthorID: "u1", CreatedAt: old, UpdatedAt: old})
+	})
+	gen := e.now.Add(-time.Minute)
+	put := func(key store.SummaryKey) {
+		e.must(e.st.PutSummary(bg, &domain.Summary{ID: "s-" + key.SubjectID, WorkspaceID: ws, Scope: key.Scope, SubjectID: key.SubjectID,
+			Headline: "H " + key.SubjectID, Status: domain.SummaryFresh, GeneratedAt: &gen}))
+	}
+	for _, id := range []string{"r-running", "r-paused", "r-failed", "r-recent", "r-old", "r-cancelled", "r-missing"} {
+		put(agentKey(id))
+	}
+	for _, b := range []string{"feat/open-task", "feat/recent", "feat/old", "feat/open-pr", "feat/gone"} {
+		put(branchKey(b))
+	}
+
+	e.regen(teamKey)
+	var in teamInput
+	if err := json.Unmarshal(e.prov.last(t).Input, &in); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, s := range in.Summaries {
+		got = append(got, s.SubjectID)
+	}
+	want := "feat/open-pr feat/open-task feat/recent r-failed r-paused r-recent r-running"
+	sort.Strings(got)
+	if strings.Join(got, " ") != want {
+		t.Fatalf("team summaries = %v, want %s", got, want)
+	}
+	// Stored rows stay.
+	all, err := e.st.ListSummaries(bg, ws)
+	e.must(err)
+	if len(all) != 13 {
+		t.Fatalf("stored summaries = %d", len(all))
 	}
 }

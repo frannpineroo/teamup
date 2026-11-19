@@ -93,23 +93,40 @@ func (s *Store) ListStaleSummaries(ctx context.Context) ([]domain.Summary, error
 	return out, wrap(err, "list stale summaries")
 }
 
-func (s *Store) MarkSummariesStale(ctx context.Context, workspaceID string, keys []store.SummaryKey, at time.Time) error {
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+func (s *Store) MarkSummariesStale(ctx context.Context, workspaceID string, keys []store.SummaryKey, at time.Time) ([]store.SummaryKey, error) {
+	var changed []store.SummaryKey
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		changed = nil
 		for _, k := range keys {
 			id, err := crypto.RandomID("sum")
 			if err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `insert into summaries (id, workspace_id, scope, subject_id, headline, content, status, dirty_at)
-				values ($1, $2, $3, $4, '', '{"bullets":[]}', 'stale', $5)
-				on conflict (workspace_id, scope, subject_id) do update set status = 'stale',
-					dirty_at = coalesce(summaries.dirty_at, excluded.dirty_at)`,
-				id, workspaceID, k.Scope, k.SubjectID, at); err != nil {
+			// prev reads the row as it was before this statement: null when missing.
+			var prev *string
+			if err := tx.QueryRow(ctx, `with prev as (
+					select status from summaries where workspace_id = $2 and scope = $3 and subject_id = $4
+				), up as (
+					insert into summaries (id, workspace_id, scope, subject_id, headline, content, status, dirty_at)
+					values ($1, $2, $3, $4, '', '{"bullets":[]}', 'stale', $5)
+					on conflict (workspace_id, scope, subject_id) do update set status = 'stale',
+						dirty_at = coalesce(summaries.dirty_at, excluded.dirty_at)
+					returning 1
+				)
+				select (select status from prev) from up`,
+				id, workspaceID, k.Scope, k.SubjectID, at).Scan(&prev); err != nil {
 				return wrap(err, "mark summary stale %s %q", k.Scope, k.SubjectID)
+			}
+			if prev == nil || *prev != string(domain.SummaryStale) {
+				changed = append(changed, k)
 			}
 		}
 		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return changed, nil
 }
 
 const attentionCols = `id, workspace_id, kind, reason, source_type, source_id, severity, created_at, resolved_at`

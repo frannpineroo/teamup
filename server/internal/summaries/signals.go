@@ -70,8 +70,29 @@ func signalsFrom(runs []domain.AgentRun, f *store.SummaryFacts, now time.Time) [
 		}
 	}
 
-	// A task's last activity is the newest of its own update, its checklist and the
-	// messages of its thread: the entities task, checklist and message ops write.
+	last := taskActivity(f)
+	for _, t := range f.Tasks {
+		if (t.Status == domain.TaskInProgress || t.Status == domain.TaskReview) && now.Sub(last[t.ID]) > taskStalledAfter {
+			out = append(out, Signal{Kind: domain.AttentionTaskStalled,
+				Source: domain.SummarySource{Type: domain.SourceTask, ID: t.ID}, Since: last[t.ID]})
+		}
+	}
+
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Kind != out[j].Kind {
+			return out[i].Kind < out[j].Kind
+		}
+		if out[i].Source.Type != out[j].Source.Type {
+			return out[i].Source.Type < out[j].Source.Type
+		}
+		return out[i].Source.ID < out[j].Source.ID
+	})
+	return out
+}
+
+// taskActivity is each task's last activity: the newest of its own update, its checklist
+// and the messages of its thread, the entities task, checklist and message ops write.
+func taskActivity(f *store.SummaryFacts) map[string]time.Time {
 	last := map[string]time.Time{}
 	bump := func(taskID string, at time.Time) {
 		if at.After(last[taskID]) {
@@ -95,21 +116,41 @@ func signalsFrom(runs []domain.AgentRun, f *store.SummaryFacts, now time.Time) [
 			bump(task, m.CreatedAt)
 		}
 	}
-	for _, t := range f.Tasks {
-		if (t.Status == domain.TaskInProgress || t.Status == domain.TaskReview) && now.Sub(last[t.ID]) > taskStalledAfter {
-			out = append(out, Signal{Kind: domain.AttentionTaskStalled,
-				Source: domain.SummarySource{Type: domain.SourceTask, ID: t.ID}, Since: last[t.ID]})
+	return last
+}
+
+// nextSignalAt is the earliest time after now at which a signal that is not raised yet
+// crosses its threshold, if nothing else changes; ok is false when none will.
+func nextSignalAt(runs []domain.AgentRun, f *store.SummaryFacts, now time.Time) (next time.Time, ok bool) {
+	consider := func(at time.Time) {
+		if at.Before(now) {
+			return // already crossed: raised, or past and not this signal's state
+		}
+		if !ok || at.Before(next) {
+			next, ok = at, true
 		}
 	}
-
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Kind != out[j].Kind {
-			return out[i].Kind < out[j].Kind
+	for _, r := range runs {
+		if r.Status == domain.RunPaused {
+			consider(runSince(r).Add(agentWaitingAfter))
 		}
-		if out[i].Source.Type != out[j].Source.Type {
-			return out[i].Source.Type < out[j].Source.Type
+	}
+	reviewed := map[string]bool{}
+	for _, d := range f.ReviewDecisions {
+		if d.PrID != nil {
+			reviewed[*d.PrID] = true
 		}
-		return out[i].Source.ID < out[j].Source.ID
-	})
-	return out
+	}
+	for _, pr := range f.PullRequests {
+		if pr.State == domain.PrOpen && !reviewed[pr.ID] {
+			consider(pr.CreatedAt.Add(prUnreviewedAfter))
+		}
+	}
+	last := taskActivity(f)
+	for _, t := range f.Tasks {
+		if t.Status == domain.TaskInProgress || t.Status == domain.TaskReview {
+			consider(last[t.ID].Add(taskStalledAfter))
+		}
+	}
+	return next, ok
 }

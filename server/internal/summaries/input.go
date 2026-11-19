@@ -548,8 +548,8 @@ func (b *builder) payload(op domain.Op) json.RawMessage {
 	return out
 }
 
-// team builds the team input from the generated agent and branch summaries and the
-// signals. It returns nil when there is neither.
+// team builds the team input from the generated agent and branch summaries of current
+// subjects and the signals. It returns nil when there is neither.
 func (b *builder) team(ctx context.Context) (*built, error) {
 	all, err := b.st.ListSummaries(ctx, b.ws)
 	if err != nil {
@@ -559,8 +559,10 @@ func (b *builder) team(ctx context.Context) (*built, error) {
 	if in.Signals == nil {
 		in.Signals = []Signal{}
 	}
+	current := Current(b.runs, b.facts, b.now)
 	for _, s := range all {
-		if (s.Scope == domain.SummaryScopeAgent || s.Scope == domain.SummaryScopeBranch) && s.GeneratedAt != nil {
+		if (s.Scope == domain.SummaryScopeAgent || s.Scope == domain.SummaryScopeBranch) && s.GeneratedAt != nil &&
+			current.Has(store.SummaryKey{Scope: s.Scope, SubjectID: s.SubjectID}) {
 			in.Summaries = append(in.Summaries, childSummary{Scope: s.Scope, SubjectID: s.SubjectID, Headline: s.Headline, Bullets: s.Bullets})
 		}
 	}

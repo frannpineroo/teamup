@@ -77,30 +77,34 @@ func (s *Store) ListSummaries(_ context.Context, workspaceID string) ([]domain.S
 	return out, nil
 }
 
-func (s *Store) MarkSummariesStale(_ context.Context, workspaceID string, keys []store.SummaryKey, at time.Time) error {
+func (s *Store) MarkSummariesStale(_ context.Context, workspaceID string, keys []store.SummaryKey, at time.Time) ([]store.SummaryKey, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, ok := s.workspaces[workspaceID]; !ok {
-		return fmt.Errorf("mark summaries stale: workspace %q: %w", workspaceID, store.ErrNotFound)
+		return nil, fmt.Errorf("mark summaries stale: workspace %q: %w", workspaceID, store.ErrNotFound)
 	}
 	d := s.bucket(workspaceID)
+	var changed []store.SummaryKey
 	for _, key := range keys {
 		k := summaryKey(key.Scope, key.SubjectID)
 		sum, ok := d.summaries[k]
 		if !ok {
 			id, err := crypto.RandomID("sum")
 			if err != nil {
-				return err
+				return nil, err
 			}
 			sum = &domain.Summary{ID: id, WorkspaceID: workspaceID, Scope: key.Scope, SubjectID: key.SubjectID}
 			d.summaries[k] = sum
+		}
+		if sum.Status != domain.SummaryStale {
+			changed = append(changed, key)
 		}
 		sum.Status = domain.SummaryStale
 		if sum.DirtyAt == nil {
 			sum.DirtyAt = domain.Ptr(at)
 		}
 	}
-	return nil
+	return changed, nil
 }
 
 func (s *Store) ListStaleSummaries(_ context.Context) ([]domain.Summary, error) {
