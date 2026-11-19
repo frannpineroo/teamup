@@ -41,6 +41,8 @@ type workspaceData struct {
 	events          []*domain.Event
 	reviewDecisions map[string]*domain.ReviewDecision
 	agentRuns       map[string]*domain.AgentRun
+	summaries       map[string]*domain.Summary       // "scope|subject"
+	attention       map[string]*domain.AttentionItem // id
 
 	oplog    []domain.Op
 	opsByID  map[string]int // op id -> index into oplog
@@ -68,6 +70,8 @@ func newWorkspaceData() *workspaceData {
 		messages:        map[string]*domain.Message{},
 		reviewDecisions: map[string]*domain.ReviewDecision{},
 		agentRuns:       map[string]*domain.AgentRun{},
+		summaries:       map[string]*domain.Summary{},
+		attention:       map[string]*domain.AttentionItem{},
 		opsByID:         map[string]int{},
 	}
 }

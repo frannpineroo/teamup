@@ -328,20 +328,75 @@ type ReviewDecision struct {
 	CreatedAt   time.Time          `json:"createdAt"`
 }
 
-// AgentRun is phase-6 scaffolding: defined now so the schema does not need reshaping.
+// DiffstatEntry is one file of an agent run's diffstat.
+type DiffstatEntry struct {
+	Path      string `json:"path"`
+	Additions int    `json:"additions"`
+	Deletions int    `json:"deletions"`
+}
+
+// AgentRun is one agent working in a worktree. It is either an agents-table agent
+// (AgentID) or a CLI running in a terminal (CLI); at least one is set.
 type AgentRun struct {
-	ID           string         `json:"id"`
-	WorkspaceID  string         `json:"workspaceId"`
-	AgentID      string         `json:"agentId"`
-	ThreadID     *string        `json:"threadId"`
-	TaskID       *string        `json:"taskId"`
-	Status       AgentRunStatus `json:"status"`
-	WorktreePath *string        `json:"worktreePath"`
-	Error        *string        `json:"error"`
-	StartedAt    *time.Time     `json:"startedAt"`
-	FinishedAt   *time.Time     `json:"finishedAt"`
-	CreatedAt    time.Time      `json:"createdAt"`
-	UpdatedAt    time.Time      `json:"updatedAt"`
+	ID             string          `json:"id"`
+	WorkspaceID    string          `json:"workspaceId"`
+	AgentID        *string         `json:"agentId"`
+	CLI            *string         `json:"cli"`
+	Branch         *string         `json:"branch"`
+	StartedBy      *string         `json:"startedBy"`
+	ThreadID       *string         `json:"threadId"`
+	TaskID         *string         `json:"taskId"`
+	Status         AgentRunStatus  `json:"status"`
+	WorktreePath   *string         `json:"worktreePath"`
+	Error          *string         `json:"error"`
+	Diffstat       []DiffstatEntry `json:"diffstat"`
+	LastActivityAt *time.Time      `json:"lastActivityAt"`
+	StartedAt      *time.Time      `json:"startedAt"`
+	FinishedAt     *time.Time      `json:"finishedAt"`
+	CreatedAt      time.Time       `json:"createdAt"`
+	UpdatedAt      time.Time       `json:"updatedAt"`
+}
+
+// SummarySource points at the thing a summary bullet or attention item is about.
+type SummarySource struct {
+	Type SourceType `json:"type"`
+	ID   string     `json:"id"`
+}
+
+type SummaryBullet struct {
+	Text   string        `json:"text"`
+	Source SummarySource `json:"source"`
+}
+
+// Summary is an AI status summary of an agent run, a branch or the whole team.
+type Summary struct {
+	ID          string          `json:"id"`
+	WorkspaceID string          `json:"workspaceId"`
+	Scope       SummaryScope    `json:"scope"`
+	SubjectID   string          `json:"subjectId"`
+	Headline    string          `json:"headline"`
+	Bullets     []SummaryBullet `json:"bullets"`
+	Status      SummaryStatus   `json:"status"`
+	InputHash   *string         `json:"inputHash"`
+	SourceSeq   int64           `json:"sourceSeq"`
+	DirtyAt     *time.Time      `json:"dirtyAt"`
+	Model       *string         `json:"model"`
+	TokensIn    int             `json:"tokensIn"`
+	TokensOut   int             `json:"tokensOut"`
+	Error       *string         `json:"error"`
+	GeneratedAt *time.Time      `json:"generatedAt"`
+}
+
+// AttentionItem is something that needs a person's attention.
+type AttentionItem struct {
+	ID          string        `json:"id"`
+	WorkspaceID string        `json:"workspaceId"`
+	Kind        AttentionKind `json:"kind"`
+	Reason      string        `json:"reason"`
+	Source      SummarySource `json:"source"`
+	Severity    Severity      `json:"severity"`
+	CreatedAt   time.Time     `json:"createdAt"`
+	ResolvedAt  *time.Time    `json:"resolvedAt"`
 }
 
 // Presence is ephemeral: it lives in the WS hub's memory with a TTL and is never written

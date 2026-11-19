@@ -181,7 +181,32 @@ type Store interface {
 	// mutation batch is applied through one call, so a batch is all-or-nothing.
 	Apply(ctx context.Context, workspaceID string, fn func(context.Context, Tx) error) error
 
+	// --- summaries and attention ---------------------------------------------------------
+	// GetSummary returns ErrNotFound when the workspace has no summary for key.
+	GetSummary(ctx context.Context, workspaceID string, key SummaryKey) (*domain.Summary, error)
+	// PutSummary upserts by (workspace, scope, subject); an existing row keeps its id.
+	PutSummary(ctx context.Context, s *domain.Summary) error
+	ListSummaries(ctx context.Context, workspaceID string) ([]domain.Summary, error)
+	// MarkSummariesStale sets each key's summary stale at at, creating it with an empty
+	// headline when missing. An existing dirty_at is kept: it is the first unconsumed event.
+	MarkSummariesStale(ctx context.Context, workspaceID string, keys []SummaryKey, at time.Time) error
+	// ListStaleSummaries lists the stale summaries of every workspace.
+	ListStaleSummaries(ctx context.Context) ([]domain.Summary, error)
+	// ListOpenAttention lists the unresolved items, highest severity first.
+	ListOpenAttention(ctx context.Context, workspaceID string) ([]domain.AttentionItem, error)
+	// ReplaceOpenAttention makes items the open set: items already open (same kind and
+	// source) keep their id and created_at and take the new reason and severity, new ones
+	// are inserted and the rest are resolved at now.
+	ReplaceOpenAttention(ctx context.Context, workspaceID string, items []domain.AttentionItem, now time.Time) error
+	ListAgentRuns(ctx context.Context, workspaceID string) ([]domain.AgentRun, error)
+
 	Close() error
+}
+
+// SummaryKey identifies a summary within a workspace.
+type SummaryKey struct {
+	Scope     domain.SummaryScope
+	SubjectID string
 }
 
 // Tx is the entity-level surface the ops package mutates through. It exists so

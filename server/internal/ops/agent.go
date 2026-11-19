@@ -41,7 +41,7 @@ func applyAgentRunStart(ctx context.Context, tx store.Tx, op *domain.Op, now tim
 	return tx.PutAgentRun(ctx, &domain.AgentRun{
 		ID:          op.EntityID,
 		WorkspaceID: ws.ID,
-		AgentID:     p.AgentID,
+		AgentID:     domain.Ptr(p.AgentID),
 		ThreadID:    p.ThreadID,
 		TaskID:      p.TaskID,
 		Status:      domain.RunRunning,

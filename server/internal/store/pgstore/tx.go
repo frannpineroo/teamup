@@ -2,6 +2,7 @@ package pgstore
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -632,30 +633,52 @@ func (t *pgTx) PutReviewDecision(ctx context.Context, d *domain.ReviewDecision) 
 
 // --- agent runs -----------------------------------------------------------------------------
 
-const agentRunCols = `id, workspace_id, agent_id, thread_id, task_id, status, worktree_path, error,
-	started_at, finished_at, created_at, updated_at`
+const agentRunCols = `id, workspace_id, agent_id, cli, branch, started_by, thread_id, task_id, status, worktree_path,
+	error, diffstat, last_activity_at, started_at, finished_at, created_at, updated_at`
+
+func scanAgentRun(r scanner) (*domain.AgentRun, error) {
+	var run domain.AgentRun
+	var diffstat []byte
+	err := r.Scan(&run.ID, &run.WorkspaceID, &run.AgentID, &run.CLI, &run.Branch, &run.StartedBy, &run.ThreadID,
+		&run.TaskID, &run.Status, &run.WorktreePath, &run.Error, &diffstat, &run.LastActivityAt, &run.StartedAt,
+		&run.FinishedAt, &run.CreatedAt, &run.UpdatedAt)
+	if err != nil {
+		return nil, err
+	}
+	if diffstat != nil {
+		if err := json.Unmarshal(diffstat, &run.Diffstat); err != nil {
+			return nil, fmt.Errorf("agent run %q diffstat: %w", run.ID, err)
+		}
+	}
+	return &run, nil
+}
 
 func (t *pgTx) GetAgentRun(ctx context.Context, id string) (*domain.AgentRun, error) {
-	var r domain.AgentRun
-	err := t.tx.QueryRow(ctx, `select `+agentRunCols+` from agent_runs where id = $1 and workspace_id = $2`, id, t.workspaceID).Scan(
-		&r.ID, &r.WorkspaceID, &r.AgentID, &r.ThreadID, &r.TaskID, &r.Status, &r.WorktreePath, &r.Error,
-		&r.StartedAt, &r.FinishedAt, &r.CreatedAt, &r.UpdatedAt)
+	r, err := scanAgentRun(t.tx.QueryRow(ctx, `select `+agentRunCols+` from agent_runs where id = $1 and workspace_id = $2`, id, t.workspaceID))
 	if err != nil {
 		return nil, wrap(err, "agent run %q", id)
 	}
-	return &r, nil
+	return r, nil
 }
 
 func (t *pgTx) PutAgentRun(ctx context.Context, r *domain.AgentRun) error {
 	r.WorkspaceID = t.workspaceID
+	var diffstat []byte // nil is SQL null
+	if r.Diffstat != nil {
+		var err error
+		if diffstat, err = json.Marshal(r.Diffstat); err != nil {
+			return err
+		}
+	}
 	return t.exec(ctx, "put agent run %q", r.ID, `insert into agent_runs (`+agentRunCols+`)
-		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
 		on conflict (id) do update set status = excluded.status, worktree_path = excluded.worktree_path,
-			error = excluded.error, started_at = excluded.started_at, finished_at = excluded.finished_at,
+			error = excluded.error, diffstat = excluded.diffstat, last_activity_at = excluded.last_activity_at,
+			branch = excluded.branch, started_at = excluded.started_at, finished_at = excluded.finished_at,
 			updated_at = excluded.updated_at
 		where agent_runs.workspace_id = excluded.workspace_id`,
-		r.ID, r.WorkspaceID, r.AgentID, r.ThreadID, r.TaskID, r.Status, r.WorktreePath, r.Error,
-		r.StartedAt, r.FinishedAt, r.CreatedAt, r.UpdatedAt)
+		r.ID, r.WorkspaceID, r.AgentID, r.CLI, r.Branch, r.StartedBy, r.ThreadID, r.TaskID, r.Status, r.WorktreePath,
+		r.Error, diffstat, r.LastActivityAt, r.StartedAt, r.FinishedAt, r.CreatedAt, r.UpdatedAt)
 }
 
 // --- pull requests -------------------------------------------------------------------------
