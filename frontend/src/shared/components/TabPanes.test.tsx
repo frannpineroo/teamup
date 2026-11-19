@@ -66,6 +66,16 @@ it('splitting keeps the first terminal mounted and pane focus controls the termi
   expect((pane('term-1') as HTMLElement).style.height).toBe('100%')
 })
 
+it('outlines panes only while the tab is split', async () => {
+  await setup()
+  expect(pane('term-1').classList.contains('split')).toBe(false)
+  await act(async () => terminal.split('row'))
+  expect(pane('term-1').classList.contains('split')).toBe(true)
+  expect(pane('term-2').classList.contains('split')).toBe(true)
+  await act(async () => terminal.closeSession('term-2'))
+  expect(pane('term-1').classList.contains('split')).toBe(false)
+})
+
 it('Close pane with a live process asks for confirmation and closes only that pane', async () => {
   await setup()
   await act(async () => terminal.split('row'))
