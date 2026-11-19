@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 
 	"github.com/frannpineroo/teamup/desktop/internal/agentcli"
@@ -199,13 +198,8 @@ func (b *Bridge) TerminalWrite(id, data string)            { b.Terminals.Write(i
 func (b *Bridge) TerminalResize(id string, cols, rows int) { b.Terminals.Resize(id, cols, rows) }
 func (b *Bridge) TerminalList() []termsvc.Info             { return b.Terminals.List() }
 
-// TerminalClose ends a tab. An agent still running in it is a cancelled run.
-func (b *Bridge) TerminalClose(id string) {
-	if slices.ContainsFunc(b.Terminals.List(), func(i termsvc.Info) bool { return i.ID == id }) {
-		b.runs.closed(id)
-	}
-	b.Terminals.Close(id)
-}
+// TerminalClose ends a tab. An agent still running in it is a cancelled run (see wireRuns).
+func (b *Bridge) TerminalClose(id string) { b.Terminals.Close(id) }
 
 var safeSessionID = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
 

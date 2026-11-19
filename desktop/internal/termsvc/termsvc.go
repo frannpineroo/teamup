@@ -15,6 +15,11 @@ import (
 
 var ErrUnsupported = errors.New("termsvc: terminals are not supported on this platform")
 
+var (
+	errNoSession    = errors.New("termsvc: no such session")
+	errNoForeground = errors.New("termsvc: the terminal's foreground cannot be read")
+)
+
 type Emitter interface{ Emit(name string, data any) }
 
 type Info struct {
@@ -68,6 +73,9 @@ type Service struct {
 	// its locks held, so they must return at once and never call back into Service.
 	OnState func(id, state string)
 	OnExit  func(id string, code int)
+	// OnClose hears every session teamup ends itself (Close, CloseWorktree, CloseAll),
+	// before its process is signalled. It may block briefly: the close waits for it.
+	OnClose func(id string)
 
 	mu       sync.Mutex
 	sessions map[string]*session
@@ -143,6 +151,9 @@ func (s *Service) Resize(id string, cols, rows int) {
 
 func (s *Service) Close(id string) {
 	if sess := s.get(id); sess != nil {
+		if s.OnClose != nil {
+			s.OnClose(id)
+		}
 		sess.proc.terminate(s.opts.KillAfter)
 	}
 }
@@ -173,12 +184,31 @@ func (s *Service) closeWhere(match func(*session) bool) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			if s.OnClose != nil {
+				s.OnClose(sess.info.ID)
+			}
 			sess.proc.terminate(s.opts.KillAfter)
 			<-sess.proc.done()
 			<-sess.proc.finished()
 		}()
 	}
 	wg.Wait()
+}
+
+// AgentGone looks once at the foreground of id's terminal, the way terminal:state does:
+// true when no agent holds it. An error means the foreground could not be read, so nothing
+// is known.
+func (s *Service) AgentGone(id string) (bool, error) {
+	sess := s.get(id)
+	if sess == nil {
+		return false, errNoSession
+	}
+	processes, err := sess.proc.foregroundProcesses()
+	if err != nil {
+		return false, err
+	}
+	_, ok := agentIn(processes, s.opts.Agents)
+	return !ok, nil
 }
 
 func (s *Service) List() []Info {

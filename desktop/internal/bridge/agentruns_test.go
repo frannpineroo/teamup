@@ -5,6 +5,7 @@ package bridge_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -105,6 +106,9 @@ func openAgent(t *testing.T, b *bridge.Bridge, ws *fakeRunWS, taskID string) str
 func TestAgentTerminalEmitsStart(t *testing.T) {
 	ws := &fakeRunWS{}
 	b := runsBridge(t, ws, bridge.RunsConfig{})
+	if err := bridge.SetLocalData(b, "ws", `{"seq":1,"tasks":[{"id":"task-1"}]}`); err != nil {
+		t.Fatal(err)
+	}
 	openAgent(t, b, ws, "task-1")
 	start := ws.all()[0]
 	if start.Op != "agent.run.start" || start.EntityType != "agentRun" || !strings.HasPrefix(start.EntityID, "run-") ||
@@ -298,5 +302,173 @@ func TestResumeEmitsStart(t *testing.T) {
 	start := ws.all()[0]
 	if start.Op != "agent.run.start" || start.Payload["cli"] != "claude" || start.Payload["branch"] != "main" {
 		t.Fatalf("start = %+v", start)
+	}
+}
+
+func TestResumeOutsideProjectNoRun(t *testing.T) {
+	ws := &fakeRunWS{}
+	var mu sync.Mutex
+	calls := 0
+	count := func(context.Context, string) ([]gitsvc.DiffstatEntry, error) {
+		mu.Lock()
+		calls++
+		mu.Unlock()
+		return nil, nil
+	}
+	b := runsBridge(t, ws, bridge.RunsConfig{Diffstat: count})
+	info, err := b.TerminalResume("ws", "claude", "abc-123", t.TempDir(), 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bridge.RunState(b, info.ID, "waiting")
+	bridge.RunFlush(b, info.ID)
+	b.TerminalClose(info.ID)
+	waitFor(t, "exit", func() bool { return len(b.TerminalList()) == 0 })
+	time.Sleep(200 * time.Millisecond)
+	mu.Lock()
+	defer mu.Unlock()
+	if ops := ws.all(); len(ops) != 0 || calls != 0 {
+		t.Fatalf("outside the project: ops %+v, diffstat calls %d", ops, calls)
+	}
+}
+
+func TestStartOmitsUnknownTask(t *testing.T) {
+	ws := &fakeRunWS{}
+	b := runsBridge(t, ws, bridge.RunsConfig{})
+	err := bridge.SetLocalData(b, "ws", `{"seq":1,"tasks":[{"id":"task-1"}]}`,
+		`{"id":"o2","seq":2,"op":"task.create","entityType":"task","entityId":"task-2","payload":{"title":"x"}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := bridge.QueueLocal(b, "ws", "o3", `{"id":"o3","op":"task.create","entityType":"task","entityId":"task-3","payload":{"title":"y"}}`); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		task string
+		kept bool
+	}{{"task-1", true}, {"task-2", true}, {"task-3", true}, {"task-gone", false}} {
+		before := len(ws.all())
+		if _, err := b.TerminalOpen("ws", "claude", c.task, 1, "", 80, 24, ""); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, "start "+c.task, func() bool { return len(ws.all()) > before })
+		got, has := ws.all()[before].Payload["taskId"]
+		if has != c.kept || (c.kept && got != c.task) {
+			t.Fatalf("%s: payload %+v", c.task, ws.all()[before].Payload)
+		}
+	}
+}
+
+func TestCloseAllReportsCancelled(t *testing.T) {
+	for _, name := range []string{"CloseAll", "CloseWorktree"} {
+		t.Run(name, func(t *testing.T) {
+			ws := &fakeRunWS{}
+			b := runsBridge(t, ws, bridge.RunsConfig{})
+			id := openAgent(t, b, ws, "")
+			if name == "CloseAll" {
+				b.Terminals.CloseAll()
+			} else {
+				f, err := b.WorkspaceFolder()
+				if err != nil {
+					t.Fatal(err)
+				}
+				b.Terminals.CloseWorktree(f.Path)
+			}
+			if s := ws.lastStatus(); s != "cancelled" {
+				t.Fatalf("status when %s returns = %q", name, s)
+			}
+			time.Sleep(200 * time.Millisecond)
+			if u := ws.updates(); len(u) != 1 {
+				t.Fatalf("updates for %s = %+v", id, u)
+			}
+		})
+	}
+}
+
+// probe is a controllable re-check: fire releases the pending 10 s wait, and gone answers it.
+type probe struct {
+	mu     sync.Mutex
+	fire   chan time.Time
+	waits  []time.Duration
+	gone   bool
+	err    error
+	called int
+}
+
+func newProbe(gone bool, err error) *probe {
+	return &probe{fire: make(chan time.Time), gone: gone, err: err}
+}
+
+func (p *probe) after(d time.Duration) <-chan time.Time {
+	p.mu.Lock()
+	p.waits = append(p.waits, d)
+	p.mu.Unlock()
+	return p.fire
+}
+
+func (p *probe) check(string) (bool, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.called++
+	return p.gone, p.err
+}
+
+func (p *probe) calls() int { p.mu.Lock(); defer p.mu.Unlock(); return p.called }
+
+func TestAgentLeavesShellEndsRun(t *testing.T) {
+	ws := &fakeRunWS{}
+	p := newProbe(true, nil)
+	b := runsBridge(t, ws, bridge.RunsConfig{After: p.after, Gone: p.check})
+	id := openAgent(t, b, ws, "")
+	bridge.RunState(b, id, "waiting")
+	bridge.RunState(b, id, "")
+	p.fire <- time.Now()
+	waitFor(t, "succeeded", func() bool { return ws.lastStatus() == "succeeded" })
+	p.mu.Lock()
+	if len(p.waits) != 1 || p.waits[0] != 10*time.Second {
+		t.Fatalf("re-check waits = %v", p.waits)
+	}
+	p.mu.Unlock()
+	b.TerminalWrite(id, "exit 0\r")
+	waitFor(t, "shell exit", func() bool { return len(b.TerminalList()) == 0 })
+	time.Sleep(200 * time.Millisecond)
+	if u := ws.updates(); len(u) != 2 {
+		t.Fatalf("updates = %+v", u)
+	}
+}
+
+func TestTransientEmptyStateKeepsRun(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		gone    bool
+		err     error
+		between string // a state that arrives before the re-check
+	}{
+		{"probe error", true, errors.New("ps failed"), ""},
+		{"agent alive", false, nil, ""},
+		{"working in between", true, nil, "working"},
+		{"waiting in between", true, nil, "waiting"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ws := &fakeRunWS{}
+			p := newProbe(c.gone, c.err)
+			b := runsBridge(t, ws, bridge.RunsConfig{After: p.after, Gone: p.check})
+			id := openAgent(t, b, ws, "")
+			bridge.RunState(b, id, "")
+			if c.between != "" {
+				bridge.RunState(b, id, c.between)
+			}
+			bridge.RunFlush(b, id)
+			before := len(ws.updates())
+			p.fire <- time.Now()
+			time.Sleep(100 * time.Millisecond)
+			bridge.RunFlush(b, id)
+			if c.between == "" && p.calls() != 1 {
+				t.Fatalf("probe calls = %d", p.calls())
+			}
+			if u := ws.updates(); len(u) != before {
+				t.Fatalf("updates after the re-check = %+v", u[before:])
+			}
+		})
 	}
 }

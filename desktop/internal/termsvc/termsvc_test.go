@@ -503,3 +503,41 @@ func TestCallbacksReportStateAndExitCode(t *testing.T) {
 		t.Fatalf("code = %d", exits[info.ID])
 	}
 }
+
+func TestOnCloseHearsEveryClose(t *testing.T) {
+	em := newSink()
+	s := service(t, em, termsvc.Options{})
+	var mu sync.Mutex
+	var closed []string
+	s.OnClose = func(id string) { mu.Lock(); closed = append(closed, id); mu.Unlock() }
+	one := open(t, s, termsvc.OpenOptions{})
+	s.Close(one.ID)
+	eventually(t, "exit", func() bool { _, ok := em.exit(one.ID); return ok })
+	wt := t.TempDir()
+	two := open(t, s, termsvc.OpenOptions{Worktree: wt})
+	s.CloseWorktree(wt)
+	three := open(t, s, termsvc.OpenOptions{})
+	s.CloseAll()
+	mu.Lock()
+	defer mu.Unlock()
+	if strings.Join(closed, ",") != one.ID+","+two.ID+","+three.ID {
+		t.Fatalf("closed = %v", closed)
+	}
+}
+
+func TestAgentGoneProbesTheForeground(t *testing.T) {
+	fakeProgram(t, "fakeagent")
+	em := newSink()
+	s := service(t, em, waitingOptions())
+	if _, err := s.AgentGone("term-unknown"); err == nil {
+		t.Fatal("unknown session gave no error")
+	}
+	info := open(t, s, termsvc.OpenOptions{})
+	s.Write(info.ID, "fakeagent\r")
+	eventually(t, "finished turn", func() bool { return len(em.waits()) == 1 })
+	if gone, err := s.AgentGone(info.ID); err != nil || gone {
+		t.Fatalf("while the agent runs: gone=%v err=%v", gone, err)
+	}
+	s.Write(info.ID, "done\r")
+	eventually(t, "agent gone", func() bool { gone, err := s.AgentGone(info.ID); return err == nil && gone })
+}

@@ -22,6 +22,11 @@ const (
 	runDiffstatThrottle = 10 * time.Second
 	// runPatchBytes caps the patch sent when the server asks for code (summarySendCode).
 	runPatchBytes = 20 * 1024
+	// runCloseWait bounds how long closing a tab waits for its cancelled update to be queued.
+	runCloseWait = 5 * time.Second
+	// runLeaveCheck is how long after the agent seems to leave the foreground the reporter
+	// looks again before it ends the run: a failed look also reads as "no agent".
+	runLeaveCheck = 10 * time.Second
 )
 
 // runWorkspace is what the reporter needs from a workspace's sync; *syncsvc.Workspace.
@@ -37,18 +42,25 @@ type runWorkspace interface {
 // git never runs on a terminal's read path and a run's ops leave in order.
 type agentRuns struct {
 	workspace func(id string) runWorkspace // nil: that workspace does not sync
-	locate    func(ctx context.Context, workspaceID, dir string) (branch, taskID string)
+	// locate finds the project worktree dir is in: its branch and linked task; false when
+	// dir is not one of the project's worktrees.
+	locate func(ctx context.Context, workspaceID, dir string) (branch, taskID string, ok bool)
+	// taskKnown reports whether the task is in this device's copy of the workspace.
+	taskKnown func(ctx context.Context, workspaceID, taskID string) bool
 	actor     func(ctx context.Context) string
 	now       func() time.Time
 	diffstat  func(ctx context.Context, dir string) ([]gitsvc.DiffstatEntry, error)
 	patch     func(ctx context.Context, dir string, maxBytes int) (string, error)
 	every     time.Duration
+	after     func(d time.Duration) <-chan time.Time
+	gone      func(termID string) (bool, error) // a fresh look at the terminal's foreground
 
 	mu   sync.Mutex
 	runs map[string]*agentRun // by terminal id
 }
 
 type agentRun struct {
+	termID                            string
 	id, workspaceID, cli, taskID, dir string
 	linkTask                          bool // take the task from the worktree's link
 
@@ -62,17 +74,21 @@ type agentRun struct {
 	finished bool
 	diff     []gitsvc.DiffstatEntry // last sent
 	sentAt   time.Time
+	leaveGen int // bumped by every state; a re-check only acts if it is still current
 }
 
 func newAgentRuns(b *Bridge) *agentRuns {
 	return &agentRuns{
 		workspace: b.syncingWorkspace,
 		locate:    b.runWorktree,
+		taskKnown: b.localTask,
 		actor:     b.userID,
 		now:       time.Now,
 		diffstat:  gitsvc.Diffstat,
 		patch:     gitsvc.Patch,
 		every:     runRefreshEvery,
+		after:     time.After,
+		gone:      func(id string) (bool, error) { return b.Terminals.AgentGone(id) },
 		runs:      map[string]*agentRun{},
 	}
 }
@@ -81,6 +97,7 @@ func newAgentRuns(b *Bridge) *agentRuns {
 func (b *Bridge) wireRuns() {
 	b.Terminals.OnState = b.runs.state
 	b.Terminals.OnExit = b.runs.exit
+	b.Terminals.OnClose = b.runs.closed
 }
 
 // syncingWorkspace is the workspace's sync if it runs on this device, else nil. It never
@@ -95,22 +112,68 @@ func (b *Bridge) syncingWorkspace(id string) runWorkspace {
 }
 
 // runWorktree finds the worktree dir is: its branch (empty on a detached HEAD) and the task
-// it is linked to on this device.
-func (b *Bridge) runWorktree(ctx context.Context, workspaceID, dir string) (string, string) {
+// it is linked to on this device. false when dir is not a worktree of the project's clone.
+func (b *Bridge) runWorktree(ctx context.Context, workspaceID, dir string) (string, string, bool) {
 	id, _, svc, err := b.cloneFor(ctx, workspaceID)
 	if err != nil {
-		return "", ""
+		return "", "", false
 	}
 	list, err := b.worktrees(ctx, id, svc)
 	if err != nil {
-		return "", ""
+		return "", "", false
 	}
 	want := realPath(dir)
 	i := slices.IndexFunc(list, func(w WorktreeDTO) bool { return realPath(w.Path) == want })
 	if i < 0 {
-		return "", ""
+		return "", "", false
 	}
-	return list[i].Branch, list[i].TaskID
+	return list[i].Branch, list[i].TaskID, true
+}
+
+// localTask reports whether the local snapshot, the ops stored after it or the outbox hold
+// the task. A run started for a task the server no longer has would be rejected, and every
+// update after it.
+func (b *Bridge) localTask(ctx context.Context, workspaceID, taskID string) bool {
+	snap, ok, err := b.store.Snapshot(ctx, workspaceID)
+	if err != nil {
+		return false
+	}
+	var since int64
+	if ok {
+		var body struct {
+			Tasks []struct {
+				ID string `json:"id"`
+			} `json:"tasks"`
+		}
+		_ = json.Unmarshal(snap.Body, &body)
+		for _, t := range body.Tasks {
+			if t.ID == taskID {
+				return true
+			}
+		}
+		since = snap.Seq
+	}
+	var bodies []json.RawMessage
+	if ops, err := b.store.OpsSince(ctx, workspaceID, since); err == nil {
+		for _, op := range ops {
+			bodies = append(bodies, op.Body)
+		}
+	}
+	if queued, err := b.store.Outbox(ctx, workspaceID, 0); err == nil {
+		for _, op := range queued {
+			bodies = append(bodies, op.Body)
+		}
+	}
+	for _, raw := range bodies {
+		var op struct {
+			Op       string `json:"op"`
+			EntityID string `json:"entityId"`
+		}
+		if json.Unmarshal(raw, &op) == nil && op.Op == "task.create" && op.EntityID == taskID {
+			return true
+		}
+	}
+	return false
 }
 
 func realPath(p string) string {
@@ -129,7 +192,7 @@ func randomID(prefix string) string {
 // open starts reporting the terminal termID as a new run. With linkTask and no taskID, the
 // task is the one the worktree is linked to.
 func (r *agentRuns) open(termID, workspaceID, cli, taskID, dir string, linkTask bool) {
-	run := &agentRun{id: randomID("run-"), workspaceID: workspaceID, cli: cli, taskID: taskID, dir: dir,
+	run := &agentRun{termID: termID, id: randomID("run-"), workspaceID: workspaceID, cli: cli, taskID: taskID, dir: dir,
 		linkTask: linkTask, signal: make(chan struct{}, 1)}
 	r.mu.Lock()
 	r.runs[termID] = run
@@ -144,12 +207,53 @@ func (r *agentRuns) get(termID string) *agentRun {
 	return r.runs[termID]
 }
 
-// state hears termsvc's terminal:state. It only queues: termsvc holds its locks.
+// state hears termsvc's terminal:state. It only queues: termsvc holds its locks. "" (no
+// agent in the foreground) is confirmed by a second look before it ends the run.
 func (r *agentRuns) state(termID, state string) {
-	status := map[string]string{"working": "running", "waiting": "paused"}[state]
-	if run := r.get(termID); run != nil && status != "" {
-		run.push(func() { r.change(run, status) })
+	run := r.get(termID)
+	if run == nil {
+		return
 	}
+	if state == "" {
+		run.push(func() { r.leaving(run) })
+		return
+	}
+	status := map[string]string{"working": "running", "waiting": "paused"}[state]
+	if status == "" {
+		return
+	}
+	run.push(func() {
+		run.leaveGen++
+		r.change(run, status)
+	})
+}
+
+// leaving schedules the second look at the foreground. Only an agent seen gone, with no
+// state in between, ends the run, as succeeded (the agent's own exit code is not known);
+// the shell's exit after it reports nothing.
+func (r *agentRuns) leaving(run *agentRun) {
+	if run.ws == nil || run.finished {
+		return
+	}
+	run.leaveGen++
+	gen := run.leaveGen
+	wait := r.after(runLeaveCheck)
+	go func() {
+		<-wait
+		run.push(func() {
+			if run.finished || run.leaveGen != gen {
+				return
+			}
+			gone, err := r.gone(run.termID)
+			if err != nil {
+				slog.Debug("agent run: foreground check", "err", err)
+				return
+			}
+			if gone {
+				r.finish(run, "succeeded")
+			}
+		})
+	}()
 }
 
 // exit hears the terminal's end: code 0 is a finished run, any other a failed one.
@@ -163,11 +267,22 @@ func (r *agentRuns) exit(termID string, code int) {
 	}
 }
 
-// closed is the user closing a tab whose process still runs: the run is cancelled, and the
-// exit that follows reports nothing.
+// closed is teamup closing a tab whose process still runs (the user, a removed worktree,
+// sign-out or quit): the run is cancelled, and the exit that follows reports nothing. It
+// waits, up to runCloseWait, until the update is queued, so quitting does not lose it.
 func (r *agentRuns) closed(termID string) {
-	if run := r.get(termID); run != nil {
-		run.push(func() { r.finish(run, "cancelled") })
+	run := r.get(termID)
+	if run == nil {
+		return
+	}
+	done := make(chan struct{})
+	run.push(func() {
+		r.finish(run, "cancelled")
+		close(done)
+	})
+	select {
+	case <-done:
+	case <-time.After(runCloseWait):
 	}
 }
 
@@ -240,18 +355,19 @@ func (r *agentRuns) start(run *agentRun) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
-	payload := map[string]any{"cli": run.cli}
-	branch, linked := "", ""
-	if run.dir != "" {
-		branch, linked = r.locate(ctx, run.workspaceID, run.dir)
+	branch, linked, ok := r.locate(ctx, run.workspaceID, run.dir)
+	if !ok {
+		slog.Debug("agent run: not in a worktree of the project, not reported", "workspace", run.workspaceID)
+		return
 	}
+	payload := map[string]any{"cli": run.cli}
 	if branch != "" {
 		payload["branch"] = branch
 	}
 	if run.taskID == "" && run.linkTask {
 		run.taskID = linked
 	}
-	if run.taskID != "" {
+	if run.taskID != "" && r.taskKnown(ctx, run.workspaceID, run.taskID) {
 		payload["taskId"] = run.taskID
 	}
 	if r.send(ctx, ws, run, "agent.run.start", payload) {

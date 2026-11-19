@@ -154,17 +154,24 @@ func (p *proc) busy() bool {
 	return ok && pgrp != p.cmd.Process.Pid
 }
 
-// foregroundArgs returns the argv of each process in the foreground process group.
+// foregroundArgs returns the argv of each process in the foreground process group; nil
+// when it cannot be read.
 func (p *proc) foregroundArgs() [][]string {
+	processes, _ := p.foregroundProcesses()
+	return processes
+}
+
+// foregroundProcesses is foregroundArgs that says when the foreground could not be read.
+func (p *proc) foregroundProcesses() ([][]string, error) {
 	pgrp, ok := p.foreground()
 	if !ok {
-		return nil
+		return nil, errNoForeground
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "ps", "-A", "-o", "pgid=", "-o", "args=").Output()
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	group := strconv.Itoa(pgrp)
 	var processes [][]string
@@ -173,7 +180,7 @@ func (p *proc) foregroundArgs() [][]string {
 			processes = append(processes, fields[1:])
 		}
 	}
-	return processes
+	return processes, nil
 }
 
 // terminate hangs up the shell's session: SIGHUP to the shell and to the foreground job
